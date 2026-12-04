@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.4.4] - 2026-12-04
+
+- Admin: a stateless trigger's runs (one session per fire) fold into one collapsible group in the session list, titled with the trigger's label and run count, on desktop and phone; a trigger with one session, and stateful triggers, still show as a plain row.
+
 ## [2.4.3] - 2026-11-26
 
 - `halo notify` from a workspace / readonly session can now wake any session in its own workspace (was: only itself); other workspaces are still refused. Full sessions are unchanged.
@@ -1360,7 +1364,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.3...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.4...HEAD
+[2.4.4]: https://github.com/turmind/halo-agent/compare/v2.4.3...v2.4.4
 [2.4.3]: https://github.com/turmind/halo-agent/compare/v2.4.2...v2.4.3
 [2.4.2]: https://github.com/turmind/halo-agent/compare/v2.4.1...v2.4.2
 [2.4.1]: https://github.com/turmind/halo-agent/compare/v2.4.0...v2.4.1
