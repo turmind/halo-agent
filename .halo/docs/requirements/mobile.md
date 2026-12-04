@@ -13,7 +13,7 @@ One full-screen view at a time, with a top bar (title, back, actions) and a bott
 
 | Entry | Shows |
 |---|---|
-| **Chat** | The Explorer chat. The top bar's list button opens the session list as a sheet, and **+** starts a new session |
+| **Chat** | The Explorer chat. The top bar's list button opens the session list as a sheet, and **+** starts a new session. The sheet folds a stateless trigger's runs into one group row (chevron, label and count, newest run's time) like the desktop list — collapsed by default, tap to open, same open state; a closed group holding the session on screen is highlighted ([chat.md](chat.md#session-tabs-right-side)) |
 | **Files** | The file tree. Tapping a file opens it full screen in the canvas, and the top bar's back returns to the tree. The canvas stays mounted, so a viewer keeps running while you are on another entry |
 | **Sessions** | Session list → session detail |
 | **More** | Every other page (Source Control, Agents, Skills, Channels, Evolution, Triggers, extension pages such as Halo City, Terminal, Settings) plus the quick toggles |
