@@ -5,6 +5,7 @@ import { SessionSidebar } from '../src/features/chat/session-list'
 import { LONG_PRESS_MS, useContextMenuGesture } from '../src/features/chat/session-context-menu'
 import { HOVER_CLOSE_DELAY, HOVER_OPEN_DELAY } from '../src/shared/use-hover-intent'
 import type { SessionMeta } from '../src/shared/components/session-list-dropdown'
+import { api } from '../src/shared/api-client'
 
 /**
  * Contract: session rows in the Explorer chat list carry no hover buttons —
@@ -53,6 +54,7 @@ function pick(label: string): void {
 
 beforeEach(() => {
   localStorage.clear()
+  vi.spyOn(api.cron, 'listJobs').mockReturnValue(new Promise(() => {})) // run-group labels: not under test
   onSelect.mockReset()
   onDelete.mockReset()
   container = document.createElement('div')

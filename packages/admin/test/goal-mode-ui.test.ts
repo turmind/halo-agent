@@ -24,6 +24,7 @@ let root: Root
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  vi.spyOn(api.cron, 'listJobs').mockReturnValue(new Promise(() => {})) // run-group labels: not under test
   localStorage.clear()
   useGoalStore.setState({ enabled: false, goal, dismissedGoalId: null })
   useProjectStore.setState({ activeProject: null, folderPath: '', projects: [] })

@@ -295,6 +295,7 @@ export const en: Record<string, string> = {
   'chat.tabs.unread': 'New messages',
   'chat.sessions.title': 'Sessions',
   'chat.sessions.new': 'New session',
+  'chat.sessions.cronGroup': 'Trigger runs: {label} · {count} sessions',
   'chat.sessions.rename': 'Rename',
   'chat.sessions.delete': 'Delete session',
   'chat.sessions.deleteConfirm': 'Delete this session? Its history cannot be recovered.',

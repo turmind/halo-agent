@@ -5,6 +5,8 @@ import { SessionSidebar } from '../src/features/chat/session-list'
 import { useChatTabs, type ChatTab } from '../src/features/chat/chat-tabs'
 import { createChatStore, disposeChatStore, type ChatStoreApi } from '../src/features/chat/chat-store'
 import type { SessionMeta } from '../src/shared/components/session-list-dropdown'
+import { api } from '../src/shared/api-client'
+import { useSessionGroupsOpen } from '../src/features/chat/session-list'
 
 /**
  * Contract: the Explorer session list is the tab list. A row click selects
@@ -48,6 +50,9 @@ function loadTab(sessionId: string, patch: Partial<ChatTab> = {}): ChatStoreApi 
 
 beforeEach(() => {
   localStorage.clear()
+  // Pending: the job labels only matter to the group cases, which resolve it.
+  vi.spyOn(api.cron, 'listJobs').mockReturnValue(new Promise(() => {}))
+  useSessionGroupsOpen.setState({ open: new Set() })
   onSelect.mockReset()
   onDelete.mockReset()
   container = document.createElement('div')
@@ -151,5 +156,71 @@ describe('Explorer session list as vertical tabs', () => {
     act(() => store.getState().addMessage({ role: 'assistant', content: '', streaming: true }))
     expect(color(barOf(squareOf('b')))).toEqual(['bg-amber-400'])
     expect(container.querySelector('.animate-spin')).toBeNull()
+  })
+})
+
+describe('stateless cron runs fold into one group', () => {
+  const T0 = 1796344200000
+  const runId = (at: number) => `cron-59f4ba16-6zbsz8-${at.toString(36)}`
+  const run = (at: number): SessionMeta => ({ ...meta(runId(at), 'idle'), createdAt: at + 2, updatedAt: at + 90_000 })
+  const runs = [run(T0 + 86_400_000), run(T0)]
+  const list = [meta('a', 'idle'), ...runs].sort((x, y) => y.updatedAt - x.updatedAt)
+  const groupRow = () => [...container.querySelectorAll<HTMLElement>('[aria-selected]')].find((r) => r.textContent?.startsWith('08:30美股补拉'))!
+
+  beforeEach(() => {
+    vi.spyOn(api.cron, 'listJobs').mockResolvedValue({ jobs: [{ id: 'cron-59f4ba16-6zbsz8', label: '08:30美股补拉' }], hasMore: false, nextCursor: null } as never)
+  })
+
+  async function renderGroups(currentSessionId: string | null): Promise<void> {
+    render(list, currentSessionId)
+    await act(async () => {}) // the cron job labels land
+  }
+
+  it('is collapsed by default, titled "<label> (n)", where its newest run sits', async () => {
+    await renderGroups('a')
+    const rows = [...container.querySelectorAll<HTMLElement>('[aria-selected]')].map((r) => r.textContent)
+    expect(rows).toEqual(['08:30美股补拉 (2)', 'Title a'])
+    expect(groupRow().title).toMatch(/^chat\.sessions\.cronGroup · status\.idle$/)
+  })
+
+  it('a click opens it (runs newest first, kept in localStorage) and closes it again', async () => {
+    await renderGroups('a')
+    act(() => groupRow().click())
+    expect(onSelect).not.toHaveBeenCalled()
+    const rows = [...container.querySelectorAll<HTMLElement>('[aria-selected]')].map((r) => r.textContent)
+    expect(rows).toEqual(['08:30美股补拉 (2)', `Title ${runs[0]!.id}`, `Title ${runs[1]!.id}`, 'Title a'])
+    expect(JSON.parse(localStorage.getItem('halo_session_groups_open')!)).toEqual(['cron-59f4ba16-6zbsz8'])
+    act(() => rowOf(runs[1]!.id).click())
+    expect(onSelect).toHaveBeenCalledWith(runs[1]!.id)
+    act(() => groupRow().click())
+    expect(container.querySelectorAll('[aria-selected]')).toHaveLength(2)
+  })
+
+  it('a closed group holding the session on screen is highlighted', async () => {
+    await renderGroups(runs[1]!.id)
+    expect(groupRow().getAttribute('aria-selected')).toBe('true')
+    act(() => groupRow().click())
+    expect(groupRow().getAttribute('aria-selected')).toBe('false')
+    expect(rowOf(runs[1]!.id).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('shows running (amber) while any of its runs streams', async () => {
+    const store = loadTab(runs[1]!.id)
+    await renderGroups('a')
+    expect(color(barOf(groupRow()))).toEqual(['bg-emerald-500/40'])
+    act(() => store.getState().addMessage({ role: 'assistant', content: '', streaming: true }))
+    expect(color(barOf(groupRow()))).toEqual(['bg-amber-400'])
+    expect(groupRow().title).toMatch(/ · status\.busy$/)
+    act(() => store.getState().completeAgentStreaming())
+    expect(color(barOf(groupRow()))).toEqual(['bg-emerald-500/40'])
+  })
+
+  it('on the collapsed rail: the label\'s initial + the run count', async () => {
+    localStorage.setItem('halo_session_sidebar_open', 'false')
+    await renderGroups('a')
+    const square = container.querySelector<HTMLElement>('button[aria-label^="chat.sessions.cronGroup"]')!
+    expect(square.textContent).toBe('02')
+    act(() => square.click())
+    expect(squareOf(runs[0]!.id)).toBeTruthy()
   })
 })

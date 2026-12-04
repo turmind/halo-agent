@@ -30,6 +30,7 @@ let root: Root
 beforeEach(() => {
   localStorage.clear()
   vi.restoreAllMocks()
+  vi.spyOn(api.cron, 'listJobs').mockReturnValue(new Promise(() => {})) // run-group labels: not under test
   useProjectStore.getState().openFolder(PROJECT)
   container = document.createElement('div')
   document.body.appendChild(container)

@@ -295,6 +295,7 @@ export const zh: Record<string, string> = {
   'chat.tabs.unread': '有新消息',
   'chat.sessions.title': '会话',
   'chat.sessions.new': '新建会话',
+  'chat.sessions.cronGroup': '触发器运行：{label} · {count} 个会话',
   'chat.sessions.rename': '重命名',
   'chat.sessions.delete': '删除会话',
   'chat.sessions.deleteConfirm': '删除这个会话？删除后历史记录无法恢复。',

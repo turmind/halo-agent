@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ExtensionInfo } from '@turmind/halo-core/protocol'
 import { ChevronLeft, ChevronRight, FolderTree, LayoutGrid, List, Maximize, MessageCircle, MessageSquare, Plus } from 'lucide-react'
+import type { SessionMeta } from '@/shared/components/session-list-dropdown'
 import { EditorPanel } from '@/features/editor/editor-panel'
 import { CanvasVisible } from '@/features/extensions/canvas-panel'
 import { canvasTitle } from '@/features/extensions/canvas-logic'
@@ -26,7 +27,7 @@ import { ExtensionActivityPanel } from '@/features/workspace/extension-activity-
 import { activityTabId } from '@/features/workspace/extension-activity-logic'
 import type { QuickToggleItem } from '@/features/workspace/quick-toggles'
 import { newTab, openTab, useChatTabs } from '@/features/chat/chat-tabs'
-import { useExplorerSessions } from '@/features/chat/session-list'
+import { useExplorerSessions, useSessionGroupsOpen, useSessionItems } from '@/features/chat/session-list'
 import { LONG_PRESS_MS } from '@/features/chat/session-context-menu'
 import { useEditorStore } from '@/shared/stores/editor-store'
 import { useProjectStore } from '@/shared/stores/project-store'
@@ -202,6 +203,21 @@ export function MobileShell({ entries, extensions, quickToggles, explorer, proje
 
   const activeSessionId = useChatTabs((s) => s.tabs.find((x) => x.tabId === s.activeTabId)?.sessionId ?? null)
   const { sessions, loadMore, hasMore, loadingMore } = useExplorerSessions()
+  const sessionItems = useSessionItems(sessions)
+  const openGroups = useSessionGroupsOpen((s) => s.open)
+  const toggleGroup = useSessionGroupsOpen((s) => s.toggle)
+  const renderSessionRow = (s: SessionMeta) => (
+    <button
+      key={s.id}
+      data-ui="row"
+      data-active={s.id === activeSessionId || undefined}
+      onClick={() => { openTab(s.id); setSheet(false) }}
+      className="flex w-full flex-col items-start justify-center gap-0.5 px-4 py-2 text-left data-[active]:bg-[var(--secondary)]"
+    >
+      <span className="w-full truncate text-sm text-[var(--foreground)]">{s.title || t('chat.tabs.untitled')}</span>
+      <span className="text-xs text-[var(--muted-foreground)]">{s.exchangeCount} msgs · {formatRelativeTime(s.updatedAt, t)}</span>
+    </button>
+  )
   const chatTitle = activeSessionId === null
     ? t('chat.tabs.newSession')
     : sessions.find((s) => s.id === activeSessionId)?.title || t('chat.tabs.untitled')
@@ -261,18 +277,28 @@ export function MobileShell({ entries, extensions, quickToggles, explorer, proje
         {/* Opaque wrapper: the ui-style layer clears [data-ui="nav"]'s own background. */}
         {tab === 'chat' && sheet && (
           <div className="absolute inset-0 z-20 overflow-y-auto bg-[var(--background)]"><div data-ui="nav" className="py-1">
-            {sessions.map((s) => (
-              <button
-                key={s.id}
-                data-ui="row"
-                data-active={s.id === activeSessionId || undefined}
-                onClick={() => { openTab(s.id); setSheet(false) }}
-                className="flex w-full flex-col items-start justify-center gap-0.5 px-4 py-2 text-left data-[active]:bg-[var(--secondary)]"
-              >
-                <span className="w-full truncate text-sm text-[var(--foreground)]">{s.title || t('chat.tabs.untitled')}</span>
-                <span className="text-xs text-[var(--muted-foreground)]">{s.exchangeCount} msgs · {formatRelativeTime(s.updatedAt, t)}</span>
-              </button>
-            ))}
+            {sessionItems.map((item) => {
+              if (item.kind === 'session') return renderSessionRow(item.session)
+              const g = item.group
+              const open = openGroups.has(g.key)
+              return (
+                <div key={g.key}>
+                  <button
+                    data-ui="row"
+                    data-active={(!open && g.sessions.some((s) => s.id === activeSessionId)) || undefined}
+                    onClick={() => toggleGroup(g.key)}
+                    className="flex w-full items-center gap-2 px-4 py-2 text-left data-[active]:bg-[var(--secondary)]"
+                  >
+                    <ChevronRight className={cn('h-4 w-4 shrink-0 text-[var(--muted-foreground)] transition-transform', open && 'rotate-90')} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="w-full truncate text-sm text-[var(--foreground)]">{g.label} ({g.sessions.length})</span>
+                      <span className="text-xs text-[var(--muted-foreground)]">{formatRelativeTime(g.sessions[0]!.updatedAt, t)}</span>
+                    </span>
+                  </button>
+                  {open && <div className="pl-6">{g.sessions.map(renderSessionRow)}</div>}
+                </div>
+              )
+            })}
             {hasMore && (
               <button onClick={() => void loadMore()} disabled={loadingMore} className="w-full py-3 text-sm text-[var(--primary)]">
                 {t('mobile.loadMore')}
