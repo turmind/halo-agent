@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.4.5] - 2026-12-11
+
+- Admin (modern / soft): one rule for every selected tab — the selected activity-bar icon, canvas file tab and Chat / Terminal tab join the content they show, like a folder tab; the sidebar is now a card like the canvas and chat.
+- Admin: hovering an activity-bar icon or a collapsed session square shows a small tip (name + description, or title + state) instead of the 240px drawer / full-list peek; nothing pops up while a file is dragged over them.
+- Admin: session tabs show a dot before the title — amber while working, blue for unread, nothing when idle — instead of a status line under every row.
+- Admin (modern / soft): text scrolling under a stuck chat card no longer shows above it, down its sides or through its tint.
+
 ## [2.4.4] - 2026-12-04
 
 - Admin: a stateless trigger's runs (one session per fire) fold into one collapsible group in the session list, titled with the trigger's label and run count, on desktop and phone; a trigger with one session, and stateful triggers, still show as a plain row.
@@ -1364,7 +1371,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.4...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.5...HEAD
+[2.4.5]: https://github.com/turmind/halo-agent/compare/v2.4.4...v2.4.5
 [2.4.4]: https://github.com/turmind/halo-agent/compare/v2.4.3...v2.4.4
 [2.4.3]: https://github.com/turmind/halo-agent/compare/v2.4.2...v2.4.3
 [2.4.2]: https://github.com/turmind/halo-agent/compare/v2.4.1...v2.4.2
