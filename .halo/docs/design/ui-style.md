@@ -28,7 +28,8 @@ Call sites hardcode Tailwind classes (~600 of them), so the layer can't swap cla
 | `row` + `data-active` | sidebar list rows (file tree, sessions, change tree, commit files, channels, skills, agents, cron, evolution, Settings nav, extension skill files) | inset rounded rows, selection = `--ui-nav-active` block |
 | `menu` | context menus, dropdowns, pickers | rounded, inset items |
 | `dialog` | modal panels (folder / file pickers, credentials, account form, cron log, models sync, download, the chat bar's camera / capture pickers) | card radius |
-| `pin` | sticky chat cards in `message-list.tsx` (sub-session report, compact summary, pinned user message) | inset rounded card |
+| `pin` | sticky chat cards in `message-list.tsx` (sub-session report, compact summary, pinned user message) | inset rounded card; while stuck nothing that scrolled under it shows: a `--ui-surface` box-shadow collar clipped to the 6px side strips, the report / summary `/40` tints pre-mixed opaque over `--ui-surface` (same colour) |
+| `transcript` | the chat scrollers holding a `message-list` (`chat-panel.tsx`, `session-chat-panel.tsx`) | a 4px `--ui-surface` top border — the gap above a stuck `pin` card, outside the scrollport so nothing scrolls into it |
 | `exchange` / `attach` | `message-list.tsx`: one turn's root row (`ExchangeRow`) / the image or media attachment row under a user message | their full-width `border-b` goes transparent — a gap between turns instead of a line running past the inset `pin` cards |
 
 `data-active` is set only where the component already knows the row is selected (`isActive || undefined`); classic CSS never reads it.

@@ -55,6 +55,7 @@ The bar is icon-only (48px) at rest. Resting the **mouse** on it for 300 ms wide
 - **No reflow**: the bar is an absolute layer over a fixed 48px slot, so the drawer overlays the sidebar / main area instead of pushing them.
 - **Mouse only**: touch and pen never open it, and neither do touch-primary devices — a tap still just switches view.
 - **Stays open** while the quick-toggles panel (anchored to the drawer's right edge) is up. **Esc** or picking a view closes it.
+- **Not while dragging**: a drag passing over the bar (a file from the desktop on its way to the file tree, or a tree row) never opens the drawer, and one already open (or about to) closes, so it can't cover the drop target. Hover works again as soon as the drag drops or ends; if it is cancelled outside the window, within about a second.
 
 ## Resizable panels
 - **Sidebar width**: drag between sidebar and main content
