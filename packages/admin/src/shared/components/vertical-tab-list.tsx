@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/shared/utils'
+import type { HoverTipBind } from './hover-tip'
 
 /**
  * Chrome-style vertical tab pieces shared by the right-hand lists (chat
@@ -18,6 +19,9 @@ const itemState = (active: boolean) =>
     : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)]/50 hover:text-[var(--foreground)]'
 
 interface VerticalTabRowProps {
+  /** Fixed 7px cell before everything else (a status dot), reserved even
+   *  when it renders nothing, so labels line up whatever the state. */
+  lead?: ReactNode
   /** Leading glyph; omit and no icon cell is reserved — the label starts at the padding. */
   icon?: ReactNode
   label: ReactNode
@@ -27,8 +31,6 @@ interface VerticalTabRowProps {
   onActivate: () => void
   /** After the label, always visible (unread dot). */
   badge?: ReactNode
-  /** Overlay along the row's bottom edge — absolutely positioned by the caller (row is `relative`; `group-hover:` works on it). */
-  statusBar?: ReactNode
   /** ✕ — shown on hover only, active row included. Omit for none. */
   onClose?: (e: React.MouseEvent) => void
   closeLabel?: string
@@ -39,7 +41,7 @@ interface VerticalTabRowProps {
 export type RowMenuGestures = Pick<React.DOMAttributes<HTMLDivElement>,
   'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onContextMenu' | 'onClickCapture'>
 
-export function VerticalTabRow({ icon, label, tooltip, active, onActivate, badge, statusBar, onClose, closeLabel, menuGestures }: VerticalTabRowProps) {
+export function VerticalTabRow({ lead, icon, label, tooltip, active, onActivate, badge, onClose, closeLabel, menuGestures }: VerticalTabRowProps) {
   return (
     <div
       {...menuGestures}
@@ -51,6 +53,7 @@ export function VerticalTabRow({ icon, label, tooltip, active, onActivate, badge
         itemState(active),
       )}
     >
+      {lead !== undefined && <span className="flex w-[7px] shrink-0 items-center justify-center">{lead}</span>}
       {icon && <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">{icon}</span>}
       <div className="min-w-0 flex-1 truncate">{label}</div>
       {badge}
@@ -64,7 +67,6 @@ export function VerticalTabRow({ icon, label, tooltip, active, onActivate, badge
           <X className="h-3 w-3" />
         </button>
       )}
-      {statusBar}
     </div>
   )
 }
@@ -72,18 +74,22 @@ export function VerticalTabRow({ icon, label, tooltip, active, onActivate, badge
 interface VerticalTabSquareProps {
   /** Glyph in the square (an icon, or a title's first letter). */
   icon: ReactNode
+  /** aria-label; also the native tooltip unless `tip` is set. */
   tooltip: string
+  /** A HoverTip's handlers: it replaces the native tooltip. */
+  tip?: HoverTipBind
   active: boolean
   onActivate: () => void
-  /** Overlays (spinner, status bar) — absolutely positioned by the caller; `group-hover:` works on them. */
+  /** Overlays (status dot, run count) — absolutely positioned by the caller; `group-hover:` works on them. */
   badge?: ReactNode
 }
 
-export function VerticalTabSquare({ icon, tooltip, active, onActivate, badge }: VerticalTabSquareProps) {
+export function VerticalTabSquare({ icon, tooltip, tip, active, onActivate, badge }: VerticalTabSquareProps) {
   return (
     <button
+      {...tip}
       onClick={onActivate}
-      title={tooltip}
+      title={tip ? undefined : tooltip}
       aria-label={tooltip}
       aria-pressed={active}
       className={cn(

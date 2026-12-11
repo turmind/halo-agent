@@ -319,26 +319,79 @@ body {
 /* maximized editor / bottom panel: same inset as the docked layout */
 [data-ui-style] [data-ui~="main"].fixed { padding: var(--ui-gap); }
 
-/* navigation sits on the backdrop: activity bar, sidebars, their headers */
-[data-ui-style] [data-ui="activity"] { background: var(--ui-backdrop); border-right-width: 0; }
-[data-ui-style] [data-ui="activity"] > div > button[data-active],
-[data-ui-style] [data-ui="activity"] > button[data-active] { background: var(--ui-nav-active); }
-/* activity buttons are inset 4px a side (40px wide from x=4), so the w-12 icon
-   slot shrinks to 40px too — icon, highlight block and the 48px bar share one
-   centre line, collapsed or with the drawer open. Scoped to buttons owning an
-   icon slot so the quick-toggles popover's rows aren't caught. */
-[data-ui-style] [data-ui="activity"] button:has(> [data-ui="icon"]) { margin-inline: 4px; width: calc(100% - 8px); border-radius: var(--radius-lg); height: 2.75rem; }
-[data-ui-style] [data-ui="activity"] [data-ui="icon"] { width: calc(3rem - 8px); }
+/* One rule for every "pick one, see its content" switch: the selected tab
+   takes its content's surface and runs into it, like a folder tab; the others
+   sit on a tinted strip (activity bar → sidebar card, canvas file tabs →
+   editor, chat / terminal → panel). */
+
+/* activity bar: on the backdrop, 48px + the gap to the card on its right.
+   Buttons are 40px wide from x=4 and the w-12 icon slot shrinks to 40px too,
+   so icon and highlight share one centre line. Top padding 0: the first
+   button is level with the cards' top edge. Scoped to buttons owning an icon
+   slot so the quick-toggles popover's rows aren't caught. */
+[data-ui-style] [data-ui="activity"] { width: calc(3rem + var(--ui-gap)); padding-top: 0; background: var(--ui-backdrop); border-right-width: 0; }
+[data-ui-style] [data-ui="activity"] button:has(> [data-ui="icon"]) { margin-inline: 4px; width: 40px; border-radius: var(--radius-lg); height: 2.75rem; }
+[data-ui-style] [data-ui="activity"] [data-ui="icon"] { width: 40px; }
 [data-ui-style] [data-ui="activity"] button[data-active] > div:first-child { display: none; }
-/* each sidebar's root (nav > div) carries its bg + (cron / evolution) a
-   border-r; its direct children are header / filter bars with a border-b */
+/* no sidebar card on its right (sidebar collapsed, extension pages): a plain
+   highlight, and the bar keeps its 48px (the gap is only the tab's bridge) */
+[data-ui-style] [data-ui="shell"]:not([data-joined]) [data-ui="activity"] { width: 3rem; }
+[data-ui-style] [data-ui="shell"]:not([data-joined]) [data-ui="activity"] button[data-active] { background: var(--ui-nav-active); }
+/* the selected icon's tab: card-coloured from x=4 across the gap to the
+   bar's right edge = the card's left edge, square on that side; z-index 1
+   paints it over the card's ring there. A concave 8px fillet at each seam
+   (::before above, ::after below) — a radial mask, so it is the surface
+   colour whatever the theme. */
+[data-ui-style] [data-ui="shell"][data-joined] [data-ui="activity"] button[data-active] {
+  z-index: 1;
+  width: calc(44px + var(--ui-gap));
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  background: var(--ui-surface);
+  color: var(--foreground);
+}
+[data-ui-style] [data-ui="shell"][data-joined] [data-ui="activity"] button[data-active]::before,
+[data-ui-style] [data-ui="shell"][data-joined] [data-ui="activity"] button[data-active]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--ui-surface);
+  pointer-events: none;
+}
+[data-ui-style] [data-ui="shell"][data-joined] [data-ui="activity"] button[data-active]::before {
+  bottom: 100%;
+  mask: radial-gradient(circle at 0 0, transparent 7.5px, #000 8px);
+}
+[data-ui-style] [data-ui="shell"][data-joined] [data-ui="activity"] button[data-active]::after {
+  top: 100%;
+  mask: radial-gradient(circle at 0 100%, transparent 7.5px, #000 8px);
+}
+/* the first icon's tab is level with the card's top edge: no upper fillet,
+   the card's top-left corner goes square instead */
+[data-ui-style] [data-ui="shell"][data-joined="top"] [data-ui="activity"] button[data-active]::before { display: none; }
+[data-ui-style] [data-ui="shell"][data-joined="top"] [data-ui="nav"] { border-top-left-radius: 0; }
+
+/* sidebar = a card of its own (the nav panel of Explorer / Sessions / Source
+   control / Skills / Channels / Evolution / Triggers, and the nav column
+   Agents / Settings lay out themselves); the resize handle lies in the gap
+   between it and the main card. Inside it, each sidebar's root (nav > div)
+   carries its bg + (cron / evolution) a border-r; its direct children are
+   header / filter bars with a border-b. Desktop shell only: the phone shell
+   (data-m) reuses these hooks full-screen. */
 [data-ui-style] [data-ui="nav"],
 [data-ui-style] [data-ui="nav"] > div { background: transparent; border-right-color: transparent; }
+[data-ui-style] [data-ui="shell"] [data-ui="nav"] {
+  border-radius: var(--ui-card-radius);
+  overflow: hidden;
+  background: var(--ui-surface);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--border) 60%, transparent), 0 1px 3px rgb(0 0 0 / 0.08);
+}
 [data-ui-style] [data-ui="nav"] > div,
 [data-ui-style] [data-ui="nav"] > div > div,
 [data-ui-style] [data-ui="nav"] > div > div > div { border-block-color: transparent; }
 /* pages that lay out their own nav + content (Agents, Settings) instead of
-   using workspace-layout's sidebar slot: same backdrop + card, a gap between */
+   using workspace-layout's sidebar slot: same backdrop + cards, a gap between */
 [data-ui-style] [data-ui~="card"] [data-ui="main"] { background: var(--ui-backdrop); }
 [data-ui-style] [data-ui~="card"]:has(> [data-ui="main"]) { border-radius: 0; box-shadow: none; background: transparent; }
 [data-ui-style] [data-ui="main"] > [data-ui="nav"] + [data-ui~="card"] { margin-left: var(--ui-gap); }
@@ -382,8 +435,10 @@ body {
 [data-ui-style] [data-ui="bottom"] [data-ui="chat"] { background: var(--ui-surface); }
 [data-ui-style] [data-ui="bottom"] [data-ui="chat"] > [data-ui~="card"] { border-radius: 0; box-shadow: none; }
 [data-ui-style] [data-ui="side"] {
+  /* also the ring around a collapsed square's status dot (session-list.tsx) */
+  --ui-side: color-mix(in oklab, var(--ui-backdrop) 45%, var(--ui-surface));
   border-left-color: transparent;
-  background: color-mix(in oklab, var(--ui-backdrop) 45%, var(--ui-surface));
+  background: var(--ui-side);
 }
 
 /* card header / footer strips (page toolbars, detail headers, form footers):
@@ -399,21 +454,59 @@ body {
 [data-ui-style] [data-ui="tabs"] > button { border-color: transparent; background: transparent; }
 [data-ui-style] [data-ui="bar"] button.rounded:hover,
 [data-ui-style] [data-ui="tabs"] > button:hover { background: var(--ui-hover); }
-[data-ui-style] [data-ui="bar"] button[data-active] > div { display: none; }
-[data-ui-style] [data-ui="bar"] button[data-active] { background: var(--ui-nav-active); border-radius: var(--ui-pill); }
-[data-ui-style] [data-ui="bar"] button:not([data-active]) { border-radius: var(--ui-pill); }
-/* the bar's text tabs (bottom panel Chat / Terminal: not `.rounded`) are
-   py-2 + an underline, sized to fill classic's 35px bar; as a pill that
-   touches the card's top edge — inset like the editor's file-tab pills */
-[data-ui-style] [data-ui="bar"] > button:not(.rounded) { padding-block: 4px; }
-/* split view fills both pills; flush (gap-0, sized for classic's underline)
-   they read as one block */
-[data-ui-style] [data-ui="bar"] > button:not(.rounded) + button:not(.rounded) { margin-left: 4px; }
+[data-ui-style] [data-ui="bar"] button.rounded { border-radius: var(--ui-pill); }
 
-/* editor file tabs → pills on the bar */
-[data-ui-style] [data-ui="tabs"] { padding: 4px 6px; gap: 2px; }
-[data-ui-style] [data-ui="tabs"] [draggable] { border-right-color: transparent; border-radius: var(--ui-pill); }
-[data-ui-style] [data-ui="tabs"] [draggable][data-active] { background: var(--ui-nav-active); }
+/* folder tabs — canvas file tabs (tabs) and the bottom panel's Chat /
+   Terminal (bottom > bar's text buttons, not `.rounded`): on a tinted strip,
+   flush with its bottom edge (no rule under it); the shown tab takes its
+   content's surface (--tab-surface) and a 6px concave fillet each side
+   (::before / ::after, radial masks) runs it into the content below */
+[data-ui-style] [data-ui="tabs"] {
+  --tab-surface: var(--ui-editor-surface);
+  padding: 4px 4px 0 0;
+  border-bottom-width: 0;
+  background: color-mix(in oklab, var(--ui-backdrop) 45%, var(--ui-editor-surface));
+}
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] {
+  --tab-surface: var(--ui-surface);
+  padding-top: 4px;
+  border-bottom-width: 0;
+  background: color-mix(in oklab, var(--ui-backdrop) 45%, var(--ui-surface));
+}
+/* the tab row: full strip height, tabs on its floor; inline padding keeps the
+   first tab's left fillet inside the scroller */
+[data-ui-style] [data-ui="tabs"] > div:has(> [draggable]) { align-self: stretch; align-items: flex-end; gap: 4px; padding-inline: 6px; }
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button:not(.rounded) { align-self: stretch; padding-block: 0; }
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button:not(.rounded) + button:not(.rounded) { margin-left: 4px; }
+[data-ui-style] [data-ui="tabs"] [draggable],
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button:not(.rounded) {
+  border-right-color: transparent;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+[data-ui-style] [data-ui="tabs"] [draggable]:not([data-shown]):hover,
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button:not(.rounded):not([data-active]):hover { background: var(--ui-hover); }
+/* the shown tab: data-shown = each split pane's own file (data-active is only
+   the focused pane's); split chat + terminal are both active */
+[data-ui-style] [data-ui="tabs"] [draggable][data-shown],
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button[data-active] { background: var(--tab-surface); }
+[data-ui-style] [data-ui="tabs"] [draggable][data-shown]::before,
+[data-ui-style] [data-ui="tabs"] [draggable][data-shown]::after,
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button[data-active]::before,
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button[data-active]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 6px;
+  height: 6px;
+  background: var(--tab-surface);
+  pointer-events: none;
+}
+[data-ui-style] [data-ui="tabs"] [draggable][data-shown]::before,
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button[data-active]::before { right: 100%; mask: radial-gradient(circle at 0 0, transparent 5.5px, #000 6px); }
+[data-ui-style] [data-ui="tabs"] [draggable][data-shown]::after,
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button[data-active]::after { left: 100%; mask: radial-gradient(circle at 100% 0, transparent 5.5px, #000 6px); }
+/* the bottom tabs' classic underline */
+[data-ui-style] [data-ui="bottom"] > [data-ui="bar"] > button[data-active] > div { display: none; }
 
 /* selection = inset rounded block, not an edge-to-edge strip */
 [data-ui-style] [data-ui="nav"] [data-ui="row"] { margin-inline: 6px; width: calc(100% - 12px); border-radius: var(--radius-md); border-block-color: transparent; }

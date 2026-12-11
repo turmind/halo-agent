@@ -3,7 +3,7 @@ import { createElement, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { SessionSidebar } from '../src/features/chat/session-list'
 import { LONG_PRESS_MS, useContextMenuGesture } from '../src/features/chat/session-context-menu'
-import { HOVER_CLOSE_DELAY, HOVER_OPEN_DELAY } from '../src/shared/use-hover-intent'
+import { HOVER_OPEN_DELAY } from '../src/shared/use-hover-intent'
 import type { SessionMeta } from '../src/shared/components/session-list-dropdown'
 import { api } from '../src/shared/api-client'
 
@@ -14,8 +14,8 @@ import { api } from '../src/shared/api-client'
  * or release, opening once even where the platform also fires `contextmenu`.
  * Rename starts the inline rename, Delete goes to onDelete; Esc / an outside
  * press close it and Esc hands focus back. The draft row and the collapsed
- * squares get no menu. In the collapsed hover peek the menu — and the delete
- * confirm it leads to — hold the peek open after the pointer leaves.
+ * squares get no menu; a mouse resting on one shows its hover tip instead
+ * (title + "<n> msgs · <age> · <state>"), never while a drag is over the page.
  */
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -189,54 +189,51 @@ describe('session row menu', () => {
     expect(menu()).toBeNull()
   })
 
-  it('collapsed hover peek: the menu, then the delete confirm, hold the peek open after the pointer leaves', async () => {
+  it('collapsed square: a mouse rest shows its tip (title + stats + state), a press closes it', () => {
     vi.useFakeTimers()
-    // Mouse-hover device: the peek only answers fine pointers.
+    // Mouse-hover device: the tip only answers fine pointers.
     window.matchMedia = ((q: string) => ({ matches: true, media: q })) as unknown as typeof window.matchMedia
     localStorage.setItem('halo_session_sidebar_open', 'false')
-    let settle!: () => void
-    onDelete.mockImplementation(() => new Promise<void>((r) => { settle = r }))
     render([meta('a'), meta('b')], 'a')
-    const strip = container.querySelector<HTMLElement>('button[aria-label="sidebar.expand"]')!.parentElement!
-    const peek = () => container.querySelector('[data-peek]')
+    const square = container.querySelector<HTMLElement>('button[aria-label^="Title b"]')!
+    const tip = () => document.body.querySelector<HTMLElement>('[role="tooltip"]')
+    expect(square.title).toBe('')
 
-    pointer(strip, 'pointerover', { pointerType: 'mouse' })
-    act(() => { vi.advanceTimersByTime(HOVER_OPEN_DELAY) })
-    expect(peek()).not.toBeNull()
+    pointer(square, 'pointerover', { pointerType: 'mouse' })
+    act(() => { vi.advanceTimersByTime(HOVER_OPEN_DELAY - 1) })
+    expect(tip()).toBeNull()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(tip()!.textContent).toMatch(/^Title bchat\.sessions\.msgs · .+ · status\.idle$/)
 
-    rightClick(rowOf('b'))
-    expect(menu()).not.toBeNull()
-    pointer(strip, 'pointerout', { pointerType: 'mouse' })
-    act(() => { vi.advanceTimersByTime(HOVER_CLOSE_DELAY * 5) })
-    expect(peek()).not.toBeNull()
-    expect(menu()).not.toBeNull()
-
-    // Menu → confirm: the hold passes from one to the other with no gap.
-    pick('chat.sessions.delete')
-    expect(onDelete).toHaveBeenCalledWith('b', expect.anything())
-    act(() => { vi.advanceTimersByTime(HOVER_CLOSE_DELAY * 5) })
-    expect(peek()).not.toBeNull()
-
-    await act(async () => { settle() })
-    act(() => { vi.advanceTimersByTime(HOVER_CLOSE_DELAY) })
-    expect(peek()).toBeNull()
+    pointer(square, 'pointerdown', { pointerType: 'mouse' })
+    expect(tip()).toBeNull()
+    pointer(square, 'pointerout', { pointerType: 'mouse' })
   })
 
-  it('Esc on a peek menu releases the hold: the peek closes after the grace', () => {
+  it('collapsed square: no tip while a drag is over the page, nor for touch', () => {
     vi.useFakeTimers()
     window.matchMedia = ((q: string) => ({ matches: true, media: q })) as unknown as typeof window.matchMedia
     localStorage.setItem('halo_session_sidebar_open', 'false')
     render([meta('a'), meta('b')], 'a')
-    const strip = container.querySelector<HTMLElement>('button[aria-label="sidebar.expand"]')!.parentElement!
-    pointer(strip, 'pointerover', { pointerType: 'mouse' })
+    const square = container.querySelector<HTMLElement>('button[aria-label^="Title b"]')!
+    const tip = () => document.body.querySelector('[role="tooltip"]')
+
+    pointer(square, 'pointerover', { pointerType: 'touch' })
+    act(() => { vi.advanceTimersByTime(HOVER_OPEN_DELAY * 2) })
+    expect(tip()).toBeNull()
+
+    act(() => { window.dispatchEvent(new Event('dragenter')) })
+    pointer(square, 'pointerover', { pointerType: 'mouse' })
+    act(() => { vi.advanceTimersByTime(HOVER_OPEN_DELAY * 2) })
+    expect(tip()).toBeNull()
+
+    act(() => { window.dispatchEvent(new Event('drop')) })
+    pointer(square, 'pointerout', { pointerType: 'mouse' })
+    pointer(square, 'pointerover', { pointerType: 'mouse' })
     act(() => { vi.advanceTimersByTime(HOVER_OPEN_DELAY) })
-    rightClick(rowOf('a'))
-    pointer(strip, 'pointerout', { pointerType: 'mouse' })
-    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
-    expect(menu()).toBeNull()
-    expect(container.querySelector('[data-peek]')).not.toBeNull()
-    act(() => { vi.advanceTimersByTime(HOVER_CLOSE_DELAY) })
-    expect(container.querySelector('[data-peek]')).toBeNull()
+    expect(tip()).not.toBeNull()
+    pointer(square, 'pointerout', { pointerType: 'mouse' })
+    expect(tip()).toBeNull()
   })
 })
 

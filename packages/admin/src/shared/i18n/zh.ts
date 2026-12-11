@@ -296,6 +296,7 @@ export const zh: Record<string, string> = {
   'chat.sessions.title': '会话',
   'chat.sessions.new': '新建会话',
   'chat.sessions.cronGroup': '触发器运行：{label} · {count} 个会话',
+  'chat.sessions.msgs': '{n} 条',
   'chat.sessions.rename': '重命名',
   'chat.sessions.delete': '删除会话',
   'chat.sessions.deleteConfirm': '删除这个会话？删除后历史记录无法恢复。',
@@ -551,7 +552,6 @@ export const zh: Record<string, string> = {
   'nav.desc.evolution': '审核 Agent 的自我改进',
   'nav.desc.cron': '定时或收到 webhook 时让 Agent 跑任务',
   'nav.desc.settings': '模型、外观、扩展等全局设置',
-  'nav.desc.quick': '网络状态、完成通知等',
 
   // ── Agent status ──
   'status.busy': '运行中…',

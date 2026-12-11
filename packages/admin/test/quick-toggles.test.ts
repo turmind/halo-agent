@@ -97,9 +97,11 @@ describe('quick toggles: entry', () => {
     await mount('down')
     expect(segment('network').className).toContain('text-[var(--destructive)]')
     expect(entry().className).toContain('text-[var(--destructive)]')
-    expect(entry().title).toBe(
+    // the summary is the entry's aria-label (its hover tip shows the same), no native title
+    expect(entry().getAttribute('aria-label')).toBe(
       'quick.title — quick.network link.down · quick.notify quick.off · quick.pin quick.off · quick.awake quick.off',
     )
+    expect(entry().title).toBe('')
   })
 
   it('link fresh → gear stays muted', async () => {

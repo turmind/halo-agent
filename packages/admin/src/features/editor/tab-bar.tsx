@@ -306,6 +306,7 @@ export function TabBar({ tabs, activeTab, groupIdx, canSplit, onCloseTab, render
                 setCtxMenu({ x: e.clientX, y: e.clientY, path: tab.path })
               }}
               data-active={isActive || undefined}
+              data-shown={tab.path === activeTab || undefined}
               className={cn(
                 'group relative flex items-center gap-1.5 border-r border-[var(--border)] px-3 py-1.5 text-xs cursor-pointer transition-colors select-none',
                 isActive

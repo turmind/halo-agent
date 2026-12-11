@@ -76,15 +76,17 @@ describe('VerticalTabRow', () => {
     expect(term.querySelector('[data-testid="ico"]')).not.toBeNull()
   })
 
-  it('renders statusBar last inside a relative row; rows without it are unchanged', () => {
+  it('lead reserves a fixed 7px first cell, even when empty; rows without it are unchanged', () => {
     render(createElement('div', null,
-      createElement(VerticalTabRow, { key: 'a', label: 'sess', active: false, onActivate: () => {}, statusBar: createElement('span', { 'data-testid': 'bar' }) }),
-      createElement(VerticalTabRow, { key: 'b', icon: 'I', label: 'term', active: false, onActivate: () => {}, onClose: () => {}, closeLabel: 'Close' }),
+      createElement(VerticalTabRow, { key: 'a', lead: null, label: 'idle', active: false, onActivate: () => {} }),
+      createElement(VerticalTabRow, { key: 'b', lead: createElement('i', { 'data-testid': 'dot' }), label: 'busy', active: false, onActivate: () => {} }),
+      createElement(VerticalTabRow, { key: 'c', icon: 'I', label: 'term', active: false, onActivate: () => {}, onClose: () => {}, closeLabel: 'Close' }),
     ))
-    const [sess, term] = [...container.querySelectorAll<HTMLElement>('[aria-selected]')]
-    expect(sess.className).toContain('relative')
-    expect(sess.lastElementChild!.getAttribute('data-testid')).toBe('bar')
-    expect(term.querySelector('[data-testid="bar"]')).toBeNull()
+    const [idle, busy, term] = [...container.querySelectorAll<HTMLElement>('[aria-selected]')]
+    expect(idle.firstElementChild!.className).toContain('w-[7px]')
+    expect(idle.firstElementChild!.childElementCount).toBe(0)
+    expect(busy.firstElementChild!.querySelector('[data-testid="dot"]')).not.toBeNull()
+    expect(term.firstElementChild!.className).toContain('w-3.5')
     expect(term.lastElementChild!.tagName).toBe('BUTTON')
   })
 })

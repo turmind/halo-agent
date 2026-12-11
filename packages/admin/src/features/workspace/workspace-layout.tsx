@@ -43,8 +43,7 @@ import { SourceControlMain } from '@/features/source-control/source-control-main
 import { QuickToggles, useQuickToggleItems } from '@/features/workspace/quick-toggles'
 import { MobileShell, type MobileEntry } from '@/features/workspace/mobile-shell'
 import { useIsMobile } from '@/shared/use-is-mobile'
-import { ActivityBarLabel } from '@/features/workspace/activity-bar-label'
-import { useHoverIntent } from '@/shared/use-hover-intent'
+import { HoverTip } from '@/shared/components/hover-tip'
 import { FolderTree, Bot, MessageSquare, Settings2, Zap, MessageCircle, Sparkles, Clock, GitBranch, SquareTerminal } from 'lucide-react'
 import { useI18n } from '@/shared/i18n'
 import { envBadgeTitlePrefix } from '@/shared/env-badge'
@@ -113,18 +112,6 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   // Quick toggles (network / notify-on-finish / pin / keep-awake) — one list
   // drives the activity-bar entry's status segments, panel rows and tooltip.
   const { items: quickToggleItems, notifyOnFinish } = useQuickToggleItems(linkState)
-
-  // Activity-bar hover drawer (mouse only). Held open while the quick-toggles
-  // panel is up — the panel is anchored to the drawer's right edge.
-  const [quickOpen, setQuickOpen] = useState(false)
-  const drawer = useHoverIntent(quickOpen)
-  const closeDrawer = drawer.close
-  useEffect(() => {
-    if (!drawer.open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeDrawer() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [drawer.open, closeDrawer])
 
   // Dynamic window title, driven by the busy state of the chat tab on screen.
   // Runs in every environment — document.title is harmless in a plain browser
@@ -602,24 +589,32 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   const renderTabButton = (tab: typeof tabs[number]) => {
     const isActive = activeTab === tab.id
     return (
-      <button
-        key={tab.id}
-        onClick={() => { handleTabClick(tab.id); drawer.close() }}
-        aria-label={tab.label}
-        data-active={isActive || undefined}
-        className={cn(
-          'relative flex h-12 w-full shrink-0 items-center overflow-hidden transition-colors hover:text-[var(--foreground)]',
-          isActive ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]',
+      <HoverTip key={tab.id} title={tab.label} detail={tab.desc}>
+        {(tip) => (
+          <button
+            {...tip}
+            onClick={() => handleTabClick(tab.id)}
+            aria-label={tab.label}
+            data-active={isActive || undefined}
+            className={cn(
+              'relative flex h-12 w-full shrink-0 items-center transition-colors hover:text-[var(--foreground)]',
+              isActive ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]',
+            )}
+          >
+            {isActive && (
+              <div className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-r bg-[var(--primary)]" />
+            )}
+            <span data-ui="icon" className="flex w-12 shrink-0 justify-center">{tab.icon}</span>
+          </button>
         )}
-      >
-        {isActive && (
-          <div className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-r bg-[var(--primary)]" />
-        )}
-        <span data-ui="icon" className="flex w-12 shrink-0 justify-center">{tab.icon}</span>
-        <ActivityBarLabel expanded={drawer.open} title={tab.label} desc={tab.desc} />
-      </button>
+      </HoverTip>
     )
   }
+  // modern / soft draw the selected icon as a tab joined to the sidebar card
+  // on its right — only while there is one on screen (globals.css, shell
+  // `data-joined`; "top" = the first icon, flush with the card's top edge).
+  const navOnScreen = !maximized && (TABS_WITH_SIDEBAR.includes(activeTab) ? sidebarOpen : activeTab === 'management' || activeTab === 'settings')
+  const joined = navOnScreen ? (activeTab === topTabs[0]?.id ? 'top' : 'mid') : undefined
 
   const bottomPortal = bottomHost && createPortal(
     <BottomPanel floating={bottomFloating} dragHandleRef={bottomDragHandleRef} />,
@@ -662,42 +657,26 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   }
 
   return (
-    <div data-ui="shell" className="flex h-full">
+    <div data-ui="shell" data-joined={joined} className="flex h-full">
       <ExtensionNoticeQueue />
-      {/* Activity Bar — hidden when maximized. The w-12 box only holds the
-          place; the bar itself is an absolute layer that widens into the
-          hover drawer over the sidebar / main area, so nothing reflows. Rows
-          clip their own labels (no overflow-hidden here — it would clip the
-          quick-toggles popover). z-[45]: above the editor / file tree / panel
-          groups (Monaco's widgets go up to 40), below the floating bottom
-          panel (z-50); z-[60] while the quick-toggles panel is open, so the
-          popover keeps sitting above that floating panel as before. The top
-          group (built-ins + extension pages) is the one part that scrolls,
-          scrollbar hidden, so a short viewport never pushes Settings / quick
-          toggles off-screen; the popover lives in the bottom group, outside
-          it, and the group widens with the drawer, so labels aren't clipped. */}
-      <div className={cn('relative w-12 shrink-0', maximized && 'hidden')}>
-        <div
-          {...drawer.bind}
-          data-ui="activity"
-          className={cn(
-            'absolute inset-y-0 left-0 flex flex-col border-r border-[var(--border)] bg-[var(--card)] py-2 transition-[width,box-shadow] duration-150 ease-out motion-reduce:transition-none',
-            drawer.open ? 'w-60 shadow-[6px_0_16px_-6px_rgba(0,0,0,0.35)]' : 'w-12',
-            quickOpen ? 'z-[60]' : 'z-[45]',
-          )}
-        >
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {topTabs.map(renderTabButton)}
-            {extensionTabs.map(renderTabButton)}
-          </div>
-          {bottomTabs.map(renderTabButton)}
-          {/* Network segment = the tri-state link light. Green used to mean only
-              "last known state was open" — a zombie socket kept it green while
-              sends vanished (see .halo/tmp/idle-reconnect-msg-loss.md). Now:
-              green = inbound traffic is fresh, amber = OPEN but silent past the
-              stale window (probing), red = down/reconnecting. */}
-          <QuickToggles items={quickToggleItems} expanded={drawer.open} onOpenChange={setQuickOpen} />
+      {/* Activity Bar — hidden when maximized. Each icon's name + description
+          is its HoverTip (portalled, so the scroller below never clips it).
+          The top group (built-ins + extension pages) is the one part that
+          scrolls, scrollbar hidden, so a short viewport never pushes Settings
+          / quick toggles off-screen; the quick-toggles popover lives in the
+          bottom group, outside it (overflow would clip it). */}
+      <div data-ui="activity" className={cn('flex w-12 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--card)] py-2', maximized && 'hidden')}>
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {topTabs.map(renderTabButton)}
+          {extensionTabs.map(renderTabButton)}
         </div>
+        {bottomTabs.map(renderTabButton)}
+        {/* Network segment = the tri-state link light. Green used to mean only
+            "last known state was open" — a zombie socket kept it green while
+            sends vanished (see .halo/tmp/idle-reconnect-msg-loss.md). Now:
+            green = inbound traffic is fresh, amber = OPEN but silent past the
+            stale window (probing), red = down/reconnecting. */}
+        <QuickToggles items={quickToggleItems} />
       </div>
 
       {/* Explorer — always mounted so CanvasPanel/Monaco/file tree survive activity-tab switches and maximize.

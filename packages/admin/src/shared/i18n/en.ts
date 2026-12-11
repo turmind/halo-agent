@@ -296,6 +296,7 @@ export const en: Record<string, string> = {
   'chat.sessions.title': 'Sessions',
   'chat.sessions.new': 'New session',
   'chat.sessions.cronGroup': 'Trigger runs: {label} · {count} sessions',
+  'chat.sessions.msgs': '{n} msgs',
   'chat.sessions.rename': 'Rename',
   'chat.sessions.delete': 'Delete session',
   'chat.sessions.deleteConfirm': 'Delete this session? Its history cannot be recovered.',
@@ -551,7 +552,6 @@ export const en: Record<string, string> = {
   'nav.desc.evolution': 'Review self-improvements',
   'nav.desc.cron': 'Run agents on a schedule or webhook',
   'nav.desc.settings': 'Models, look, extensions…',
-  'nav.desc.quick': 'Network, notifications…',
 
   // ── Agent status ──
   'status.busy': 'Working…',

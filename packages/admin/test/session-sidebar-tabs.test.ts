@@ -11,12 +11,13 @@ import { useSessionGroupsOpen } from '../src/features/chat/session-list'
 /**
  * Contract: the Explorer session list is the tab list. A row click selects
  * (opens) the session (rename / delete: the row menu), a draft on screen gets
- * a highlighted "New session" row on top. Every session carries a 2px status
- * bar along its bottom edge (absolutely positioned — no spinner, no reflow):
- * amber + breathing while a loaded tab's store streams, blue when a loaded
- * background tab has unread frames, green (dimmed) otherwise — including
- * sessions no tab has loaded, whatever the server's list status says. The
- * state text rides the row's tooltip; the bar itself is aria-hidden.
+ * a highlighted "New session" row on top. Every row leads with a fixed 7px
+ * status cell (no spinner, no reflow): an amber breathing dot while a loaded
+ * tab's store streams, a blue dot when a loaded background tab has unread
+ * frames, nothing otherwise — including sessions no tab has loaded, whatever
+ * the server's list status says. A collapsed square carries the same dot in
+ * its top-right corner. The state text rides the tooltip; the dot itself is
+ * aria-hidden.
  */
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -34,8 +35,8 @@ function render(sessions: SessionMeta[], currentSessionId: string | null): void 
   act(() => root.render(createElement(SessionSidebar, { sessions, currentSessionId, onSelect, onDelete, onNew: () => {} })))
 }
 const rowOf = (id: string) => [...container.querySelectorAll<HTMLElement>('[aria-selected]')].find((r) => r.textContent?.includes(`Title ${id}`))!
-const barOf = (root: Element) => root.querySelector<HTMLElement>('span[aria-hidden]')!
-const color = (bar: HTMLElement) => ['bg-amber-400', 'bg-blue-500', 'bg-emerald-500', 'bg-emerald-500/40', 'bg-emerald-500/70'].filter((c) => bar.classList.contains(c))
+/** The row / square's status dot: 'busy' | 'unread', or null when idle (none drawn). */
+const dotOf = (root: Element) => root.querySelector<HTMLElement>('[data-status]')?.dataset.status ?? null
 const squareOf = (id: string) => container.querySelector<HTMLElement>(`button[aria-label^="Title ${id}"]`)!
 
 const stores: ChatStoreApi[] = []
@@ -71,7 +72,7 @@ describe('Explorer session list as vertical tabs', () => {
   it('a click opens the session (delete lives in the row menu — session-row-menu.test)', () => {
     render([meta('a', 'idle'), meta('b', 'idle')], 'a')
     expect(rowOf('a').getAttribute('aria-selected')).toBe('true')
-    expect(rowOf('a').title).toContain('3 msgs')
+    expect(rowOf('a').title).toContain('chat.sessions.msgs')
 
     act(() => rowOf('b').click())
     expect(onSelect).toHaveBeenCalledWith('b')
@@ -86,75 +87,74 @@ describe('Explorer session list as vertical tabs', () => {
     expect(rows[0].getAttribute('aria-selected')).toBe('true')
   })
 
-  it('an unloaded session is green whatever the list status says', () => {
+  it('an unloaded session draws no dot whatever the list status says', () => {
     render([meta('a', 'idle'), meta('b', 'running')], 'a')
-    expect(color(barOf(rowOf('b')))).toEqual(['bg-emerald-500/40'])
+    expect(dotOf(rowOf('b'))).toBeNull()
     expect(rowOf('b').title.split('\n')[1]).toMatch(/ · status\.idle$/)
-    render([meta('a', 'idle'), meta('b', 'idle')], 'a')
-    expect(color(barOf(rowOf('b')))).toEqual(['bg-emerald-500/40'])
     expect(container.querySelector('.animate-spin')).toBeNull()
   })
 
-  it('a loaded store that streams is amber (pulse), back to green when it settles', () => {
+  it('a loaded store that streams leads with an amber breathing dot, gone when it settles', () => {
     const store = loadTab('b')
     render([meta('a', 'idle'), meta('b', 'idle')], 'a')
     act(() => store.getState().addMessage({ role: 'assistant', content: '', streaming: true }))
-    expect(color(barOf(rowOf('b')))).toEqual(['bg-amber-400'])
-    expect(barOf(rowOf('b')).classList.contains('animate-pulse')).toBe(true)
+    const dot = rowOf('b').querySelector<HTMLElement>('[data-status]')!
+    expect(dotOf(rowOf('b'))).toBe('busy')
+    expect(dot.classList.contains('bg-amber-400')).toBe(true)
+    expect(dot.classList.contains('animate-pulse')).toBe(true)
     expect(rowOf('b').title.split('\n')[1]).toMatch(/ · status\.busy$/)
 
     act(() => store.getState().completeAgentStreaming())
-    expect(color(barOf(rowOf('b')))).toEqual(['bg-emerald-500/40'])
-    expect(barOf(rowOf('b')).classList.contains('animate-pulse')).toBe(false)
+    expect(dotOf(rowOf('b'))).toBeNull()
   })
 
-  it('a loaded idle background tab with unread frames is blue; busy wins over unread', () => {
+  it('a loaded idle background tab with unread frames gets a blue dot; busy wins over unread', () => {
     const store = loadTab('b', { unread: true })
     render([meta('a', 'idle'), meta('b', 'idle')], 'a')
-    expect(color(barOf(rowOf('b')))).toEqual(['bg-blue-500'])
-    expect(barOf(rowOf('b')).classList.contains('animate-pulse')).toBe(false)
+    expect(dotOf(rowOf('b'))).toBe('unread')
+    const dot = rowOf('b').querySelector<HTMLElement>('[data-status]')!
+    expect(dot.classList.contains('bg-blue-500')).toBe(true)
+    expect(dot.classList.contains('animate-pulse')).toBe(false)
     expect(rowOf('b').title.split('\n')[1]).toMatch(/ · chat\.tabs\.unread$/)
 
     act(() => store.getState().addMessage({ role: 'assistant', content: '', streaming: true }))
-    expect(color(barOf(rowOf('b')))).toEqual(['bg-amber-400'])
+    expect(dotOf(rowOf('b'))).toBe('busy')
   })
 
-  it('a released tab (header, no store) drops its unread to green', () => {
+  it('a released tab (header, no store) drops its unread dot', () => {
     act(() => useChatTabs.setState((s) => ({ tabs: [...s.tabs, { tabId: 'tab_b', sessionId: 'b', unread: true }] })))
     render([meta('a', 'idle'), meta('b', 'idle')], 'a')
-    expect(color(barOf(rowOf('b')))).toEqual(['bg-emerald-500/40'])
+    expect(dotOf(rowOf('b'))).toBeNull()
   })
 
-  it('the session on screen never shows unread; its idle bar is brighter (/70)', () => {
+  it('the session on screen never shows unread', () => {
     loadTab('a', { unread: true })
     render([meta('a', 'idle')], 'a')
-    expect(color(barOf(rowOf('a')))).toEqual(['bg-emerald-500/70'])
+    expect(dotOf(rowOf('a'))).toBeNull()
   })
 
-  it('an idle bar brightens on hover (group-hover) and never takes a dot, an icon cell or layout space', () => {
+  it('the dot sits in a fixed 7px lead cell, kept when idle, so titles line up', () => {
+    const store = loadTab('b')
     render([meta('a', 'idle'), meta('b', 'idle')], 'a')
-    const bar = barOf(rowOf('b'))
-    expect(bar.classList.contains('group-hover:bg-emerald-500/70')).toBe(true)
-    expect(bar.getAttribute('aria-hidden')).toBe('true')
-    expect(bar.className).toContain('absolute')
-    expect(bar.className).toContain('inset-x-1.5')
-    expect(bar.className).toContain('h-0.5')
-    expect(rowOf('b').className).toContain('relative')
-    expect(rowOf('b').querySelector('span.rounded-full:not([aria-hidden])')).toBeNull()
-    // the title is the row's first child — no leading icon cell
-    expect((rowOf('b').firstElementChild as HTMLElement).textContent).toContain('Title b')
+    act(() => store.getState().addMessage({ role: 'assistant', content: '', streaming: true }))
+    const [idleLead, busyLead] = [rowOf('a'), rowOf('b')].map((r) => r.firstElementChild as HTMLElement)
+    expect(idleLead.className).toContain('w-[7px]')
+    expect(idleLead.childElementCount).toBe(0)
+    expect(busyLead.className).toContain('w-[7px]')
+    expect(busyLead.querySelector('[data-status="busy"]')!.getAttribute('aria-hidden')).toBe('true')
+    expect((rowOf('b').children[1] as HTMLElement).textContent).toContain('Title b')
   })
 
-  it('collapsed squares carry a short centered bar instead of the corner dot', () => {
+  it('collapsed squares carry the same dot in the top-right corner, nothing when idle', () => {
     localStorage.setItem('halo_session_sidebar_open', 'false')
     const store = loadTab('b', { unread: true })
     render([meta('a', 'idle'), meta('b', 'idle'), meta('c', 'running')], 'a')
-    expect(color(barOf(squareOf('b')))).toEqual(['bg-blue-500'])
-    expect(color(barOf(squareOf('c')))).toEqual(['bg-emerald-500/40'])
-    expect(barOf(squareOf('c')).className).toContain('inset-x-[20%]')
-    expect(squareOf('c').getAttribute('aria-label')).toMatch(/ · status\.idle$/)
+    expect(dotOf(squareOf('b'))).toBe('unread')
+    expect(squareOf('b').querySelector('[data-status]')!.className).toContain('absolute right-px top-px')
+    expect(dotOf(squareOf('c'))).toBeNull()
+    expect(squareOf('c').getAttribute('aria-label')).toMatch(/ · chat\.sessions\.msgs · .+ · status\.idle$/)
     act(() => store.getState().addMessage({ role: 'assistant', content: '', streaming: true }))
-    expect(color(barOf(squareOf('b')))).toEqual(['bg-amber-400'])
+    expect(dotOf(squareOf('b'))).toBe('busy')
     expect(container.querySelector('.animate-spin')).toBeNull()
   })
 })
@@ -204,22 +204,26 @@ describe('stateless cron runs fold into one group', () => {
     expect(rowOf(runs[1]!.id).getAttribute('aria-selected')).toBe('true')
   })
 
-  it('shows running (amber) while any of its runs streams', async () => {
+  it('shows the busy dot while any of its runs streams', async () => {
     const store = loadTab(runs[1]!.id)
     await renderGroups('a')
-    expect(color(barOf(groupRow()))).toEqual(['bg-emerald-500/40'])
+    expect(dotOf(groupRow())).toBeNull()
     act(() => store.getState().addMessage({ role: 'assistant', content: '', streaming: true }))
-    expect(color(barOf(groupRow()))).toEqual(['bg-amber-400'])
+    expect(dotOf(groupRow())).toBe('busy')
     expect(groupRow().title).toMatch(/ · status\.busy$/)
     act(() => store.getState().completeAgentStreaming())
-    expect(color(barOf(groupRow()))).toEqual(['bg-emerald-500/40'])
+    expect(dotOf(groupRow())).toBeNull()
   })
 
-  it('on the collapsed rail: the label\'s initial + the run count', async () => {
+  it('on the collapsed rail: the label\'s initial + the run count bottom-right, the dot top-right', async () => {
     localStorage.setItem('halo_session_sidebar_open', 'false')
+    const store = loadTab(runs[1]!.id)
     await renderGroups('a')
     const square = container.querySelector<HTMLElement>('button[aria-label^="chat.sessions.cronGroup"]')!
     expect(square.textContent).toBe('02')
+    expect(square.querySelector('span.text-\\[8px\\]')!.className).toContain('bottom-0.5 right-0.5')
+    act(() => store.getState().addMessage({ role: 'assistant', content: '', streaming: true }))
+    expect(dotOf(square)).toBe('busy')
     act(() => square.click())
     expect(squareOf(runs[0]!.id)).toBeTruthy()
   })
