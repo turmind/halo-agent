@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { createHoverIntent, HOVER_OPEN_DELAY, HOVER_CLOSE_DELAY, type HoverIntent } from '../src/shared/use-hover-intent'
+import { createHoverIntent, HOVER_OPEN_DELAY, HOVER_CLOSE_DELAY, DRAG_IDLE, type HoverIntent } from '../src/shared/use-hover-intent'
 
 /**
  * Contract: the hover-intent behind the activity-bar drawer and the session
@@ -104,6 +104,55 @@ describe('hover intent', () => {
     intent.leave()
     vi.advanceTimersByTime(HOVER_CLOSE_DELAY - 50)
     intent.setHold(true)
+    vi.advanceTimersByTime(5000)
+    expect(changes).toEqual([true])
+  })
+})
+
+describe('hover intent during a drag', () => {
+  it('a drag arriving cancels a pending open', () => {
+    intent.enter()
+    vi.advanceTimersByTime(HOVER_OPEN_DELAY - 100)
+    intent.drag()
+    vi.advanceTimersByTime(1000)
+    expect(changes).toEqual([])
+  })
+
+  it('a drag arriving closes an open overlay at once', () => {
+    open()
+    intent.drag()
+    expect(changes).toEqual([true, false])
+  })
+
+  it('enters during a drag never open it', () => {
+    intent.drag()
+    intent.leave()
+    intent.enter()
+    vi.advanceTimersByTime(HOVER_OPEN_DELAY)
+    intent.drag()
+    vi.advanceTimersByTime(DRAG_IDLE - 1)
+    expect(changes).toEqual([])
+  })
+
+  it('hover works again right after drop / dragend', () => {
+    intent.drag()
+    intent.dragEnd()
+    open()
+    expect(changes).toEqual([true])
+  })
+
+  it('a drag that just stops (cancelled outside the window) frees hover after DRAG_IDLE', () => {
+    intent.drag()
+    vi.advanceTimersByTime(DRAG_IDLE)
+    intent.leave()
+    open()
+    expect(changes).toEqual([true])
+  })
+
+  it('a held overlay stays open through a drag', () => {
+    open()
+    intent.setHold(true)
+    intent.drag()
     vi.advanceTimersByTime(5000)
     expect(changes).toEqual([true])
   })

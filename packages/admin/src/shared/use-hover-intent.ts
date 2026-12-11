@@ -6,6 +6,10 @@ import { useEffect, useMemo, useState } from 'react'
 export const HOVER_OPEN_DELAY = 300
 /** Grace after the pointer leaves; re-entering within it cancels the close. */
 export const HOVER_CLOSE_DELAY = 200
+/** A drag counts as over once no drag event arrived for this long — a drag
+ *  cancelled outside the window never sends drop / dragend here. Chromium
+ *  repeats dragover about every 350 ms while the drag rests. */
+export const DRAG_IDLE = 1000
 
 export interface HoverIntent {
   /** Pointer entered the target (or any DOM descendant). */
@@ -21,6 +25,12 @@ export interface HoverIntent {
    *  state started (inline rename, a confirm dialog, a popover) is in
    *  progress. Releasing it with the pointer outside starts the close grace. */
   setHold(hold: boolean): void
+  /** A drag is over the page (every dragenter / dragover): close now unless
+   *  held, and ignore enters until `dragEnd` or DRAG_IDLE without a drag
+   *  event — an overlay opening under a drag covers its drop target. */
+  drag(): void
+  /** The drag dropped or ended on the page. */
+  dragEnd(): void
   dispose(): void
 }
 
@@ -36,7 +46,9 @@ export function createHoverIntent(
   let inside = false
   let hold = false
   let suppressed = false
+  let dragging = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  let dragTimer: ReturnType<typeof setTimeout> | undefined
 
   const clear = () => {
     clearTimeout(timer)
@@ -56,7 +68,7 @@ export function createHoverIntent(
   return {
     enter() {
       inside = true
-      if (hold || suppressed) return
+      if (hold || suppressed || dragging) return
       if (open) clear()
       else schedule(true, openDelay)
     },
@@ -76,7 +88,20 @@ export function createHoverIntent(
       if (hold) clear()
       else if (open && !inside) schedule(false, closeDelay)
     },
-    dispose: clear,
+    drag() {
+      dragging = true
+      clearTimeout(dragTimer)
+      dragTimer = setTimeout(() => { dragging = false }, DRAG_IDLE)
+      if (!hold) set(false)
+    },
+    dragEnd() {
+      clearTimeout(dragTimer)
+      dragging = false
+    },
+    dispose() {
+      clear()
+      clearTimeout(dragTimer)
+    },
   }
 }
 
@@ -107,6 +132,22 @@ export function useHoverIntent(hold = false): HoverIntentHandle {
   const [intent] = useState(() => createHoverIntent(setOpen))
   useEffect(() => () => intent.dispose(), [intent])
   useEffect(() => intent.setHold(hold), [intent, hold])
+  // Capture phase on window: file-tree rows and the chat composer
+  // stopPropagation their drag events.
+  useEffect(() => {
+    const onDrag = () => intent.drag()
+    const onDragEnd = () => intent.dragEnd()
+    window.addEventListener('dragenter', onDrag, true) // a drag starts on the page or comes in from the OS
+    window.addEventListener('dragover', onDrag, true) // repeats while it moves / rests, keeps the guard alive
+    window.addEventListener('drop', onDragEnd, true) // dropped on the page
+    window.addEventListener('dragend', onDragEnd, true) // a drag started on the page ended (dropped elsewhere, Esc)
+    return () => {
+      window.removeEventListener('dragenter', onDrag, true)
+      window.removeEventListener('dragover', onDrag, true)
+      window.removeEventListener('drop', onDragEnd, true)
+      window.removeEventListener('dragend', onDragEnd, true)
+    }
+  }, [intent])
   const bind = useMemo(() => ({
     onPointerEnter: (e: React.PointerEvent) => { if (isMouseHover(e)) intent.enter() },
     onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') intent.leave() },
