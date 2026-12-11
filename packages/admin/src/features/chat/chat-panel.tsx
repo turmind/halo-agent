@@ -468,7 +468,7 @@ function ChatTabView({ tab, sessionId, mainMessages, debugMode }: {
   }, [pinToBottom])
 
   return (
-    <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
+    <div ref={scrollRef} data-ui="transcript" className="flex-1 min-h-0 overflow-y-auto">
       {loading && tab.sessionId ? (
         <div className="flex flex-col items-center justify-center gap-2 py-8 text-xs text-[var(--muted-foreground)]">
           <div className="flex items-center">

@@ -427,7 +427,7 @@ export function SessionChatPanel({ visible }: { visible: boolean }) {
         )}
       </div>
 
-      <div ref={scrollRef} className="relative flex-1 overflow-y-auto">
+      <div ref={scrollRef} data-ui="transcript" className="relative flex-1 overflow-y-auto">
         {showPrompt && systemPrompt && (
           <div className="sticky top-2 right-2 z-10 float-right ml-2 mb-2 mr-2 w-[min(520px,80%)] rounded-md border border-purple-900/60 bg-[var(--background)] shadow-lg">
             <div className="flex items-center justify-between border-b border-purple-900/50 bg-purple-950/40 px-3 py-1.5 rounded-t-md">

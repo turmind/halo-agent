@@ -438,11 +438,29 @@ body {
 /* sticky chat cards (sub-session report, compact summary, pinned user
    message): inset rounded cards instead of edge-to-edge strips */
 [data-ui-style] [data-ui="pin"] {
-  top: 4px;
+  top: 0;
   margin-inline: 6px;
   border-radius: var(--radius-lg);
   border-bottom-color: transparent;
+  /* the 6px strips beside a stuck card showed what scrolled under it: a
+     collar of the chat surface (under the restated shadow-sm), clipped to
+     those strips — never above / below the card, where the neighbouring
+     turns are at rest. The big spread squares off the collar's rounded
+     bottom corners; it only paints outside the card's border box. */
+  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1), 0 -200px 0 200px var(--ui-surface);
+  clip-path: inset(0 -6px -6px);
 }
+/* the translucent report / summary tints (/40) let the text under a stuck
+   card show through: the same tint pre-composited over the chat surface (an
+   srgb mix = what alpha blending gives), so it's opaque and looks unchanged.
+   Class-string match: these two tints are the cards' only distinguishing mark;
+   a drifted class just goes back to see-through. */
+[data-ui-style] [data-ui="pin"].bg-emerald-950\/40 { background-color: color-mix(in srgb, var(--color-emerald-950) 40%, var(--ui-surface)); }
+[data-ui-style] [data-ui="pin"].bg-purple-950\/40 { background-color: color-mix(in srgb, var(--color-purple-950) 40%, var(--ui-surface)); }
+/* the 4px gap above a stuck card is the transcript scroller's own top border:
+   outside its scrollport, so nothing scrolls into it (cards stick at top: 0
+   just under it) */
+[data-ui-style] [data-ui="transcript"] { border-top: 4px solid var(--ui-surface); }
 /* the rules between turns (exchange) and under a message's attachment row
    (attach) ran edge to edge past those inset cards: gaps instead */
 [data-ui-style] [data-ui="exchange"],
