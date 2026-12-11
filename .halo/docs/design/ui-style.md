@@ -20,11 +20,11 @@ Call sites hardcode Tailwind classes (~600 of them), so the layer can't swap cla
 
 | Hook | Where | What the style does |
 |---|---|---|
-| `shell` / `activity` / `icon` / `main` / `nav` / `gap` / `card` / `dock` | `workspace-layout.tsx`, `quick-toggles.tsx` (`icon`) | backdrop, floating cards, gaps instead of 1px dividers, sidebars on the backdrop (their root's bg / `border-r` and header bars' `border-b` cleared). Activity buttons are inset 4px a side, so the `icon` slot shrinks to `3rem - 8px` and the bar drops its border width: icon, highlight and the 48px bar share one centre line, collapsed or with the drawer open |
+| `shell` (+ `data-joined`) / `activity` / `icon` / `main` / `nav` / `gap` / `card` / `dock` | `workspace-layout.tsx`, `quick-toggles.tsx` (`icon`) | backdrop, floating cards, gaps instead of 1px dividers; the sidebar (`nav`) is a card of its own (its root's bg / `border-r` and header bars' `border-b` cleared). Activity buttons are 40px wide from x=4 with a 40px `icon` slot, so icon and highlight share one centre line; the selected one is a folder tab into the sidebar card (see [Selected tabs](#selected-tabs-folder-tabs)) |
 | `main` / `nav` / `gap` / `card` | `agent-management-main.tsx`, `settings-main.tsx` | pages that lay out their own list + content (Agents, Settings): the outer layout card turns transparent and the page's own nav / card take the backdrop / card look |
 | `editor` / `bar` / `tree` | `editor-panel.tsx` (also embedded as the Skills / agent edit view), `source-control-main.tsx` (diff), `skills-main.tsx` (extension skill view) | editor card on the Monaco surface (`--ui-editor-surface`: `#1e1e1e` on dark = vs-dark, `--background` on the others — `--background` is re-pointed inside the card so previews follow); the file tree is a tinted side column with no divider |
 | `strip` | header / footer strips of main areas (agent editor toolbar, Settings section bar, session viewer, cron / evolution detail, cron form, channel account list, diff header) | no hard rule, card surface |
-| `bottom` / `bar` / `chat` / `side` / `tabs` / `floating` | bottom panel, chat / terminal panels, tab bar, resizable sidebar, floating panel | one card for bar + chat + session column, pill tabs |
+| `bottom` / `bar` / `chat` / `side` / `tabs` / `floating` | bottom panel, chat / terminal panels, tab bar, resizable sidebar, floating panel | one card for bar + chat + session column; canvas file tabs and Chat / Terminal are folder tabs, bar icon buttons pills. `side` defines `--ui-side` (its tinted background), reused as the ring around a collapsed session square's status dot |
 | `row` + `data-active` | sidebar list rows (file tree, sessions, change tree, commit files, channels, skills, agents, cron, evolution, Settings nav, extension skill files) | inset rounded rows, selection = `--ui-nav-active` block |
 | `menu` | context menus, dropdowns, pickers | rounded, inset items |
 | `dialog` | modal panels (folder / file pickers, credentials, account form, cron log, models sync, download, the chat bar's camera / capture pickers) | card radius |
@@ -34,7 +34,24 @@ Call sites hardcode Tailwind classes (~600 of them), so the layer can't swap cla
 
 `data-active` is set only where the component already knows the row is selected (`isActive || undefined`); classic CSS never reads it.
 
-Remaining class-string selectors, each commented in place: `.uppercase[class*="tracking-wide"][class*="text-[var(--muted-foreground)]"]` (ALL-CAPS section labels → sentence case; a label pattern across ~20 call sites, not a container — a drifted label just stays ALL-CAPS), `[data-ui="bar"] button.rounded` (icon buttons in bars; `> button:not(.rounded)` = the bar's text tabs, bottom panel Chat / Terminal, inset to `padding-block: 4px` so their pill doesn't fill the 35px bar, and 4px apart so split view's two filled pills don't merge), and `input` / `select` `:is(.rounded, .rounded-md, .rounded-lg)` (only fully-rounded fields become pills).
+Remaining class-string selectors, each commented in place: `.uppercase[class*="tracking-wide"][class*="text-[var(--muted-foreground)]"]` (ALL-CAPS section labels → sentence case; a label pattern across ~20 call sites, not a container — a drifted label just stays ALL-CAPS), `[data-ui="bar"] button.rounded` (icon buttons in bars → pills; `[data-ui="bottom"] > [data-ui="bar"] > button:not(.rounded)` = the bottom panel's Chat / Terminal text tabs, 4px apart so split view's two shown tabs don't merge), `[data-ui="tabs"] [draggable]` (the canvas file tabs), and `input` / `select` `:is(.rounded, .rounded-md, .rounded-lg)` (only fully-rounded fields become pills).
+
+### Selected tabs (folder tabs)
+
+**One rule** for every "pick one, see its content" switch in modern / soft: the selected tab takes its content's surface and runs into it like a folder tab, and the others sit on a tinted strip. Three places use it:
+
+| Switch | Strip | Shown tab marker | Content surface |
+|---|---|---|---|
+| activity bar → sidebar card | the backdrop | `button[data-active]` | `--ui-surface` (the `nav` card) |
+| canvas file tabs (`tabs`) | backdrop 45% mixed into `--ui-editor-surface` | `[draggable][data-shown]` | `--ui-editor-surface` |
+| bottom panel Chat / Terminal (`bottom > bar`) | backdrop 45% mixed into `--ui-surface` | `button[data-active]` (both in split view) | `--ui-surface` |
+
+- **Fillets** are `::before` / `::after` squares in the surface colour, cut by a radial `mask`, so they match any theme without a per-theme value: 8px above and below the activity tab, 6px left and right of the horizontal tabs (`--tab-surface` carries the colour per strip).
+- **`data-shown`** (`tab-bar.tsx`) marks the file each split pane shows. `data-active` is only the focused pane's, so with two panes both shown tabs join their own editor.
+- **Activity tab joins only when a card is there.** `workspace-layout.tsx` sets `data-joined` on the shell: `top` when the first icon is selected, `mid` for the others, and absent otherwise. It is set when the sidebar is on screen and the editor is not maximized, and always for Agents / Settings (their own `nav` column). Joined, the bar is `3rem + --ui-gap` wide and the selected button reaches `44px + gap`, square on its right and painted over the card's ring (`z-index: 1`). `top` drops the upper fillet and squares the card's top-left corner. With no `data-joined` (sidebar collapsed, extension pages) the bar falls back to 48px with a plain `--ui-nav-active` highlight, so the main card's left edge moves by `--ui-gap` when switching between the two.
+- The sidebar card rule is scoped to `[data-ui="shell"] [data-ui="nav"]`, so the phone shell (which reuses `nav` full-screen) stays flat.
+
+**Style-independent pieces** (all desktop styles, classic included — they are components, not CSS): the hover tip (`shared/components/hover-tip.tsx` over `shared/use-hover-intent.ts`, one page-wide drag tracker) and the session status dot (`SessionStatusDot` in `session-list.tsx`, in `VerticalTabRow`'s 7px `lead` cell). So they are the one intended classic change (the session list's dot cell, the corner dot, the tips). The classic pixel proof must still hold everywhere else: activity bar at rest, tabs, panels.
 
 Not styleable: `confirmAction()` uses the native `window.confirm` (or the desktop shell's `haloConfirm`), so that one dialog keeps the OS look in every style.
 

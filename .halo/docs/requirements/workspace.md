@@ -44,18 +44,21 @@ The Bottom Panel (Chat + Terminal) can also be **floated** into a draggable wind
 
 The Source Control entry is hidden in workspaces that are not git repos. The Triggers tab is the UI name for cron jobs (schedule, one-shot and webhook); code, API, routes and the `cron` skill keep the `cron` name.
 
-**Extension entries.** An installed [canvas extension](../design/canvas-extensions.md#activity-bar-entries) whose manifest declares `activity` adds one button after Triggers (several sort by the manifest's `order`, then id; the built-in tabs never move). It uses the extension's icon (tinted like the built-in icons; a puzzle piece when it has none) and its title / description in the hover drawer, in the admin's language. Clicking it shows the extension's page full-width in the main area with no sidebar, like Agents / Settings; leaving the tab closes the page (anything it was playing or refreshing stops). The last-used page is restored after a reload; if that extension has been removed, or doesn't run on this device, the workspace opens on Explorer instead. With no such extension installed, the bar is unchanged.
+**Extension entries.** An installed [canvas extension](../design/canvas-extensions.md#activity-bar-entries) whose manifest declares `activity` adds one button after Triggers (several sort by the manifest's `order`, then id; the built-in tabs never move). It uses the extension's icon (tinted like the built-in icons; a puzzle piece when it has none) and its title / description in the hover tip, in the admin's language. Clicking it shows the extension's page full-width in the main area with no sidebar, like Agents / Settings; leaving the tab closes the page (anything it was playing or refreshing stops). The last-used page is restored after a reload; if that extension has been removed, or doesn't run on this device, the workspace opens on Explorer instead. With no such extension installed, the bar is unchanged.
 
 **Short windows.** When the window is too short for every view button, the upper group (built-in views + extension entries) scrolls (no visible scrollbar); Settings and the quick-toggles entry stay pinned at the bottom.
 
 Below Settings sits the quick-toggles entry (network status, finish notification, and on desktop pin / keep-screen-awake) — see [explorer.md → Desktop windows](explorer.md#desktop-windows-multi-window).
 
-### Hover drawer
-The bar is icon-only (48px) at rest. Resting the **mouse** on it for 300 ms widens it into a 240px drawer that shows each view's name plus a one-line description (the quick-toggles entry too); leaving closes it after a 200 ms grace, and moving back in within that grace keeps it open. The view icons no longer carry native tooltips.
-- **No reflow**: the bar is an absolute layer over a fixed 48px slot, so the drawer overlays the sidebar / main area instead of pushing them.
-- **Mouse only**: touch and pen never open it, and neither do touch-primary devices — a tap still just switches view.
-- **Stays open** while the quick-toggles panel (anchored to the drawer's right edge) is up. **Esc** or picking a view closes it.
-- **Not while dragging**: a drag passing over the bar (a file from the desktop on its way to the file tree, or a tree row) never opens the drawer, and one already open (or about to) closes, so it can't cover the drop target. Hover works again as soon as the drag drops or ends; if it is cancelled outside the window, within about a second.
+### Hover tips
+The bar is icon-only (48px). Resting the **mouse** on an icon for 300 ms shows a small tip beside it, pointing at the icon: the view's name plus a one-line description. For the quick-toggles entry it shows the title plus every item's current state. The collapsed session list's squares use the same tip ([chat.md](chat.md#session-tabs-right-side)). These icons carry no native title; their `aria-label` keeps the name. All UI styles, classic included.
+- **No reflow**: the tip floats above everything (portalled) and takes no pointer events, so nothing moves and it never blocks a click.
+- **Mouse only**: touch and pen never open it — a tap still just switches view.
+- **Closes** on leaving the icon, pressing it, or **Esc**. The quick-toggles entry shows none while its panel is open.
+- **Not while dragging**: a drag passing over the bar (a file from the desktop on its way to the file tree, or a tree row) never opens a tip, and one already open (or about to) closes, so it can't cover the drop target. Hover works again as soon as the drag drops or ends; if it is cancelled outside the window, within about a second.
+
+### Selected tab (modern / soft)
+In modern and soft the sidebar is a card of its own, and the selected icon is drawn as a folder tab joined to it: the icon's highlight takes the card's surface and runs across the gap into the card, with concave corners where it meets it. On the first icon the card's top-left corner goes square instead. With no card on its right — sidebar collapsed, an extension page, the editor maximized — the selected icon falls back to a plain highlight. Agents and Settings, which lay out their own list column, join it too. Classic is unchanged.
 
 ## Resizable panels
 - **Sidebar width**: drag between sidebar and main content
