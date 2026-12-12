@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.4.6] - 2026-12-12
+
+- Admin: code blocks in the editor's Markdown preview get the chat's copy button at their top right (hover with a mouse, always shown on touch; stays put when a long line scrolls sideways).
+- Admin: the terminal's scrollbar is the same slim rounded thumb as the rest of the UI, in the theme's scrollbar colour, instead of xterm's 14px grey block.
+- Admin (modern / soft, warm theme): the terminal's background matches the chat beside it instead of sitting a shade darker.
+
 ## [2.4.5] - 2026-12-11
 
 - Admin (modern / soft): one rule for every selected tab — the selected activity-bar icon, canvas file tab and Chat / Terminal tab join the content they show, like a folder tab; the sidebar is now a card like the canvas and chat.
@@ -1371,7 +1377,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.5...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.6...HEAD
+[2.4.6]: https://github.com/turmind/halo-agent/compare/v2.4.5...v2.4.6
 [2.4.5]: https://github.com/turmind/halo-agent/compare/v2.4.4...v2.4.5
 [2.4.4]: https://github.com/turmind/halo-agent/compare/v2.4.3...v2.4.4
 [2.4.3]: https://github.com/turmind/halo-agent/compare/v2.4.2...v2.4.3
