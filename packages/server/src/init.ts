@@ -57,7 +57,8 @@ function resolveDocsSource(): string | null {
  *  this against the marker in `~/.halo/global/.template-version` and re-runs
  *  `ensureHaloHome` when it's behind, so users get docs/agents/skills updates
  *  without having to remember to run `halo setup`. */
-export const TEMPLATE_VERSION = 134 // guide/chat.md (BUNDLED_DOCS): session tabs show a status dot (amber / blue, none when idle) instead of a status line; the collapsed strip shows hover tips, no full-list peek. docs: requirements/{chat,workspace,explorer,mobile}.md, design/{ui-style,canvas-extensions}.md
+export const TEMPLATE_VERSION = 135 // guide/workspace.md (BUNDLED_DOCS): Markdown preview code blocks get the chat's copy button. docs: requirements/{editor,chat}.md
+// 134: guide/chat.md (BUNDLED_DOCS): session tabs show a status dot (amber / blue, none when idle) instead of a status line; the collapsed strip shows hover tips, no full-list peek. docs: requirements/{chat,workspace,explorer,mobile}.md, design/{ui-style,canvas-extensions}.md
 // 133: guide/chat.md (BUNDLED_DOCS): a stateless trigger's runs fold into one collapsed group in the chat session list. docs: requirements/chat.md, requirements/mobile.md, design/cron.md
 // 132: dev/tools.md (BUNDLED_DOCS): workspace/readonly notify HMAC now covers the whole workspace; query_session is own-tree, relay_send reaches roots outside it on this server. docs: dev/api.md, guide/cli.md (event-driven and multi-caller notify patterns), design/{agent,prompt-system,relay}.md, INDEX.md
 // 131: dev/tools.md: full/workspace/readonly shell_exec notify recipes; non-full self-only HMAC env, full boot-token file. readonly discards output; outer nohup redirection and shell grouping let the call return. No token / Windows keep polling.

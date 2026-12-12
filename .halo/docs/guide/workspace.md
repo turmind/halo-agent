@@ -81,7 +81,7 @@ Monaco, multi-tab:
 - **Tab persistence**: stored in localStorage, survives refreshes
 
 Special-file previews:
-- Markdown: Preview toggle in the top-right; ` ```mermaid ` blocks show as diagrams (a block with a syntax error shows its source plus an error line)
+- Markdown: Preview toggle in the top-right; code blocks have a copy button at their top right (on hover, like in chat); ` ```mermaid ` blocks show as diagrams (a block with a syntax error shows its source plus an error line)
 - PDF / DOCX / XLSX: rendered in-browser
 - Images / video / audio: native players
 
