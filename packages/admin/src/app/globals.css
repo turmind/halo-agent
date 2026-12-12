@@ -446,6 +446,11 @@ body {
 [data-ui-style] [data-ui="bottom"] { background: var(--ui-surface); }
 [data-ui-style] [data-ui="bottom"] [data-ui="chat"] { background: var(--ui-surface); }
 [data-ui-style] [data-ui="bottom"] [data-ui="chat"] > [data-ui~="card"] { border-radius: 0; box-shadow: none; }
+/* the terminal's palette background is the theme's --background (xterm paints
+   it inline on this element); on warm --ui-surface is the lighter --card, so
+   the terminal sat a shade darker than the chat beside it. Cell backgrounds
+   (inverse, colored bg) stay on xterm's own palette. */
+[data-ui-style] [data-ui="bottom"] .xterm .xterm-scrollable-element { background-color: var(--ui-surface) !important; }
 [data-ui-style] [data-ui="side"] {
   /* also the ring around a collapsed square's status dot (session-list.tsx) */
   --ui-side: color-mix(in oklab, var(--ui-backdrop) 45%, var(--ui-surface));
