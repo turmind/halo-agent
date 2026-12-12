@@ -211,6 +211,18 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
 }
+/* xterm draws its own scrollbar (a 14px square slider, width / left set
+   inline), which the rules above never reach: the same slim rounded thumb,
+   pinned to the right edge of its 14px track */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  left: auto !important;
+  right: 2px;
+  width: 6px !important;
+  border-radius: 3px;
+  background: var(--scrollbar-thumb);
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover,
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active { background: var(--scrollbar-thumb-hover); }
 
 /* Panel resize handle */
 [data-panel-resize-handle-id] {
