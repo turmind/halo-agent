@@ -8,13 +8,14 @@ import { useScopedEditorStore } from '@/shared/stores/editor-store'
 import { useT } from '@/shared/i18n'
 import { SafeImage } from '@/shared/components/safe-image'
 import { MermaidBlock, mermaidSource } from '@/shared/components/mermaid-block'
+import { CopyablePre } from '@/shared/components/copyable-pre'
 
-/** ```mermaid → diagram; any other `pre` renders exactly as react-markdown's
- *  default (a bare `<pre>`, styled by the article's prose classes). */
-function PreviewPre({ node, ...props }: React.ComponentProps<'pre'> & ExtraProps) {
+/** ```mermaid → diagram; any other `pre` is a code block with a copy button
+ *  (the chat's CopyablePre, styled by the article's prose classes). */
+function PreviewPre({ node, children }: React.ComponentProps<'pre'> & ExtraProps) {
   const source = mermaidSource(node)
-  if (source === null) return <pre {...props} />
-  return <MermaidBlock source={source} fallback={<pre {...props} />} />
+  if (source === null) return <CopyablePre node={node}>{children}</CopyablePre>
+  return <MermaidBlock source={source} fallback={<CopyablePre node={node}>{children}</CopyablePre>} />
 }
 
 /** Slugify a heading's text into an id/anchor (lowercase, spaces→-, strip

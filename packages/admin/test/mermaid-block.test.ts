@@ -17,7 +17,7 @@ import type { ChatMessage } from '../src/shared/types'
  *  - mermaid is initialized strict, startOnLoad off, its error SVG suppressed
  *  - a render failure keeps the source code block plus one error line
  *  - a chat reply still streaming never calls render; it does once settled
- *  - every other code block renders exactly as before
+ *  - every other code block renders as before, plus CopyablePre's copy button
  *
  * jsdom can't lay out SVG, so `mermaid` is mocked: render() resolves a stub
  * SVG (or rejects). The ws-client singleton MessageList pulls at module scope
@@ -121,18 +121,27 @@ describe('MarkdownPreview', () => {
     await flush()
     const code = host.querySelector('pre > code.language-mermaid')
     expect(code?.textContent).toBe(`${FLOW}\n`)
-    expect(host.querySelector('svg')).toBeNull()
+    expect(host.querySelector('svg#stub')).toBeNull()
     expect(host.textContent).toContain('mermaid.renderFailed')
   })
 
-  it('renders non-mermaid code blocks exactly like plain react-markdown', async () => {
+  it('renders non-mermaid code blocks like plain react-markdown, plus a copy button', async () => {
     const md = '```ts\nconst a = 1\n```\n\n```\nplain\nblock\n```\n\nInline `x`.'
     mount(createElement(MarkdownPreview, { content: md }))
     await flush()
     const ref = document.createElement('div')
     const refRoot = createRoot(ref)
     act(() => refRoot.render(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, md)))
-    expect(host.querySelector('article')!.innerHTML).toBe(ref.innerHTML)
+    // same <pre> content; each block wrapped in CopyablePre (button beside
+    // the pre); the paragraph with inline code untouched, no button
+    const pres = [...host.querySelectorAll('article pre')]
+    expect(pres.map((p) => p.innerHTML)).toEqual([...ref.querySelectorAll('pre')].map((p) => p.innerHTML))
+    for (const pre of pres) {
+      expect(pre.querySelector('button')).toBeNull()
+      expect(pre.parentElement!.querySelector(':scope > button')?.getAttribute('aria-label')).toBe('common.copyCode')
+    }
+    expect(host.querySelector('article p')!.outerHTML).toBe(ref.querySelector('p')!.outerHTML)
+    expect(host.querySelectorAll('article button')).toHaveLength(2)
     expect(mermaidMock.render).not.toHaveBeenCalled()
     act(() => refRoot.unmount())
   })

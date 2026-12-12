@@ -8,6 +8,7 @@ import { inferMessageType } from '@/shared/types'
 import { MediaAttachments, parseMediaMarkers } from '@/shared/components/media-attachments'
 import { SafeImage } from '@/shared/components/safe-image'
 import { MermaidBlock, mermaidSource } from '@/shared/components/mermaid-block'
+import { CopyablePre } from '@/shared/components/copyable-pre'
 import { cn, confirmAction } from '@/shared/utils'
 import { useChatStore } from '@/features/chat/chat-store'
 import { useSessionViewStore } from '@/features/agents/agent-sessions-sidebar'
@@ -726,35 +727,14 @@ function UserExchangeHeader({ content, localImages, timestamp, userOrdinal, dele
   )
 }
 
-/** Code block + its copy button. The button sits outside the scrolling `<pre>`
- *  so a long line scrolled sideways doesn't carry it away (inside, it did);
- *  hover-only on a mouse, always shown on touch. Text comes off the hast
- *  `pre > code` node — `children` is already the rendered `<code>`. */
-function ChatPre({ node, children }: React.ComponentProps<'pre'> & ExtraProps) {
-  const [copied, setCopied] = useState(false)
-  const code = node?.children[0]
-  const text = code?.type === 'element' ? code.children.map((c) => (c.type === 'text' ? c.value : '')).join('').replace(/\n$/, '') : ''
-  const handleCopy = () => {
-    navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
-  }
-  return (
-    <div className="relative group">
-      <pre className="overflow-x-auto">{children}</pre>
-      <button onClick={handleCopy} className="absolute top-1 right-1 rounded bg-[var(--secondary)] p-1 text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[var(--accent)] transition-opacity">
-        {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-      </button>
-    </div>
-  )
-}
-
 /** Settled-message `pre`: a ```mermaid block becomes a diagram. Module-level
  *  (not inline in `components`) so its identity is stable — react-markdown uses
  *  it as the element type, and the memoized ExchangeRow still re-renders an
  *  already-settled message while a sibling in the same exchange streams. */
 function ChatPreMermaid({ node, children }: React.ComponentProps<'pre'> & ExtraProps) {
   const source = mermaidSource(node)
-  if (source === null) return <ChatPre node={node}>{children}</ChatPre>
-  return <MermaidBlock source={source} fallback={<ChatPre node={node}>{children}</ChatPre>} />
+  if (source === null) return <CopyablePre node={node}>{children}</CopyablePre>
+  return <MermaidBlock source={source} fallback={<CopyablePre node={node}>{children}</CopyablePre>} />
 }
 
 /** Markdown link target that is a path (`[x](C:\\a\\b.ts)`) passes as written —
@@ -836,7 +816,7 @@ function TextBlock({ text, streaming }: { text: string; streaming?: boolean }) {
             },
             // While the reply streams a mermaid block stays plain code (half a
             // diagram is a parse error); it's drawn once the message settles.
-            pre: streaming ? ChatPre : ChatPreMermaid,
+            pre: streaming ? CopyablePre : ChatPreMermaid,
             code({ className, children, node: _node, ...props }) {
               const isBlock = className?.startsWith('language-') || String(children).includes('\n')
               if (isBlock) return <ChatCodeBlock className={className}>{children}</ChatCodeBlock>
@@ -1044,7 +1024,7 @@ function useCollapsible(maxLines: number, collapsedHeight = maxLines * 20) {
   }
 }
 
-/** Inside the `<pre>`: language label + code. The copy button is ChatPre's. */
+/** Inside the `<pre>`: language label + code. The copy button is CopyablePre's. */
 function ChatCodeBlock({ children, className }: { children: React.ReactNode; className?: string }) {
   const lang = className?.replace('language-', '') || ''
 

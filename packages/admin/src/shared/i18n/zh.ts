@@ -630,6 +630,7 @@ export const zh: Record<string, string> = {
   'common.workspace': '工作区',
   'common.internal': '内部',
   'common.imageUnavailable': '图片无法加载',
+  'common.copyCode': '复制代码',
   'mermaid.renderFailed': 'Mermaid 图渲染失败:{error}',
   'sidebar.collapse': '收起',
   'sidebar.expand': '展开',
