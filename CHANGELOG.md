@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.4.7] - 2026-12-13
+
+- Admin: the Settings sidebar can be dragged wider or narrower; the width is remembered across reloads.
+- Admin: the PowerPoint preview now renders every slide of decks whose pictures are SVG-only (as exported by PowerPoint for Mac); before, only the first slide showed.
+
 ## [2.4.6] - 2026-12-12
 
 - Admin: code blocks in the editor's Markdown preview get the chat's copy button at their top right (hover with a mouse, always shown on touch; stays put when a long line scrolls sideways).
@@ -1377,7 +1382,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.6...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.7...HEAD
+[2.4.7]: https://github.com/turmind/halo-agent/compare/v2.4.6...v2.4.7
 [2.4.6]: https://github.com/turmind/halo-agent/compare/v2.4.5...v2.4.6
 [2.4.5]: https://github.com/turmind/halo-agent/compare/v2.4.4...v2.4.5
 [2.4.4]: https://github.com/turmind/halo-agent/compare/v2.4.3...v2.4.4
