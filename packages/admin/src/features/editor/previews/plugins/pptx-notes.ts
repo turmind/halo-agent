@@ -1,6 +1,6 @@
 /**
  * pptx (OPC zip) parsing helpers for the preview plugin: speaker-notes
- * extraction + a Content_Types repair pass for decks pptx-preview chokes on.
+ * extraction + a repair pass for decks pptx-preview chokes on.
  *
  * `pptx-preview` doesn't expose notes, so we parse them ourselves with jszip +
  * DOMParser. Slide order comes from `ppt/presentation.xml`'s <p:sldIdLst>
@@ -165,31 +165,77 @@ export async function extractPptxNotes(buf: ArrayBuffer): Promise<PptxNotes> {
 }
 
 /**
- * Workaround for decks whose [Content_Types].xml declares Override parts that
- * don't exist in the package (seen in the wild: a WPS-exported deck listing 34
- * slideMaster overrides with a single actual master). pptx-preview's
- * _loadContentTypes does `files[part].async()` with no existence check; the
- * TypeError is swallowed by its catch-all, so load() resolves with 0 slides
- * and the preview is a silent black rectangle. Real fix belongs upstream in
- * pptx-preview; until then, drop the dangling overrides so its loader never
- * touches a missing part.
+ * Workarounds for decks pptx-preview chokes on, applied before rendering.
+ * Both crash spots are missing null checks in pptx-preview; the real fix
+ * belongs upstream. Each TypeError is swallowed by its catch-all, so the user
+ * sees a truncated or empty deck with no error.
  *
- * Returns a rebuilt buffer when a repair was needed, or null when the package
- * is consistent (caller keeps the original buffer — no re-zip cost).
+ * 1. Dangling [Content_Types].xml overrides (seen in the wild: a WPS-exported
+ *    deck listing 34 slideMaster overrides with a single actual master).
+ *    _loadContentTypes does `files[part].async()` with no existence check, so
+ *    load() resolves with 0 slides — a silent black rectangle. Fix: drop the
+ *    dangling overrides so its loader never touches a missing part.
+ * 2. SVG-only pictures (seen in the wild: a Mac PowerPoint 16 export with 14
+ *    of them across masters, layouts and slides). The `<a:blip>` has no
+ *    `r:embed`; the image is only in an `asvg:svgBlip r:embed` extension,
+ *    with no PNG fallback. The p:pic parser reads
+ *    `rels[blip.attrs['r:embed']].target` with no check, so the deck stops
+ *    after its first slide. Fix: copy the svgBlip's embed onto the blip, so
+ *    the SVG becomes the picture (pptx-view re-types its data URL after
+ *    rendering).
+ *
+ * One load, one re-zip. Returns the rebuilt buffer when anything was
+ * repaired, or null when nothing needed it (caller keeps the original
+ * buffer — no re-zip cost).
  */
-export async function repairPptxContentTypes(buf: ArrayBuffer): Promise<ArrayBuffer | null> {
+export async function repairPptxForPreview(buf: ArrayBuffer): Promise<ArrayBuffer | null> {
   const zip = await JSZip.loadAsync(buf)
+  const repaired = (await dropDanglingOverrides(zip)) + (await embedSvgOnlyBlips(zip))
+  return repaired ? zip.generateAsync({ type: 'arraybuffer' }) : null
+}
+
+/** Repair 1 above; returns the number of overrides dropped. */
+async function dropDanglingOverrides(zip: JSZip): Promise<number> {
   const ctPath = '[Content_Types].xml'
   const ctFile = zip.file(ctPath)
-  if (!ctFile) return null
+  if (!ctFile) return 0
   const doc = new DOMParser().parseFromString(await ctFile.async('text'), 'application/xml')
   const dangling = descendants(doc.documentElement, 'Override').filter((o) => {
     const part = o.getAttribute('PartName')
     return part !== null && !zip.file(part.replace(/^\//, ''))
   })
-  if (dangling.length === 0) return null
+  if (dangling.length === 0) return 0
   console.warn(`[PptxPreview] repairing ${dangling.length} dangling Content_Types override(s)`)
   for (const o of dangling) o.parentNode?.removeChild(o)
   zip.file(ctPath, new XMLSerializer().serializeToString(doc))
-  return zip.generateAsync({ type: 'arraybuffer' })
+  return dangling.length
+}
+
+const PICTURE_PART_RE = /^ppt\/(slides|slideLayouts|slideMasters)\/[^/]+\.xml$/
+/** An `<a:blip …>…</a:blip>` with content (a self-closing `<a:blip …/>` has
+ *  no extension to borrow from). Regex rather than this file's usual
+ *  DOMParser: pptx-preview reads `a:blip` / `r:embed` by these literal
+ *  prefixed names, so matching the same strings is the exact test, and only
+ *  the blip's start tag changes — the rest of the part stays byte-for-byte. */
+const BLIP_RE = /<a:blip((?:\s[^>]*)?)(?<!\/)>([\s\S]*?)<\/a:blip>/g
+const SVG_BLIP_EMBED_RE = /<\w+:svgBlip\b[^>]*\sr:embed="([^"]+)"/
+
+/** Repair 2 above; returns the number of blips given an `r:embed`. */
+async function embedSvgOnlyBlips(zip: JSZip): Promise<number> {
+  let fixed = 0
+  for (const path of Object.keys(zip.files).filter((p) => PICTURE_PART_RE.test(p))) {
+    const xml = await zip.file(path)!.async('text')
+    if (!xml.includes('svgBlip')) continue
+    let n = 0
+    const out = xml.replace(BLIP_RE, (whole, attrs: string, body: string) => {
+      if (/\sr:embed=/.test(attrs)) return whole
+      const svg = SVG_BLIP_EMBED_RE.exec(body)
+      if (!svg) return whole
+      n++
+      return `<a:blip r:embed="${svg[1]}"${attrs}>${body}</a:blip>`
+    })
+    if (n) { zip.file(path, out); fixed += n }
+  }
+  if (fixed) console.warn(`[PptxPreview] repairing ${fixed} SVG-only picture(s)`)
+  return fixed
 }

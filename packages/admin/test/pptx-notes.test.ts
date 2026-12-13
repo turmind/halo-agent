@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import JSZip from 'jszip'
-import { extractPptxNotes, repairPptxContentTypes } from '../src/features/editor/previews/plugins/pptx-notes'
+import { extractPptxNotes, repairPptxForPreview } from '../src/features/editor/previews/plugins/pptx-notes'
 
 /**
  * Contract: speaker notes come back in PRESENTATION (play) order — resolved
@@ -20,10 +20,12 @@ interface SlideSpec {
   fileNum: number
   /** Notes paragraphs; omit for a slide with no notesSlide part. */
   notes?: string[]
+  /** Inner XML of <p:sld> (p / a / r prefixes declared); default empty. */
+  body?: string
 }
 
 /** Build a minimal-but-real pptx package. `slides` is in PLAY order. */
-async function buildPptx(slides: SlideSpec[], opts?: { extraOverride?: string }): Promise<ArrayBuffer> {
+async function buildPptx(slides: SlideSpec[], opts?: { extraOverride?: string; extraParts?: Record<string, string> }): Promise<ArrayBuffer> {
   const zip = new JSZip()
 
   const sldIds = slides
@@ -43,7 +45,9 @@ async function buildPptx(slides: SlideSpec[], opts?: { extraOverride?: string })
   const overrides: string[] = []
   for (const s of slides) {
     const slidePath = `ppt/slides/slide${s.fileNum}.xml`
-    zip.file(slidePath, `<?xml version="1.0"?><p:sld xmlns:p="${P_NS}"/>`)
+    zip.file(slidePath, s.body === undefined
+      ? `<?xml version="1.0"?><p:sld xmlns:p="${P_NS}"/>`
+      : `<?xml version="1.0"?><p:sld xmlns:p="${P_NS}" xmlns:a="${A_NS}" xmlns:r="${R_NS}">${s.body}</p:sld>`)
     overrides.push(`<Override PartName="/${slidePath}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`)
 
     if (s.notes) {
@@ -64,6 +68,8 @@ async function buildPptx(slides: SlideSpec[], opts?: { extraOverride?: string })
         `</p:notes>`)
     }
   }
+
+  for (const [path, xml] of Object.entries(opts?.extraParts ?? {})) zip.file(path, xml)
 
   zip.file('[Content_Types].xml',
     `<?xml version="1.0"?>` +
@@ -125,10 +131,10 @@ describe('extractPptxNotes', () => {
   })
 })
 
-describe('repairPptxContentTypes', () => {
+describe('repairPptxForPreview', () => {
   it('returns null for a consistent package (no re-zip cost)', async () => {
     const buf = await buildPptx([{ fileNum: 1, notes: ['x'] }])
-    expect(await repairPptxContentTypes(buf)).toBeNull()
+    expect(await repairPptxForPreview(buf)).toBeNull()
   })
 
   it('drops a dangling Override and returns a rebuilt, loadable buffer', async () => {
@@ -138,7 +144,7 @@ describe('repairPptxContentTypes', () => {
       [{ fileNum: 1, notes: ['still here'] }],
       { extraOverride: '<Override PartName="/ppt/slideMasters/slideMaster99.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>' },
     )
-    const repaired = await repairPptxContentTypes(buf)
+    const repaired = await repairPptxForPreview(buf)
     expect(repaired).not.toBeNull()
 
     const zip = await JSZip.loadAsync(repaired!)
@@ -149,5 +155,64 @@ describe('repairPptxContentTypes', () => {
     // The repaired package still parses end-to-end.
     const { texts } = await extractPptxNotes(repaired!)
     expect(texts).toEqual(['still here'])
+  })
+
+  // The in-the-wild Mac PowerPoint 16 shape: a picture whose only image is
+  // the SVG extension, no PNG fallback and no r:embed on <a:blip> itself.
+  const SVG_NS = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
+  const svgOnlyPic = (rid: string) =>
+    `<p:pic><p:blipFill><a:blip><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">` +
+    `<asvg:svgBlip xmlns:asvg="${SVG_NS}" r:embed="${rid}"/></a:ext></a:extLst></a:blip>` +
+    `<a:stretch><a:fillRect/></a:stretch></p:blipFill></p:pic>`
+  // PNG + SVG: the blip already carries its fallback's embed.
+  const pngAndSvgPic = (png: string, svg: string) =>
+    `<p:pic><p:blipFill><a:blip r:embed="${png}" cstate="print"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">` +
+    `<asvg:svgBlip xmlns:asvg="${SVG_NS}" r:embed="${svg}"/></a:ext></a:extLst></a:blip></p:blipFill></p:pic>`
+  const plainPic = (rid: string) => `<p:pic><p:blipFill><a:blip r:embed="${rid}"/></p:blipFill></p:pic>`
+  const blipTags = (xml: string) => xml.match(/<a:blip[\s>][^>]*>|<a:blip\/>/g) ?? []
+
+  it('gives an SVG-only picture its svgBlip embed, in slides, layouts and masters', async () => {
+    const layout =
+      `<?xml version="1.0"?><p:sldLayout xmlns:p="${P_NS}" xmlns:a="${A_NS}" xmlns:r="${R_NS}">` +
+      `${svgOnlyPic('rId9')}</p:sldLayout>`
+    const buf = await buildPptx(
+      [{ fileNum: 1, notes: ['n'], body: `${svgOnlyPic('rId3')}${plainPic('rId4')}${svgOnlyPic('rId5')}` }],
+      { extraParts: { 'ppt/slideLayouts/slideLayout1.xml': layout, 'ppt/slideMasters/slideMaster1.xml': layout.replace(/sldLayout/g, 'sldMaster') } },
+    )
+    const repaired = await repairPptxForPreview(buf)
+    expect(repaired).not.toBeNull()
+
+    const zip = await JSZip.loadAsync(repaired!)
+    const slide = await zip.file('ppt/slides/slide1.xml')!.async('text')
+    expect(blipTags(slide)).toEqual(['<a:blip r:embed="rId3">', '<a:blip r:embed="rId4"/>', '<a:blip r:embed="rId5">'])
+    // the svgBlip itself is left in place
+    expect(slide.match(/svgBlip [^>]*r:embed="rId\d"/g)).toHaveLength(2)
+    for (const part of ['ppt/slideLayouts/slideLayout1.xml', 'ppt/slideMasters/slideMaster1.xml']) {
+      expect(blipTags(await zip.file(part)!.async('text'))).toEqual(['<a:blip r:embed="rId9">'])
+    }
+    expect((await extractPptxNotes(repaired!)).texts).toEqual(['n'])
+  })
+
+  it('leaves a blip that already has r:embed alone (PNG fallback + SVG)', async () => {
+    const body = `${pngAndSvgPic('rId2', 'rId3')}${svgOnlyPic('rId6')}`
+    const buf = await buildPptx([{ fileNum: 1, body }])
+    const zip = await JSZip.loadAsync((await repairPptxForPreview(buf))!)
+    const slide = await zip.file('ppt/slides/slide1.xml')!.async('text')
+    expect(blipTags(slide)).toEqual(['<a:blip r:embed="rId2" cstate="print">', '<a:blip r:embed="rId6">'])
+  })
+
+  it('returns null when every picture already has an embed', async () => {
+    const buf = await buildPptx([{ fileNum: 1, body: `${pngAndSvgPic('rId2', 'rId3')}${plainPic('rId4')}` }])
+    expect(await repairPptxForPreview(buf)).toBeNull()
+  })
+
+  it('fixes dangling overrides and SVG-only pictures in one pass', async () => {
+    const buf = await buildPptx(
+      [{ fileNum: 1, body: svgOnlyPic('rId3') }],
+      { extraOverride: '<Override PartName="/ppt/slideMasters/slideMaster99.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>' },
+    )
+    const zip = await JSZip.loadAsync((await repairPptxForPreview(buf))!)
+    expect(await zip.file('[Content_Types].xml')!.async('text')).not.toContain('slideMaster99')
+    expect(blipTags(await zip.file('ppt/slides/slide1.xml')!.async('text'))).toEqual(['<a:blip r:embed="rId3">'])
   })
 })

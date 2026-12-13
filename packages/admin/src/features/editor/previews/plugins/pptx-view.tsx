@@ -5,8 +5,11 @@ import { init } from 'pptx-preview'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import type { PreviewProps } from '../types'
 import { PreviewShell } from '../ui/preview-shell'
-import { extractPptxNotes, repairPptxContentTypes, type PptxNotes } from './pptx-notes'
+import { extractPptxNotes, repairPptxForPreview, type PptxNotes } from './pptx-notes'
 import { useT } from '@/shared/i18n'
+
+/** pptx-preview's data URL for any media whose extension it doesn't know. */
+const ANY_IMAGE_B64 = 'data:image/*;base64,'
 
 export function PptxPreview(props: PreviewProps) {
   const { name, viewUrl, downloadUrl, onOpenAsText } = props
@@ -82,6 +85,15 @@ export function PptxPreview(props: PreviewProps) {
             mode: 'list',
           })
           await previewer.preview(buf)
+          // pptx-preview picks a media mime by file extension and its table
+          // has no svg, so an SVG picture comes out as `data:image/*`, which
+          // browsers won't draw. Re-type the ones that decode to SVG (the
+          // real fix is that mime table upstream). The head (3 KB decoded)
+          // is enough: only an XML prolog / comments can precede `<svg`.
+          for (const img of el.querySelectorAll<HTMLImageElement>(`img[src^="${ANY_IMAGE_B64}"]`)) {
+            const b64 = img.getAttribute('src')!.slice(ANY_IMAGE_B64.length)
+            if (atob(b64.slice(0, 4096)).includes('<svg')) img.src = `data:image/svg+xml;base64,${b64}`
+          }
         } while (renderPending && !cancelled)
       } finally {
         rendering = false
@@ -93,13 +105,14 @@ export function PptxPreview(props: PreviewProps) {
         const res = await fetch(viewUrl, { signal: ac.signal })
         buf = await res.arrayBuffer()
         if (cancelled || !el) return
-        // Repair dangling Content_Types overrides (WPS et al.) that make
-        // pptx-preview silently render zero slides. null = nothing to fix.
+        // Repair dangling Content_Types overrides (WPS et al.) and SVG-only
+        // pictures (Mac PowerPoint) that make pptx-preview silently render
+        // zero / one slide. null = nothing to fix.
         try {
-          const repaired = await repairPptxContentTypes(buf)
+          const repaired = await repairPptxForPreview(buf)
           if (repaired) buf = repaired
         } catch (err) {
-          console.warn('[PptxPreview] content-types repair failed:', err)
+          console.warn('[PptxPreview] repair failed:', err)
         }
         if (cancelled) return
         // Parse notes BEFORE the first render: setNotes inserts the sidebar,
