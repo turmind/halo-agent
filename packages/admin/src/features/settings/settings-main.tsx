@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
+import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { api, extractApiError } from '@/shared/api-client'
 import { useProjectStore } from '@/shared/stores/project-store'
 import { Settings2, Globe, FolderDot, Eye, EyeOff, Trash2, RotateCcw, RefreshCw, KeyRound, Puzzle, AlertTriangle, X, ChevronRight, SlidersHorizontal, Network } from 'lucide-react'
@@ -178,9 +179,9 @@ export function SettingsMain() {
   )
 
   return (
-    <div data-ui="main" className="flex h-full bg-[var(--background)]">
-      {/* Left: nav */}
-      <div data-ui="nav" className="flex w-[220px] shrink-0 flex-col border-r border-[var(--border)]">
+    <PanelGroup data-ui="main" direction="horizontal" autoSaveId="halo-settings" className="h-full bg-[var(--background)]">
+      {/* Left: nav — drag the divider to resize, same as the Agents page */}
+      <Panel data-ui="nav" defaultSize={16} minSize={12} maxSize={40} className="flex flex-col">
         <div className="flex h-10 items-center gap-2 border-b border-[var(--border)] px-3">
           <Settings2 className="h-4 w-4 text-[var(--muted-foreground)]" />
           <span className="text-sm font-medium text-[var(--foreground)]">{t('nav.settings')}</span>
@@ -231,10 +232,11 @@ export function SettingsMain() {
 
         {/* Version — stamped into the bundle at build time, read from /api/health — plus 检查更新 */}
         {version && <CoreUpdate version={version} />}
-      </div>
+      </Panel>
+      <PanelResizeHandle data-ui="gap" className="w-px bg-[var(--border)] hover:w-1 hover:bg-[var(--primary)] transition-colors" />
 
       {/* Right: section content */}
-      <div data-ui="card" className="flex min-w-0 flex-1 flex-col">
+      <Panel data-ui="card" defaultSize={84} minSize={40} className="flex min-w-0 flex-col">
         <div data-ui="strip" className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
           <span className="text-[11px] text-[var(--muted-foreground)]">
             {activeNs === '__security'
@@ -285,8 +287,8 @@ export function SettingsMain() {
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </Panel>
+    </PanelGroup>
   )
 }
 
