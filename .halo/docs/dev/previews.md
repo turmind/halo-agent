@@ -40,8 +40,10 @@ previews/
     ├── xlsx.tsx / xlsx-view.tsx
     ├── pptx.tsx / pptx-view.tsx
     ├── pptx-notes.ts         pptx zip helpers: speaker-notes extraction (jszip +
-    │                         DOMParser, play order via sldIdLst) + Content_Types
-    │                         repair for decks with dangling Override parts
+    │                         DOMParser, play order via sldIdLst) + repairPptxForPreview
+    │                         (dangling Content_Types Overrides; SVG-only <a:blip>
+    │                         given its svgBlip's r:embed — pptx-view then re-types
+    │                         those `data:image/*` URLs as image/svg+xml)
     ├── media.tsx / media-view.tsx
     ├── parquet.tsx / parquet-view.tsx   Server-parsed: GET /api/data-preview/parquet
     ├── sqlite.tsx / sqlite-view.tsx     Server-parsed: GET /api/data-preview/sqlite/*
