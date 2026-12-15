@@ -566,6 +566,18 @@ ipcMain.handle('halo:reveal', async (_e, fullPath, isDir) => {
   }
 })
 
+// Open a file with the OS default app for its type — same as a double-click in
+// Finder / Explorer (no extension → app table of our own). Explorer context
+// menu, files only. A separate channel rather than a halo:reveal mode, because
+// this one answers: the error string ('' on success, e.g. macOS's "no
+// application" message) goes back so the renderer can tell the user.
+ipcMain.handle('halo:open-path', async (_e, fullPath) => {
+  if (!fullPath) return ''
+  const err = await shell.openPath(path.normalize(fullPath)) // mixed separators on Windows, as above
+  if (err) console.error(`[Reveal] openPath failed: ${err}`)
+  return err
+})
+
 // Agent-finished desktop notification, driven by the admin (preload exposes
 // `window.haloNotify`) when streaming ends while its window is unfocused. Acts
 // on the window that sent the IPC so each window notifies for its own agent.

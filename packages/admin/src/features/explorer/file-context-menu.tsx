@@ -1,12 +1,12 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Download, Pencil, Trash2, FilePlus, FolderPlus, Terminal, SplitSquareHorizontal, FolderOpen, FolderSearch } from 'lucide-react'
+import { Download, Pencil, Trash2, FilePlus, FolderPlus, Terminal, SplitSquareHorizontal, FolderOpen, FolderSearch, ExternalLink } from 'lucide-react'
 import { isBundleName } from '@/features/editor/previews/registry'
 import { useT } from '@/shared/i18n'
 
 export interface ContextMenuAction {
-  type: 'download' | 'rename' | 'delete' | 'new-file' | 'new-folder' | 'open-terminal' | 'open-to-side' | 'open-as-workspace' | 'reveal-in-file-manager'
+  type: 'download' | 'rename' | 'delete' | 'new-file' | 'new-folder' | 'open-terminal' | 'open-to-side' | 'open-as-workspace' | 'reveal-in-file-manager' | 'open-with-default-app'
   path: string
   isDir: boolean
   /** For bulk operations — all selected paths */
@@ -109,7 +109,11 @@ export function FileContextMenu({ x, y, path, name, isDir, selectedCount, onActi
   // Desktop-shell only: the reveal-in-file-manager item needs the native shell,
   // exposed by preload as `window.haloReveal`. Undefined in a plain browser →
   // item hidden (same gating pattern as the pin button / capture bridge).
-  const showReveal = typeof window !== 'undefined' && !!(window as unknown as { haloReveal?: unknown }).haloReveal
+  const bridge = typeof window !== 'undefined' ? (window as unknown as { haloReveal?: { open?: unknown } }).haloReveal : undefined
+  const showReveal = !!bridge
+  // Open with Default App: files only (Reveal already opens a folder itself),
+  // gated on `open` — an older desktop shell's bridge has only `reveal`.
+  const showOpenDefault = !isDir && !!bridge?.open
   const items: Array<{ icon: typeof Download; label: string; type: ContextMenuAction['type']; danger?: boolean; separatorAfter?: boolean }> = isRoot
     ? [
         { icon: FilePlus, label: 'New File...', type: 'new-file' },
@@ -122,7 +126,8 @@ export function FileContextMenu({ x, y, path, name, isDir, selectedCount, onActi
         { icon: FilePlus, label: 'New File...', type: 'new-file', separatorAfter: false },
         { icon: FolderPlus, label: 'New Folder...', type: 'new-folder', separatorAfter: false },
         { icon: Terminal, label: 'Open in Integrated Terminal', type: 'open-terminal', separatorAfter: !showReveal },
-        ...(showReveal ? [{ icon: FolderSearch, label: 'Reveal in File Manager', type: 'reveal-in-file-manager' as const, separatorAfter: true }] : []),
+        ...(showReveal ? [{ icon: FolderSearch, label: 'Reveal in File Manager', type: 'reveal-in-file-manager' as const, separatorAfter: !showOpenDefault }] : []),
+        ...(showOpenDefault ? [{ icon: ExternalLink, label: 'Open with Default App', type: 'open-with-default-app' as const, separatorAfter: true }] : []),
         ...(!isDir
           ? [
               { icon: SplitSquareHorizontal, label: 'Open to the Side', type: 'open-to-side' as const, separatorAfter: false },

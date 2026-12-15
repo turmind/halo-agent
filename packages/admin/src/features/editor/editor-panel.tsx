@@ -859,6 +859,19 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
         return
       }
 
+      if (action.type === 'open-with-default-app') {
+        // Desktop-shell only, files only: hand the file to the OS default app
+        // for its type, like a double-click in the file manager. Same absolute
+        // join as reveal above. open() resolves to '' or the OS error (e.g.
+        // macOS with no app for the type) — shown, since nothing else opens.
+        if (!workspaceRoot || action.isDir) return
+        const bridge = (window as unknown as { haloReveal?: { open?: (p: string) => Promise<string> } }).haloReveal
+        if (!bridge?.open) return
+        const err = await bridge.open(`${workspaceRoot}/${action.path}`)
+        if (err) window.alert(err)
+        return
+      }
+
       if (action.type === 'download') {
         // A folder (incl. the workspace root) or a multi-selection (same rule
         // as bulk delete below) goes through the estimate + confirm dialog,

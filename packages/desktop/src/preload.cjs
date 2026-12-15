@@ -186,12 +186,15 @@ window.haloAwake = {
   toggle: () => ipcRenderer.invoke('halo:awake-toggle'),
 }
 
-// Reveal-in-file-manager bridge. shell.showItemInFolder / openPath are
-// main-process APIs; expose a tiny async surface the Explorer context menu
-// calls. Only defined in the desktop shell — in a plain browser
-// `window.haloReveal` is undefined, so the menu item hides itself.
+// Reveal-in-file-manager / open-with-default-app bridge. shell.showItemInFolder
+// / openPath are main-process APIs; expose a tiny async surface the Explorer
+// context menu calls. Only defined in the desktop shell — in a plain browser
+// `window.haloReveal` is undefined, so the menu items hide themselves. `open`
+// resolves to '' on success or the OS error message; the admin gates its item
+// on `open` itself, so an older shell (reveal only) shows no dead item.
 window.haloReveal = {
   reveal: (fullPath, isDir) => ipcRenderer.invoke('halo:reveal', fullPath, isDir),
+  open: (fullPath) => ipcRenderer.invoke('halo:open-path', fullPath),
 }
 
 // Cmd/Ctrl+W bridge. main.cjs intercepts the shortcut in before-input-event
