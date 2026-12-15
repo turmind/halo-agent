@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.4.8] - 2026-12-15
+
+- Desktop: right-click a file in the Explorer and choose "Open with Default App" to open it in the app your system associates with it. Files only; the item does not appear in the browser.
+
 ## [2.4.7] - 2026-12-13
 
 - Admin: the Settings sidebar can be dragged wider or narrower; the width is remembered across reloads.
@@ -1382,7 +1386,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.7...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.8...HEAD
+[2.4.8]: https://github.com/turmind/halo-agent/compare/v2.4.7...v2.4.8
 [2.4.7]: https://github.com/turmind/halo-agent/compare/v2.4.6...v2.4.7
 [2.4.6]: https://github.com/turmind/halo-agent/compare/v2.4.5...v2.4.6
 [2.4.5]: https://github.com/turmind/halo-agent/compare/v2.4.4...v2.4.5
