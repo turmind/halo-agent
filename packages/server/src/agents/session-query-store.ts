@@ -58,6 +58,9 @@ export class SessionQueryStore {
      *  conversations. */
     rootOnly?: boolean
     includeArchived?: boolean
+    /** Exact `description` match (one of) — a channel owner record, see
+     *  CommandContext.ownsSession. Filtered in SQL, before order + limit. */
+    descriptions?: readonly string[]
     limit?: number
     cursor?: number
   }): { sessions: SessionInfo[]; nextCursor: number | null } {
@@ -79,6 +82,7 @@ export class SessionQueryStore {
     if (opts?.rootOnly) {
       conditions.push(isNull(agentSessions.parentId) as never)
     }
+    if (opts?.descriptions) conditions.push(inArray(agentSessions.description, [...opts.descriptions]) as never)
 
     if (!opts?.includeArchived) conditions.push(isNull(agentSessions.archivedAt) as never)
 
@@ -182,7 +186,7 @@ export class SessionQueryStore {
    * filter by string prefix. Replaced with this single-row keyset query
    * — at N=10000 it's roughly four orders of magnitude cheaper.
    */
-  findLatestByPrefix(prefix: string): SessionInfo | null {
+  findLatestByPrefix(prefix: string, opts?: { descriptions?: readonly string[] }): SessionInfo | null {
     // Channel handlers (wechat / telegram / web / etc.) call this to find a
     // user's "current" root session by per-user prefix (e.g. `wx_<uid>_`).
     // Sub-agent session ids are hierarchical (`<root>>sid_xxx`) and share
@@ -197,6 +201,9 @@ export class SessionQueryStore {
         lt(agentSessions.id, prefix + '￿'),
         isNull(agentSessions.parentId),
         isNull(agentSessions.archivedAt),
+        // Owner record (CommandContext.ownsSession): filtered before the
+        // order + limit, so another identity under the same prefix can't hide it.
+        opts?.descriptions ? inArray(agentSessions.description, [...opts.descriptions]) : undefined,
       ))
       .orderBy(desc(agentSessions.createdAt))
       .limit(1)

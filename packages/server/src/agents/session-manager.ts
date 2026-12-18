@@ -403,12 +403,13 @@ export interface SessionManagerInternals {
      *  conversations. */
     rootOnly?: boolean
     includeArchived?: boolean
+    descriptions?: readonly string[]
     limit?: number
     cursor?: number
   }): { sessions: SessionInfo[]; nextCursor: number | null }
   listDescendants(rootIds: string[], opts?: { includeArchived?: boolean }): SessionInfo[]
   listDescendantIds(rootId: string): string[]
-  findLatestByPrefix(prefix: string): SessionInfo | null
+  findLatestByPrefix(prefix: string, opts?: { descriptions?: readonly string[] }): SessionInfo | null
   resolveWorkingDir(input: string): Promise<string>
   emitEvent(sessionId: string, event: AgentSessionEvent): void
   createSession(
@@ -1062,6 +1063,7 @@ export class SessionManager implements SessionManagerInternals {
     prefix?: string
     rootOnly?: boolean
     includeArchived?: boolean
+    descriptions?: readonly string[]
     limit?: number
     cursor?: number
   }): { sessions: SessionInfo[]; nextCursor: number | null } {
@@ -1076,8 +1078,8 @@ export class SessionManager implements SessionManagerInternals {
     return this.queryStore.listDescendantIds(rootId)
   }
 
-  findLatestByPrefix(prefix: string): SessionInfo | null {
-    return this.queryStore.findLatestByPrefix(prefix)
+  findLatestByPrefix(prefix: string, opts?: { descriptions?: readonly string[] }): SessionInfo | null {
+    return this.queryStore.findLatestByPrefix(prefix, opts)
   }
 
   /**

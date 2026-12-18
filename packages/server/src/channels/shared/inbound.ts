@@ -42,7 +42,7 @@ import { resolveGoalRoute } from '../../agents/goal-mode.js'
 import { claimWorkspaceRuntime } from '../../agents/workspace-runtime-lock.js'
 import { rememberLastActiveChat, sessionAccess, type AccountAccessLevel } from './accounts.js'
 import {
-  findActiveSessionId, findLatestOwned, dispatchCommand, resolveDefaultAgentId, type SessionOwner,
+  findActiveSessionId, dispatchCommand, resolveDefaultAgentId, type SessionOwner,
   type CommandContext, type CommandResult,
 } from './commands.js'
 import { busyHint } from './busy-hint.js'
@@ -277,7 +277,7 @@ export function restoreChannelRoute<Route>(args: {
     console.warn(`[${bridge.channel}] reply route not restored for ${sessionPrefix}*: ${workspacePath} runtime is owned by another live process (.halo/runtime.lock)`)
     return null
   }
-  const latest = ownsSession ? findLatestOwned(sm, sessionPrefix, ownsSession) : sm.findLatestByPrefix(sessionPrefix)
+  const latest = sm.findLatestByPrefix(sessionPrefix, ownsSession)
   if (!latest) return null
   const sessionId = resolveGoalRoute(sm.getDb(), latest.id)
   bridge.setRoute(sessionId, route)

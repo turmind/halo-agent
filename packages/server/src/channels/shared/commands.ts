@@ -85,26 +85,23 @@ export interface CommandContext {
   /** The session the command was issued in, when the caller knows it (the
    *  cli / tui harness). Absent → findActiveSessionId. Read by /new only. */
   sessionId?: string
-  /** Extra ownership test on top of the `sessionPrefix` match, for a channel
-   *  whose prefix alone doesn't identify one user (wecom: a lossy id fold and
-   *  `_` inside ids let two users share or nest prefixes). Absent = prefix only. */
+  /** Extra ownership record on top of the `sessionPrefix` match, for a
+   *  channel whose prefix alone doesn't identify one user (wecom: a lossy id
+   *  fold and `_` inside ids let two users share or nest prefixes). Absent =
+   *  prefix only. */
   ownsSession?: SessionOwner
 }
 
-export type SessionOwner = (s: SessionInfo) => boolean
+/** A session is owned when its `description` is exactly one of these. Data,
+ *  not a predicate: the session queries filter on it in SQL before order +
+ *  limit, so another identity's rows under the same prefix can't push the
+ *  owner's out of a page. */
+export interface SessionOwner {
+  descriptions: readonly string[]
+}
 
-/** Latest root under `prefix` that `owns` accepts — the owner-checked
- *  counterpart of `findLatestByPrefix` (same order: newest createdAt, no
- *  archived). Hot path (every inbound message): the single-row lookup wins
- *  whenever no other identity shares the prefix; only then the range scan. */
-export function findLatestOwned(sm: SessionManager, prefix: string, owns: SessionOwner): SessionInfo | null {
-  const latest = sm.findLatestByPrefix(prefix)
-  if (!latest || owns(latest)) return latest
-  let best: SessionInfo | null = null
-  for (const s of sm.listSessions({ rootOnly: true, prefix, limit: 500 }).sessions) {
-    if (owns(s) && (!best || s.createdAt > best.createdAt)) best = s
-  }
-  return best
+export function isOwnedBy(owner: SessionOwner, s: SessionInfo): boolean {
+  return owner.descriptions.includes(s.description)
 }
 
 export interface ChannelContext {
@@ -158,7 +155,7 @@ export function findActiveSessionId(
   // prefix" which is a single indexed query, not a full-table scan.
   if (override && override.startsWith(sessionPrefix)) {
     const row = sm.getSessionById(override)
-    if (row && (!owns || owns(row))) return override
+    if (row && (!owns || isOwnedBy(owns, row))) return override
     activeOverrides.delete(userId)
   } else if (override) {
     // A foreign override (set via `/session switch` while the account was
@@ -167,7 +164,7 @@ export function findActiveSessionId(
     activeOverrides.delete(userId)
   }
 
-  const latest = owns ? findLatestOwned(sm, sessionPrefix, owns) : sm.findLatestByPrefix(sessionPrefix)
+  const latest = sm.findLatestByPrefix(sessionPrefix, owns)
   if (!latest) {
     activeOverrides.delete(userId)
     return null
@@ -379,12 +376,11 @@ function visibleSessions(ctx: CommandContext) {
   // resume. Sub-agent sessions are internal — surfacing them lets the user
   // accidentally jump into a sub-agent's history mid-task. Both full-access
   // and prefix-scoped paths skip subs.
-  let { sessions } = ctx.sm.listSessions(
+  const { sessions } = ctx.sm.listSessions(
     ctx.accessLevel === 'full'
       ? { rootOnly: true, limit: CHANNEL_LIST_LIMIT }
-      : { rootOnly: true, prefix: ctx.sessionPrefix, limit: CHANNEL_LIST_LIMIT },
+      : { rootOnly: true, prefix: ctx.sessionPrefix, descriptions: ctx.ownsSession?.descriptions, limit: CHANNEL_LIST_LIMIT },
   )
-  if (ctx.accessLevel !== 'full' && ctx.ownsSession) sessions = sessions.filter(ctx.ownsSession)
   // Sort by createdAt DESC so session indices are stable during a
   // conversation. The DB query sorts by updatedAt (most-recently-active
   // first) which is useful for the admin panel, but for channel /list and
@@ -396,7 +392,7 @@ function visibleSessions(ctx: CommandContext) {
 /** The caller's own session: under its prefix and, when the channel supplies
  *  one, accepted by its owner test. */
 function isOwnSession(ctx: CommandContext, s: SessionInfo): boolean {
-  return s.id.startsWith(ctx.sessionPrefix) && (!ctx.ownsSession || ctx.ownsSession(s))
+  return s.id.startsWith(ctx.sessionPrefix) && (!ctx.ownsSession || isOwnedBy(ctx.ownsSession, s))
 }
 
 export function execList(ctx: CommandContext): CommandResult {

@@ -43,6 +43,17 @@ function seed(id: string, createdAt: number, description: string): void {
   ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set(id, stub)
 }
 
+/** `n` sessions of another identity under the same prefix, all newer (by
+ *  createdAt AND updatedAt) than anything the owner has. */
+function seedOthers(prefix: string, description: string, n: number): void {
+  const rows = Array.from({ length: n }, (_, i) => ({
+    id: `${prefix}${String(i).padStart(4, '0')}`, parentId: null, agentId: 'default', agentName: 'Default',
+    description, workingDir: null, accessLevel: null,
+    createdAt: 10_000 + i, updatedAt: 10_000 + i, stoppedAt: null, archivedAt: null,
+  }))
+  for (let i = 0; i < rows.length; i += 100) sm.getDb().insert(agentSessions).values(rows.slice(i, i + 100)).run()
+}
+
 /** One single-chat text through the shared tail, with the args wecom's
  *  handleInbound passes. */
 function deliver(userid: string, overrides: Map<string, string>, accessLevel: 'full' | 'readonly' = 'readonly'): Promise<string> {
@@ -127,6 +138,27 @@ describe('colliding WeCom userids stay separated', () => {
     expect(findActiveSessionId(sm, ctx.userId, ctx.sessionPrefix, overrides, 'readonly', ctx.ownsSession)).toBe('wecom_zhang_1')
     expect(overrides.has('zhang')).toBe(false)
   })
+})
+
+// The owner record is filtered in SQL before order + limit: a busier user
+// under an overlapping prefix (`ann_` ⊂ `ann_lee_`) can't push the owner's
+// sessions out of the 50-row list page or the latest-session lookup.
+describe('a busier prefix-overlapping user never hides the owner\'s sessions', () => {
+  for (const n of [60, 520]) {
+    it(`${n} newer sessions of ann_lee: ann still lists, finds and reuses her own`, async () => {
+      seed('wecom_ann_own', 1000, 'WeCom: ann')
+      seedOthers('wecom_ann_lee_', 'WeCom: ann_lee', n)
+
+      const list = await dispatchCommand(cmdCtx('ann', new Map()), '/session', 'list')
+      expect(list?.text.match(/^\D*\d+\. /gm)?.length).toBe(1)
+      expect((await dispatchCommand(cmdCtx('ann', new Map()), '/session', 'switch 1'))?.switchTo).toBe('wecom_ann_own')
+
+      const ctx = cmdCtx('ann', new Map())
+      expect(findActiveSessionId(sm, ctx.userId, ctx.sessionPrefix, new Map(), 'readonly', ctx.ownsSession)).toBe('wecom_ann_own')
+      expect(await deliver('ann', new Map())).toBe('wecom_ann_own')
+      expect(sm.listSessions({ prefix: 'wecom_ann_', descriptions: ['WeCom: ann'] }).sessions).toHaveLength(1)
+    })
+  }
 })
 
 describe('legacy WeCom sessions keep resolving', () => {
