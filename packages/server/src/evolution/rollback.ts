@@ -59,6 +59,7 @@ export type RollbackResult =
   | { ok: false; error: 'not_applied' | 'apply_in_flight' | 'no_snapshot' }
   | { ok: false; error: 'conflict'; conflicts: Array<{ rel: string; reason: RollbackConflictState }> }
   | { ok: false; error: 'backup_mismatch'; files: string[] }
+  | { ok: false; error: 'symlink'; files: string[] }
 
 export function sha256File(file: string): string {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex')
@@ -66,6 +67,39 @@ export function sha256File(file: string): string {
 
 const insideHalo = (mainHalo: string, rel: unknown): boolean =>
   typeof rel === 'string' && path.resolve(mainHalo, rel).startsWith(mainHalo + path.sep)
+
+/**
+ * The first symlink among the components of `root/abs` below `root` (the
+ * workspace dir itself is not judged), as a `root`-relative path, or null.
+ * An lstat walk that stops at the first missing component: nothing below it
+ * can be a link. Evo publish / history backup / rollback write the live
+ * `.halo` as the server user, and a workspace-access session can write there
+ * too (and swap `.halo` itself). A link it planted (`.halo/agents/default ->
+ * ~/.halo/global/agents/default`) would carry those writes outside the
+ * workspace, since mkdir / copyFileSync follow links, so callers refuse
+ * instead. A component swapped for a link between this check and the write
+ * is not covered.
+ */
+export function symlinkOnPath(root: string, abs: string): string | null {
+  const parts = path.relative(root, abs).split(path.sep).filter((p) => p !== '' && p !== '.')
+  for (let i = 1; i <= parts.length; i++) {
+    const rel = path.join(...parts.slice(0, i))
+    let st: fs.Stats
+    try { st = fs.lstatSync(path.join(root, rel)) } catch { return null }
+    if (st.isSymbolicLink()) return rel
+  }
+  return null
+}
+
+/** `symlinkOnPath` over several paths: the distinct links found, in order. */
+export function symlinksOnPaths(root: string, paths: string[]): string[] {
+  const out = new Set<string>()
+  for (const p of paths) {
+    const link = symlinkOnPath(root, p)
+    if (link) out.add(link)
+  }
+  return [...out]
+}
 
 /** Manifest + per-file state against main now; null when there's nothing a
  *  rollback could restore from (no / unreadable manifest, an `overwrite`
@@ -138,6 +172,15 @@ export function rollbackApply(db: EvoDb, applyId: string, opts: { force?: boolea
     return f.kind === 'overwrite' && typeof before === 'string' && sha256File(path.join(historyDir, f.rel)) !== before
   }).map((f) => f.rel)
   if (badBackups.length > 0) return { ok: false, error: 'backup_mismatch', files: badBackups }
+  // Every path written, removed or restored from below: a symlink on any of
+  // them (live file or an ancestor, the history dir) would redirect the
+  // server-side write outside the workspace — refused, force or not.
+  const links = symlinksOnPaths(apply.workspacePath, [
+    historyDir,
+    ...todo.flatMap((f) => [path.join(mainHalo, f.rel), path.join(preDir, f.rel), ...(f.kind === 'overwrite' ? [path.join(historyDir, f.rel)] : [])]),
+    ...(inspected.manifest.createdDirs ?? []).map((d) => path.join(mainHalo, d)),
+  ])
+  if (links.length > 0) return { ok: false, error: 'symlink', files: links }
 
   // Keep what main holds right now before overwriting it — on a forced
   // rollback that is someone's later edit. First write wins, so a retry

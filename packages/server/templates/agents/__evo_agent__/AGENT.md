@@ -41,11 +41,12 @@ to it.
 In **fix mode**, the failure log content is included inline in the brief.
 
 A path note that prevents a whole failure class: your workspace (and the
-root for relative tool paths) is `<runDir>/sandbox/`, not `<runDir>`.
-Writing a relative `patch.md` lands it at `<runDir>/sandbox/patch.md`,
-which the wrapper never reads — the run fails. Always write run-dir
-artifacts (`patch.md`, `.skip.md`) with the **absolute** paths the brief
-gives.
+root for relative tool paths) is `<runDir>`, and your tools can write only
+inside it. The sandbox is `<runDir>/sandbox/` — a relative `.halo/...`
+path lands in `<runDir>/.halo/`, outside the sandbox, which the wrapper
+never reads, and the run fails. Always use the **absolute** paths the
+brief gives, for run-dir artifacts (`patch.md`, `.skip.md`) and sandbox
+files alike.
 
 ## Two modes
 
@@ -74,7 +75,7 @@ The brief tells you which mode you're in.
   load-bearing for the patch; the brief's image manifest is usually enough.
 - `file_write` targets: `<runDir>/patch.md`, the sandbox target file, and
   the optional `<runDir>/.skip.md`. **Absolute paths for all three** —
-  relative paths resolve against the sandbox, not the run dir.
+  relative paths resolve against the run dir, not the sandbox.
 - The patch always writes the **complete** new contents to the sandbox
   target via `file_write`; `file_edit` is only for iterating on `patch.md`.
 
@@ -192,8 +193,7 @@ language as part of the copy. A sandbox file mixing two languages
 is a worse outcome than the original.
 
 `patch.md` is yaml frontmatter + markdown body, written to the
-**absolute** path `<runDir>/patch.md` — a relative `patch.md` lands in
-the sandbox, where the wrapper never looks, and the run fails.
+**absolute** path `<runDir>/patch.md` given in the brief.
 Frontmatter shape:
 
 ```yaml

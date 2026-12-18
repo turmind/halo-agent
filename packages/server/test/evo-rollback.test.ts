@@ -249,6 +249,57 @@ describe('rollbackApply', () => {
     expect(inspectRollback(ws, APPLY)).toBeNull()
   })
 
+  // A workspace-access session can swap a live `.halo` dir for a link; the
+  // server-side restore / backup / removal must not follow it out.
+  describe.skipIf(process.platform === 'win32')('symlinks on the written paths', () => {
+    let outside: string
+    beforeEach(() => {
+      outside = path.join(tmp, 'outside')
+      fs.mkdirSync(outside, { recursive: true })
+    })
+
+    it('a symlinked ancestor of a new file is refused, force or not; nothing outside is touched', () => {
+      // skills/new → outside/new, holding what the publish wrote
+      write(outside, 'new/SKILL.md', 'new skill')
+      fs.rmSync(path.join(mainHalo, 'skills', 'new'), { recursive: true })
+      fs.symlinkSync(path.join(outside, 'new'), path.join(mainHalo, 'skills', 'new'))
+      expect(rollbackApply(db, APPLY, { force: true })).toEqual({ ok: false, error: 'symlink', files: [path.join('.halo', 'skills', 'new')] })
+      expect(read(outside, 'new/SKILL.md')).toBe('new skill')
+      expect(read(mainHalo, 'INSTRUCTIONS.md')).toBe('rules v2')
+      expect(applyRow().status).toBe('applied')
+    })
+
+    it('a symlinked leaf (overwrite target) is refused; its target keeps its content', () => {
+      write(outside, 'global-rules.md', 'rules v2')
+      fs.rmSync(path.join(mainHalo, 'INSTRUCTIONS.md'))
+      fs.symlinkSync(path.join(outside, 'global-rules.md'), path.join(mainHalo, 'INSTRUCTIONS.md'))
+      expect(rollbackApply(db, APPLY, { force: true })).toMatchObject({ ok: false, error: 'symlink', files: [path.join('.halo', 'INSTRUCTIONS.md')] })
+      expect(read(outside, 'global-rules.md')).toBe('rules v2')
+    })
+
+    it('a symlinked rollback-pre dir (the pre-rollback backup) is refused', () => {
+      fs.mkdirSync(path.dirname(wsEvoRollbackPreDir(ws, APPLY)), { recursive: true })
+      fs.symlinkSync(outside, wsEvoRollbackPreDir(ws, APPLY))
+      expect(rollbackApply(db, APPLY)).toMatchObject({ ok: false, error: 'symlink' })
+      expect(fs.readdirSync(outside)).toEqual([])
+    })
+
+    it('.halo itself swapped for a link is refused', () => {
+      fs.renameSync(mainHalo, path.join(outside, 'halo'))
+      fs.symlinkSync(path.join(outside, 'halo'), mainHalo)
+      expect(rollbackApply(db, APPLY, { force: true })).toMatchObject({ ok: false, error: 'symlink', files: ['.halo'] })
+      expect(read(path.join(outside, 'halo'), 'INSTRUCTIONS.md')).toBe('rules v2')
+    })
+
+    it('the rollback route answers 409 symlink', async () => {
+      fs.rmSync(path.join(mainHalo, 'skills', 'new'), { recursive: true })
+      fs.symlinkSync(outside, path.join(mainHalo, 'skills', 'new'))
+      const r = await createEvolutionRoutes().request(`/evolution/applies/${APPLY}/rollback`, { method: 'POST', body: '{"force":true}', headers: { 'content-type': 'application/json' } })
+      expect(r.status).toBe(409)
+      expect(await r.json()).toEqual({ error: 'symlink', files: [path.join('.halo', 'skills', 'new')] })
+    })
+  })
+
   it('not applied / unknown id', () => {
     db.update(evolutionApplies).set({ status: 'failed' }).where(eq(evolutionApplies.id, APPLY)).run()
     expect(rollbackApply(db, APPLY)).toEqual({ ok: false, error: 'not_applied' })

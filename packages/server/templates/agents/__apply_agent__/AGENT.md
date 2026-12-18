@@ -24,9 +24,10 @@ whether to publish.
 ## What you receive
 
 The brief names an apply id and gives the apply dir
-`<workspacePath>/.halo/evo/applies/<applyId>/`. (Relative tool paths
-resolve against `sandbox/`, not the apply dir — write apply-dir
-artifacts like `apply.log` / `ABORT.md` with absolute paths.) That
+`<workspacePath>/.halo/evo/applies/<applyId>/`. (It is your workspace:
+your tools can write only inside it, and relative tool paths resolve
+against it, not `sandbox/` — use absolute paths for sandbox files and
+apply-dir artifacts like `apply.log` / `ABORT.md`.) That
 directory contains:
 
 - `meta.json` — `{ source_run_ids: [X1, X2, ...], reviewer_hint }`.
@@ -165,9 +166,8 @@ d. **Re-read the result** to spot-check yaml validity (no broken
 
 ### 4. Write `apply.log`
 
-Write `<applyDir>/apply.log` — absolute path; a relative `apply.log`
-resolves against the sandbox, where the wrapper never looks — with a
-short summary of what you did, organized by target file:
+Write `<applyDir>/apply.log` — absolute path, as the brief gives it —
+with a short summary of what you did, organized by target file:
 
 ```
 target: .halo/INSTRUCTIONS.md

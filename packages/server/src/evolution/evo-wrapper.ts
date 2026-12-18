@@ -56,7 +56,7 @@ import {
   AUTO_APPLY_FILE, categoryGate, classifyChanges, evaluateSandbox, publishChanges, readObservation, readScore,
 } from './auto-apply.js'
 import { failApply, queueApply } from './queue-apply.js'
-import { sha256File, type ApplyManifest } from './rollback.js'
+import { sha256File, symlinksOnPaths, type ApplyManifest } from './rollback.js'
 
 type Mode = 'run' | 'apply'
 
@@ -336,6 +336,40 @@ export function spawnProc(
       resolve({ exitCode: 1, stdout, stderr: stderr + `\n[spawn error] ${err.message}` })
     })
   })
+}
+
+/**
+ * argv for an internal evo agent (`__evo_agent__` draft / fix, `__score__`,
+ * `__apply_agent__`). These read session transcripts, and a pre-compact run
+ * comes from a session of any access level (a readonly channel guest's text
+ * included), so their tools are held to one write boundary: the run / apply
+ * dir as workspace, at `--access workspace`. That dir holds everything they
+ * legitimately write (patch.md, .skip.md, score.json, apply.log, ABORT.md,
+ * regress/, the sandbox copy), so the live workspace, ~/.halo and ~ stay out
+ * of reach; publishing to main remains the wrapper's job (phase 12). The run
+ * dir, not the sandbox, is the workspace because the sandbox's
+ * `.halo/sessions` would be hidden from its own session, and the scorer reads
+ * the dry-run session there. Dry-runs keep `-w <sandbox>`.
+ */
+export function internalAgentArgs(agentId: string, workspacePath: string, artifactDir: string): string[] {
+  resetArtifactHalo(agentId, workspacePath, artifactDir)
+  return ['cli', '-a', agentId, '-n', '-w', artifactDir, '--access', 'workspace']
+}
+
+/** `<artifactDir>/.halo` is the cli's workspace state for these agents
+ *  (the sandbox is `<artifactDir>/sandbox/.halo`, untouched). Rebuilt before
+ *  each spawn, because an earlier agent could write it and it would steer the
+ *  next one: `agents/<id>/` decides which agent `-a <id>` runs (a drafter's
+ *  own `__score__` grading its patch), `settings.yaml` feeds its settings.
+ *  Seeded with the live workspace's override of that internal agent, if
+ *  any — what `-w <sandbox>` used to pick up from the sandbox copy. Nothing
+ *  else lives there: internal agents' session rows and files are global. */
+function resetArtifactHalo(agentId: string, workspacePath: string, artifactDir: string): void {
+  fs.rmSync(wsHaloDir(artifactDir), { recursive: true, force: true })
+  const src = path.join(wsHaloDir(workspacePath), 'agents', agentId)
+  let isDir = false
+  try { isDir = fs.statSync(src).isDirectory() } catch { /* no override */ }
+  if (isDir) copyDereferenced(src, path.join(wsHaloDir(artifactDir), 'agents', agentId))
 }
 
 /** Path to the per-run sub-cli log (tee target for `halo cli` children). */
@@ -741,8 +775,9 @@ function buildDraftBrief(args: {
     `Run id: ${args.runId}`,
     `Workspace: ${args.workspacePath}`,
     `Run dir: ${args.runDir}`,
-    '(relative tool paths resolve against the sandbox, not the run dir —',
-    'write run-dir artifacts like patch.md / .skip.md with absolute paths)',
+    '(your tools can write only inside the run dir; use the absolute',
+    'paths below — relative paths resolve against the run dir, not the',
+    'sandbox)',
     `Trigger: ${args.triggerKind}`,
   ]
   if (args.userHint) lines.push(`Reviewer hint: ${args.userHint}`)
@@ -827,8 +862,8 @@ function buildFixBrief(args: {
     `Run id: ${args.runId}`,
     `Workspace: ${args.workspacePath}`,
     `Run dir: ${args.runDir}`,
-    '(relative tool paths resolve against the sandbox, not the run dir —',
-    'write run-dir artifacts like patch.md with absolute paths)',
+    '(your tools can write only inside the run dir; use absolute paths —',
+    'relative paths resolve against the run dir, not the sandbox)',
     `Fix attempt: ${args.attempt}/${args.maxAttempts}`,
     '',
     `An earlier draft pass produced patch.md + a sandbox at`,
@@ -843,7 +878,7 @@ function buildFixBrief(args: {
     'Read patch.md (and the affected sandbox file) to see what was tried.',
     `Read tool-flow.md / source-snapshot.json for the original conversation`,
     'context if you need to reconsider the patch direction. Then write the',
-    `corrected sandbox target file (<runDir>/sandbox/.halo/<target>) and`,
+    `corrected sandbox target file (${evoSandboxHaloDir(args.runDir)}/<target>) and`,
     'update patch.md if the fix changes the test scenario. Wrapper reruns',
     'the dry-run after you exit.',
     '',
@@ -881,8 +916,10 @@ function buildScoreBrief(args: {
     `Run id: ${args.runId}`,
     `Workspace: ${args.workspacePath}`,
     `Run dir: ${args.runDir}`,
-    '(relative tool paths resolve against the sandbox, not the run dir —',
-    'write score.json with the absolute path given below)',
+    `Sandbox: ${evoSandboxDir(args.runDir)}`,
+    '(relative tool paths resolve against the run dir, not the sandbox —',
+    'read sandbox files under the Sandbox path above, and write score.json',
+    'with the absolute path given below)',
     '',
     `The original conversation lives on disk:`,
     `  ${path.join(args.runDir, 'tool-flow.md')}    — clipped, fast skim`,
@@ -984,7 +1021,6 @@ async function phaseDraft(args: {
   // etc.); writes go to `<runDir>/sandbox/.halo/<target>` either
   // way (drafter's patch output target == sandbox).
   buildEvoSandbox(args.workspacePath, args.runDir, args.logFd)
-  const sandboxWs = evoSandboxDir(args.runDir)
   const brief = buildDraftBrief({
     runId: args.runId,
     workspacePath: args.workspacePath,
@@ -1003,7 +1039,7 @@ async function phaseDraft(args: {
   // Brief goes on stdin, not argv — it's multi-KB and would overflow the
   // Windows command-line limit (ENAMETOOLONG). The cli reads stdin as the
   // prompt when not a TTY.
-  const cliArgs = ['cli', '-a', '__evo_agent__', '-n', '-w', sandboxWs]
+  const cliArgs = internalAgentArgs('__evo_agent__', args.workspacePath, args.runDir)
   appendSubCliHeader(args.runDir, 'Phase A: __evo_agent__ draft')
   const result = await spawnProc(
     resolveHaloCli(),
@@ -1208,10 +1244,9 @@ async function runFix(args: {
   // Fresh `-n` like draft. Brief inlines the failure log + tells the
   // agent to file_read patch.md in the runDir to see what it
   // produced last time. No session resume — same simplicity as draft.
-  const sandboxWs = evoSandboxDir(args.runDir)
   const result = await spawnProc(
     resolveHaloCli(),
-    ['cli', '-a', '__evo_agent__', '-n', '-w', sandboxWs],
+    internalAgentArgs('__evo_agent__', args.workspacePath, args.runDir),
     args.logFd,
     subCliLogPath(args.runDir),
     brief,  // stdin, not argv — see spawnProc / draft
@@ -1241,7 +1276,6 @@ async function phaseScore(args: {
   // Run against the sandbox built by phase A — by phase C the sandbox
   // already contains the patched files the drafter wrote, plus the
   // original prompt files cp'd in at sandbox build time.
-  const sandboxWs = evoSandboxDir(args.runDir)
   // Defensive: if for any reason phase A's buildEvoSandbox didn't fire
   // (shouldn't happen — phase B requires the sandbox), build it now.
   buildEvoSandbox(args.workspacePath, args.runDir, args.logFd)
@@ -1249,7 +1283,7 @@ async function phaseScore(args: {
   // tool-flow.md / source-snapshot.json in the runDir for the original
   // conversation context (and patch.md / dry-run-output.txt for what
   // was tested) — no session staging.
-  const cliArgs = ['cli', '-a', '__score__', '-n', '-w', sandboxWs]
+  const cliArgs = internalAgentArgs('__score__', args.workspacePath, args.runDir)
   // Only the scorer may produce score.json: one already there (the drafter
   // can write into runDir) would otherwise be read as the grade.
   fs.rmSync(path.join(args.runDir, 'score.json'), { force: true })
@@ -1631,8 +1665,8 @@ function buildApplyMergeBrief(args: ApplyCtx): string {
     `Apply id: ${args.applyId}`,
     `Workspace: ${args.workspacePath}`,
     `Apply dir: ${args.applyDir}`,
-    '(relative tool paths resolve against the sandbox, not the apply dir —',
-    'write apply-dir artifacts like apply.log with absolute paths)',
+    '(your tools can write only inside the apply dir; use absolute paths —',
+    'relative paths resolve against the apply dir, not the sandbox)',
     `source_run_ids: [${args.sourceRunIds.join(', ')}]`,
     `Reviewer hint: ${args.reviewerHint ?? '(none)'}`,
     '',
@@ -1667,6 +1701,7 @@ function buildApplyScoreBrief(args: {
   workspacePath: string
   runId: string
   regressDir: string
+  sandboxDir: string
   patchMdPath: string
   snapshotPath: string
   langHint: string
@@ -1678,7 +1713,9 @@ function buildApplyScoreBrief(args: {
     `Source run id: ${args.runId}`,
     `Workspace: ${args.workspacePath}`,
     `Regress dir: ${args.regressDir}`,
-    '(relative tool paths resolve against the sandbox — use the absolute',
+    `Sandbox: ${args.sandboxDir}`,
+    '(relative tool paths resolve against the apply dir, not the sandbox —',
+    'read sandbox files under the Sandbox path above, and use the absolute',
     'paths below)',
     '',
     'The apply agent has merged this patch (and possibly others) into',
@@ -1731,10 +1768,9 @@ async function phaseApplyMerge(ctx: ApplyCtx): Promise<ApplyMergeResult> {
   // merge them) — never the user workspace. Same isolation reasoning as
   // run mode: no agent_sessions row pollution, no accidental writes to
   // user files.
-  const sandboxWs = evoSandboxDir(ctx.applyDir)
   const result = await spawnProc(
     resolveHaloCli(),
-    ['cli', '-a', '__apply_agent__', '-n', '-w', sandboxWs],
+    internalAgentArgs('__apply_agent__', ctx.workspacePath, ctx.applyDir),
     ctx.logFd,
     undefined,
     brief,  // stdin, not argv — see spawnProc / draft
@@ -1845,19 +1881,19 @@ async function phaseApplyRegress(ctx: ApplyCtx): Promise<{ allOk: boolean; outco
       workspacePath: ctx.workspacePath,
       runId,
       regressDir,
+      sandboxDir,
       patchMdPath,
       snapshotPath,
       langHint: ctx.langHint,
     })
-    // Apply scorer also runs against the apply sandbox — same isolation
-    // reasoning as the merge phase. The patched-and-merged prompt files
-    // are already in there from phaseApplyMerge.
-    const scoreSandboxWs = evoSandboxDir(ctx.applyDir)
+    // Apply scorer runs in the apply dir — same write boundary as the merge
+    // phase. The patched-and-merged prompt files are in its sandbox/ from
+    // phaseApplyMerge.
     // As in phase C: a score.json the apply agent left here is not a grade.
     fs.rmSync(path.join(regressDir, 'score.json'), { force: true })
     const scoreRun = await spawnProc(
       resolveHaloCli(),
-      ['cli', '-a', '__score__', '-n', '-w', scoreSandboxWs],
+      internalAgentArgs('__score__', ctx.workspacePath, ctx.applyDir),
       ctx.logFd,
       undefined,
       scoreBrief,  // stdin, not argv — see spawnProc / draft
@@ -2177,6 +2213,12 @@ export async function phaseApplyPreflight(ctx: ApplyCtx, isResume: boolean): Pro
   }
   writeLog(ctx.logFd, `[preflight] ${changed.length} of ${filesToConsider.length} whitelisted files differ from main\n`)
 
+  // Before history/ is cleared or written and before main is: a symlink on a
+  // publish target or the history dir would redirect these server-side
+  // writes outside the workspace (rollback.ts symlinkOnPath).
+  const links = linksOnPublishPaths(ctx, changed)
+  if (links.length > 0) return { ok: false, reason: `symlink in the live workspace: ${links.join(', ')}` }
+
   // A fresh claim starts history/ over: its row never reached syncing, so
   // main is still pre-apply, and whatever is there came from an earlier
   // attempt — or a stale wrapper — of this apply, judged on another sandbox.
@@ -2252,12 +2294,27 @@ export async function phaseApplyPreflight(ctx: ApplyCtx, isResume: boolean): Pro
 export async function phaseApplyPublish(ctx: ApplyCtx, preflight: PreflightResult): Promise<void> {
   writeLog(ctx.logFd, `\n=== Phase 12 publish: cp sandbox → main ===\n`)
   const mainHalo = wsHaloDir(ctx.workspacePath)
+  // Checked again here: a resume's preflight ran in another process, and a
+  // link may have been planted since. Throwing leaves the syncing row to the
+  // ticker (applyMode's catch), like any failed publish.
+  const links = linksOnPublishPaths(ctx, preflight.changed)
+  if (links.length > 0) throw new Error(`symlink in the live workspace: ${links.join(', ')}`)
   for (const { rel, full } of preflight.changed) {
     const mainPath = path.join(mainHalo, rel)
     fs.mkdirSync(path.dirname(mainPath), { recursive: true })
     fs.copyFileSync(full, mainPath)
   }
   writeLog(ctx.logFd, `[publish] copied ${preflight.changed.length} files to ${mainHalo}\n`)
+}
+
+/** Symlinks on the paths phase 12 writes: each live publish target and the
+ *  apply's history dir (backups + MANIFEST). */
+function linksOnPublishPaths(ctx: ApplyCtx, changed: ReadonlyArray<{ rel: string }>): string[] {
+  const mainHalo = wsHaloDir(ctx.workspacePath)
+  return symlinksOnPaths(ctx.workspacePath, [
+    wsEvoHistoryDir(ctx.workspacePath, ctx.applyId),
+    ...changed.map((c) => path.join(mainHalo, c.rel)),
+  ])
 }
 
 /** `.halo/`-relative dirs that don't exist in main yet but will once the

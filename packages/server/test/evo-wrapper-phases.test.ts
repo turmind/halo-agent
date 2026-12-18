@@ -342,6 +342,60 @@ describe('phaseApplyPreflight + phaseApplyPublish', () => {
     expect(exists(mainHalo, 'halo.db')).toBe(false)
     expect(readLog()).toContain(`[publish] copied 2 files to ${mainHalo}`)
   })
+
+  // A workspace-access session can plant links in the live `.halo`; the
+  // server-side backup / publish must not follow them out of the workspace.
+  describe.skipIf(process.platform === 'win32')('symlinks in the live workspace', () => {
+    let outside: string
+    beforeEach(() => {
+      outside = path.join(tmp, 'outside')
+      fs.mkdirSync(outside, { recursive: true })
+    })
+
+    it('a symlinked ancestor of a publish target fails preflight before history/ or main is written', async () => {
+      seedSandbox()
+      // skills → outside: the new SKILL.md would land in outside/new/
+      fs.symlinkSync(outside, path.join(mainHalo, 'skills'))
+      expect(await phaseApplyPreflight(ctx, false)).toEqual({ ok: false, reason: `symlink in the live workspace: ${path.join('.halo', 'skills')}` })
+      expect(fs.existsSync(historyDir)).toBe(false)
+      expect(fs.readdirSync(outside)).toEqual([])
+      expect(read(mainHalo, 'INSTRUCTIONS.md')).toBe(MAIN_INSTRUCTIONS)
+    })
+
+    it('a symlinked leaf (overwrite target) fails preflight; the link target is not backed up or written', async () => {
+      seedSandbox()
+      fs.writeFileSync(path.join(outside, 'global.md'), MAIN_INSTRUCTIONS)
+      fs.rmSync(path.join(mainHalo, 'INSTRUCTIONS.md'))
+      fs.symlinkSync(path.join(outside, 'global.md'), path.join(mainHalo, 'INSTRUCTIONS.md'))
+      expect(await phaseApplyPreflight(ctx, false)).toMatchObject({ ok: false, reason: expect.stringContaining(path.join('.halo', 'INSTRUCTIONS.md')) })
+      expect(read(outside, 'global.md')).toBe(MAIN_INSTRUCTIONS)
+    })
+
+    it('a symlinked history dir fails preflight (the backup would land outside)', async () => {
+      seedSandbox()
+      fs.mkdirSync(path.dirname(historyDir), { recursive: true })
+      fs.symlinkSync(outside, historyDir)
+      expect(await phaseApplyPreflight(ctx, false)).toMatchObject({ ok: false, reason: expect.stringMatching(/^symlink in the live workspace/) })
+      expect(fs.readdirSync(outside)).toEqual([])
+    })
+
+    it('publish re-checks: a link planted after preflight throws, nothing copied', async () => {
+      seedSandbox()
+      const result = await preflightOk()
+      fs.symlinkSync(outside, path.join(mainHalo, 'skills'))
+      await expect(phaseApplyPublish(ctx, result)).rejects.toThrow(/symlink in the live workspace/)
+      expect(fs.readdirSync(outside)).toEqual([])
+      expect(read(mainHalo, 'INSTRUCTIONS.md')).toBe(MAIN_INSTRUCTIONS)
+    })
+
+    it('a symlink elsewhere in .halo (not on a written path) does not block', async () => {
+      seedSandbox()
+      fs.symlinkSync(outside, path.join(mainHalo, 'elsewhere'))
+      const result = await preflightOk()
+      await phaseApplyPublish(ctx, result)
+      expect(read(mainHalo, 'INSTRUCTIONS.md')).toBe(SANDBOX_INSTRUCTIONS)
+    })
+  })
 })
 
 describe('spawnProc', () => {

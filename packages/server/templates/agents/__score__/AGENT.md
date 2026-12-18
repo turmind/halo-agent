@@ -80,8 +80,8 @@ body. Run these three checks before you rate; each one feeds a rule in
 "Scoring" below:
 
 1. **The patch is really in the sandbox.** `file_read` the frontmatter
-   `target` by its relative path (relative paths resolve against the
-   sandbox you run in) and diff it against the pre-patch version: the
+   `target` under the sandbox path the brief gives
+   (`<Sandbox>/<target>`) and diff it against the pre-patch version: the
    workspace copy (`<Workspace>/<target>`, absolute) or, when the
    workspace had none, the global file (`~/.halo/global/` + the target
    path minus its leading `.halo/`).
@@ -288,8 +288,8 @@ the score says so too.
 ## Output
 
 A single `file_write` of `score.json`, to the directory your brief
-specifies — **absolute path** (relative paths resolve against the
-sandbox, where the wrapper never looks):
+specifies — **absolute path** (relative paths resolve against the run /
+apply dir you run in, not the dir the brief names):
 
 - Run scoring → `<runDir>/score.json`
 - Apply regression → `<applyDir>/regress/<runId>/score.json` (never the
