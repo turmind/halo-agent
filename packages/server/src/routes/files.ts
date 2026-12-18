@@ -570,6 +570,13 @@ export function createFileRoutes(opts: { folderZipLimits?: FolderZipLimits } = {
         'Content-Length': String(chunkSize),
         'Accept-Ranges': 'bytes',
       }
+      // SVG stays an image, even when opened as a document. Retaining its origin
+      // keeps cookie-authenticated subresources working; scripts stay disabled.
+      // Don't apply nosniff to fallback MIME: HTML previews load classic JS there.
+      if (mime === 'image/svg+xml') {
+        headers['Content-Security-Policy'] = "sandbox allow-same-origin; script-src 'none'"
+        headers['X-Content-Type-Options'] = 'nosniff'
+      }
       if (status === 206) {
         headers['Content-Range'] = `bytes ${start}-${end}/${fileSize}`
       }

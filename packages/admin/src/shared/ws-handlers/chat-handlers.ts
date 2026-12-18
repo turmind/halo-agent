@@ -1,7 +1,7 @@
 import type { WsClient } from '../ws-client-types'
 import type { ChatMessage } from '@/shared/types'
 import { noteLinkDrop, forEachChatStore, getActiveChatStore, type ChatStoreApi } from '@/features/chat/chat-store'
-import { focusSessionTab, getLoadedStore, storeForFrame } from '@/features/chat/chat-tabs'
+import { focusSessionTab, getLoadedStore, storeForFrame, useChatTabs } from '@/features/chat/chat-tabs'
 import { getScreenBridge, getCameraBridge, CAPTURE_MARKER } from '@/features/chat/web-capture'
 import { useProjectStore } from '@/shared/stores/project-store'
 import { generateId } from '@/shared/utils'
@@ -268,11 +268,18 @@ export function registerChatHandlers(wsClient: WsClient): () => void {
       // After the reply settles, check for a capture request marker. Fire and
       // forget — never let a capture failure break the completion handler.
       void maybeHandleCapture(wsClient, tabStore, replies)
-      // Also forward any face-drive markers (<<<SHOW: …>>>) to the live preview.
-      // A round with replies opens a fresh one-snap budget (face-bridge) — the
-      // snap its markers request arrives after this, so it gets that budget.
-      if (replies.length > 0) { faceRoundSettled(); faceRoundStore = tabStore }
-      maybeHandleShow(replies)
+      // SHOW is arbitrary JS in the admin-origin face, not a sandboxed tool.
+      // Restricted sessions must never gain admin authority through a marker.
+      // Still consume their round above, so changing access cannot replay it.
+      // A newly subscribed tab defaults to full until its snapshot arrives.
+      // Cross-client level changes still need server-stamped per-round access;
+      // the selector/snapshot cache cannot attest to another client's run.
+      const loading = useChatTabs.getState().tabs.some((tab) => tab.store === tabStore && tab.loading)
+      if (!loading && store.accessLevel === 'full') {
+        // A round with replies opens a fresh one-snap budget (face-bridge).
+        if (replies.length > 0) { faceRoundSettled(); faceRoundStore = tabStore }
+        maybeHandleShow(replies)
+      }
     }),
   )
 

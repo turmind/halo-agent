@@ -124,6 +124,32 @@ describe('GET /files/download', () => {
     expect(await res.text()).toBe('other')
   })
 
+  it.each([undefined, 'bytes=0-15'])('keeps inline SVG renderable but scriptless (range: %s)', async (range) => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>window.ran = true</script></svg>'
+    fs.writeFileSync(path.join(ws, 'image.svg'), svg)
+    const query = new URLSearchParams({ path: 'image.svg', projectId: ws, inline: '1' })
+    const res = await app.request(`/api/files/download?${query}`, {
+      headers: { Cookie: cookie, ...(range ? { Range: range } : {}) },
+    })
+    expect(res.status).toBe(range ? 206 : 200)
+    expect(res.headers.get('content-type')).toBe('image/svg+xml')
+    expect(res.headers.get('content-disposition')).toContain('inline;')
+    expect(res.headers.get('content-security-policy')).toBe("sandbox allow-same-origin; script-src 'none'")
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(await res.text()).toBe(range ? svg.slice(0, 16) : svg)
+  })
+
+  it('preserves HTML preview classic scripts served through the fallback MIME', async () => {
+    const script = 'window.previewLoaded = true'
+    fs.writeFileSync(path.join(ws, 'script.js'), script)
+    const query = new URLSearchParams({ path: 'script.js', projectId: ws, inline: '1' })
+    const res = await app.request(`/api/files/download?${query}`, { headers: { Cookie: cookie } })
+    expect(res.headers.get('x-content-type-options')).toBeNull()
+    expect(res.headers.get('content-type')).toBe('application/octet-stream')
+    expect(res.headers.get('content-security-policy')).toBeNull()
+    expect(await res.text()).toBe(script)
+  })
+
   it('needs the admin cookie', async () => {
     expect((await download(path.join(other, '报告.md'), { cookie: false })).status).toBe(401)
   })

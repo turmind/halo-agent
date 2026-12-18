@@ -93,6 +93,29 @@ describe.each([
   })
 })
 
+describe('GET /web/file active content headers', () => {
+  it('serves SVG inline without document script execution', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>window.ran = true</script></svg>'
+    fs.writeFileSync(path.join(ws, 'image.svg'), svg)
+    const res = await get('image.svg', RO_TOKEN)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('image/svg+xml')
+    expect(res.headers.get('content-disposition')).toContain('inline;')
+    expect(res.headers.get('content-security-policy')).toBe("sandbox allow-same-origin; script-src 'none'")
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(await res.text()).toBe(svg)
+  })
+
+  it('keeps non-image fallback MIME and resource loading unchanged', async () => {
+    fs.writeFileSync(path.join(ws, 'script.js'), 'window.previewLoaded = true')
+    const res = await get('script.js', RO_TOKEN)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('application/octet-stream')
+    expect(res.headers.get('x-content-type-options')).toBeNull()
+    expect(res.headers.get('content-security-policy')).toBeNull()
+  })
+})
+
 describe('GET /web/file hidden check runs on the realpath', () => {
   it.each([RO_TOKEN, FULL_TOKEN])('refuses host-hidden files and aliases inside a broad workspace (%s)', async (token) => {
     const hiddenDir = path.join(ws, 'host-private')

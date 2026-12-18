@@ -71,9 +71,15 @@ Non-text files go through `FilePreview`, which looks up a **plugin** in the prev
 
 All previews share a **standard header** (`PreviewShell`) with filename, Download, Open-as-Text, and an `extraToolbar` slot for plugin-specific buttons (e.g. DOCX Print, XLSX sheet tabs).
 
-Fetched via `GET /api/files/download?inline=1` (supports Range, streams on the server).
+Fetched via `GET /api/files/download?inline=1` (supports Range, streams on the server). SVG responses remain images with their original bytes, styles and inline disposition; a response CSP disables scripts even in a new tab or iframe. `<img>` previews, markdown images and media attachments keep rendering normally. SVG responses also carry `X-Content-Type-Options: nosniff`; other MIME types are unchanged to preserve resource loading.
 
 Adding new file types is a plugin concern — see `dev/previews.md` for the extension guide.
+
+### HTML preview trust boundary
+
+HTML preview still runs scripts in a same-origin iframe (`allow-scripts allow-same-origin`), preserves resource loading and versioned live refresh, and shares admin authority. Workspace content is **not necessarily trusted**: a restricted channel session can write it. Do not treat this preview as isolation from such content. The HTML branch of `/files/download?inline=1` remains executable, including in a new tab; the SVG response policy above cannot be applied wholesale to HTML without breaking live pages and the face.
+
+A future isolated preview needs a dedicated non-admin origin with directory-scoped asset credentials in the URL path, relative-resource routing, and CORS for modules/fetch. It also needs a deployment-compatible route through cookie-auth proxies (opaque iframe requests lose those cookies), a canonical server-owned face engine instead of trusting workspace bytes, and browser coverage for scripts, nested relative assets, modules/wasm, voice, and live refresh. Merely removing `allow-same-origin` or reusing extension tokens is not feature-preserving: installed extensions restored that permission for proxy compatibility (see [canvas-extensions.md](../design/canvas-extensions.md#asset-serving-and-the-scoped-token)).
 
 ### Image annotation
 An image preview's toolbar has **Annotate**: a drawing board over the picture to mark it up and send it to the agent. Offered only once the image has loaded, not for SVG (may have no intrinsic size), and only in the main Canvas — not the Skills / Agents editors, whose chat is hidden.
