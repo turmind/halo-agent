@@ -193,7 +193,7 @@ func main() {
 	logf := func(s string) { os.Stdout.WriteString(s + "\n") }
 	whole := !rootSet || *root == "/"
 	var rootPath *string
-	base := ""
+	base, rootArg := "", ""
 	if !whole {
 		if !nodepath.Supported(*root) {
 			fail(fmt.Sprintf("--root %s: unsupported Windows path", *root))
@@ -206,7 +206,7 @@ func main() {
 		if st, err := os.Stat(real); err != nil || !st.IsDir() {
 			fail(fmt.Sprintf("--root %s: not a directory", *root))
 		}
-		rootPath, base = &real, real
+		rootPath, base, rootArg = &real, real, abs
 	} else {
 		wd, err := os.Getwd()
 		if err != nil {
@@ -251,7 +251,7 @@ func main() {
 	if !whole {
 		scopeRoot = base
 	}
-	ex := exec.New(exec.Scope{Root: scopeRoot, Base: base, AllowShell: *allowShell, ShellTimeoutMs: timeout, Log: logf})
+	ex := exec.New(exec.Scope{Root: scopeRoot, RootArg: rootArg, Base: base, AllowShell: *allowShell, ShellTimeoutMs: timeout, Log: logf})
 
 	// Node's validateHeaderName / Value rules per header (checked after the
 	// startup lines above): exit 1, no retry.

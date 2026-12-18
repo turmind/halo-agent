@@ -23,8 +23,10 @@ const (
 const ShellDisabled = "node_run is disabled on this machine — the user must restart `halo-node` with --allow-shell to allow commands"
 
 // Scope: Root "" = whole-machine mode. Base = where relative paths resolve.
+// RootArg = --root as given, made absolute (before realpath).
 type Scope struct {
 	Root           string
+	RootArg        string
 	Base           string
 	AllowShell     bool
 	ShellTimeoutMs int64
@@ -75,7 +77,7 @@ func (e *Executor) place(p string) (string, error) {
 		}
 		return p, nil
 	}
-	full = nodepath.InRoot(e.s.Root, p)
+	full = nodepath.InRoot(e.s.Root, p, e.s.RootArg)
 	if full == "" {
 		return "", &refusal{fmt.Sprintf("%q is outside this machine's shared folder (%s) — node tools can only reach paths inside it", p, e.s.Root), "outside root"}
 	}

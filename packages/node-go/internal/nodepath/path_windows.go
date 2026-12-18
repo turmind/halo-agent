@@ -32,6 +32,24 @@ func Supported(p string) bool {
 // WholePath applies the same spelling / canonical checks without confinement.
 func WholePath(base, p string) string { return canonical(base, p) }
 
+// onRootVolume is InRoot's lexical pre-check on the resolved path, run before
+// any filesystem call: its volume — drive, UNC `\\host\share`, or a device /
+// NT form (`\\?\…`, `\\.\…`, `\??\…`, which Win32 passes through as is,
+// `\??\UNC\host\…` included) — must be the volume of one of roots: root's
+// (realpath'd), or --root's as given (a mapped drive, subst or DFS spelling of
+// the same folder). Any other volume is outside root anyway, and touching it
+// is not free: the first Lstat of `\\host\share\…` makes Windows connect to
+// host and authenticate as the user.
+func onRootVolume(full string, roots []string) bool {
+	v := filepath.VolumeName(full)
+	for _, r := range roots {
+		if r != "" && strings.EqualFold(v, filepath.VolumeName(r)) {
+			return true
+		}
+	}
+	return false
+}
+
 // Realpath uses the same handle-based native resolution as Node, including
 // junctions. EvalSymlinks can leave mount-point reparse paths unchanged.
 func Realpath(p string) (string, error) {

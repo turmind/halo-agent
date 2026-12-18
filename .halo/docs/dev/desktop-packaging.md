@@ -440,6 +440,32 @@ Still good practice: build server + admin **before** `pnpm dist:arm64`.
   confirm does nothing, because `if (!confirm(...)) return` always returns). In
   a plain browser the helpers fall back to the native sync dialogs.
 
+- **Links, navigation and the IPC bridges: the main window trusts only the
+  local origin.** The main window runs `contextIsolation: false`, so its
+  preload bridges (`window.haloReveal` / `haloCapture` / `haloNotify` / …) live
+  in the page. All three rules below are pure functions in
+  `packages/desktop/src/url-policy.cjs`, tested with
+  `node --test packages/desktop/test/url-policy.test.cjs` (desktop has no
+  vitest).
+  - **Local** means `new URL(url).origin` is exactly `http://127.0.0.1:<PORT>`
+    or `http://localhost:<PORT>`, with no userinfo. It is never a string
+    prefix: `http://127.0.0.1:9527@other.host/` starts with the local prefix,
+    but its host is `other.host`. `will-navigate` and `setWindowOpenHandler`
+    keep local URLs (and `about:blank` popups, used by print) in-app.
+  - **Everything else goes to the OS only for `http:` / `https:` / `mailto:`.**
+    Other schemes (`file:`, `smb:`, `search-ms:`, `ms-*:`, app handlers) are
+    dropped with a `refused to open externally` line in `desktop.log`. The
+    same rule covers Chromium's own external-protocol launch (sub-frames,
+    popups) through the session's `openExternal` permission. Every other
+    permission is still granted, as Electron does by default. The app's own
+    fixed deep links (macOS Settings panes) call `shell.openExternal` directly.
+  - **Every `halo:*` IPC handler answers only a local top frame.** Handlers are
+    registered through `handleLocal()`, which checks `e.senderFrame`. A refused
+    call throws, and logs `ipc <channel> refused`. `halo:display-picked` and
+    the `getDisplayMedia` picker apply the same check. `halo:set-password`
+    answers only the setup window. A new bridge must use `handleLocal`, not a
+    bare `ipcMain.handle`.
+
 - **macOS notifications need a code-signed app (Electron 42+).** Electron moved
   to `UNNotification`, which shows nothing for an unsigned app; our dmg is
   ad-hoc (`identity: null`), so `Notification` emits `failed` (logged as

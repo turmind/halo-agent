@@ -59,6 +59,61 @@ func TestWindowsSupported(t *testing.T) {
 	}
 }
 
+// A path off root's volume (UNC, device, another drive) is refused before any
+// filesystem call — the first Lstat of \\host\share would already connect to
+// host and authenticate. A UNC root, and --root's own spelling (mapped drive,
+// subst, DFS), keep their volume.
+func TestWindowsVolumeRefusedBeforeIO(t *testing.T) {
+	var touched []string
+	lstat = func(p string) (os.FileInfo, error) { touched = append(touched, p); return os.Lstat(p) }
+	t.Cleanup(func() { lstat = os.Lstat })
+	shareRoot := `\\localhost\halo-node-missing-share\root`
+	for _, c := range []struct {
+		root, given, p string
+		reaches        bool // got past the lexical check to the lstat walk
+	}{
+		{`C:\shared`, "", `\\attacker.invalid\share\x`, false},
+		{`C:\shared`, "", `//attacker.invalid/share/x`, false},
+		{`C:\shared`, "", `\/attacker.invalid\share`, false},
+		{`C:\shared`, "", `/\attacker.invalid/share/x`, false},
+		{`C:\shared`, "", `\\attacker.invalid`, false},
+		{`C:\shared`, "", `\\\attacker.invalid\share\x`, false},
+		{`C:\shared`, "", `\??\UNC\attacker.invalid\share\x`, false},
+		{`C:\shared`, "", `\??\C:\shared\x`, false},
+		{`C:\shared`, "", `\\?\UNC\attacker.invalid\share\x`, false},
+		{`C:\shared`, "", `\\.\pipe\x`, false},
+		{`C:\shared`, "", `sub\file`, true},
+		{`C:\shared`, "", `c:\SHARED\file`, true},
+		{`C:\shared`, "", `\other\file`, true}, // C:\other: same volume, Rel refuses it later
+		{`C:\shared`, "", `c:child`, true},
+		{`C:\shared`, "", `D:\other`, false},
+		{`C:\shared`, "", `D:other`, false},
+		{shareRoot, `Z:\root`, `Z:\root\x`, true}, // --root Z:\root, a mapped drive realpath'd to the share
+		{shareRoot, `Z:\root`, `Y:\x`, false},
+		{shareRoot, "", `sub\file`, true},
+		{shareRoot, "", `\other\file`, true},
+		{shareRoot, "", `\\LOCALHOST\HALO-NODE-MISSING-SHARE\root\x`, true},
+		{shareRoot, "", `\\localhost\other-share\x`, false},
+		{shareRoot, "", `\\attacker.invalid\halo-node-missing-share\root\x`, false},
+		{`C:\mapped`, shareRoot, shareRoot + `\x`, true},
+		{`C:\mapped`, shareRoot, `\\localhost\other-share\x`, false},
+	} {
+		touched = nil
+		var got string
+		if c.given != "" {
+			got = InRoot(c.root, c.p, c.given)
+		} else {
+			got = InRoot(c.root, c.p)
+		}
+		if reached := len(touched) > 0; reached != c.reaches {
+			t.Errorf("InRoot(%q, %q, %q): lstat %v, want reached=%v", c.root, c.p, c.given, touched, c.reaches)
+		}
+		if !c.reaches && got != "" {
+			t.Errorf("InRoot(%q, %q) = %q", c.root, c.p, got)
+		}
+	}
+}
+
 func TestWindowsInRoot(t *testing.T) {
 	tmp, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
