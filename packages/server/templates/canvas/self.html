@@ -1039,8 +1039,8 @@
   }
 
   // ── the one door: run my own JS against `self` ──────────────────────
-  // Scoped to this sandboxed preview — it can only paint me. try/catch so a
-  // fumbled improvisation just no-ops instead of killing the face.
+  // Full-session code runs in the admin origin; the host gates SHOW by access.
+  // try/catch makes a fumbled improvisation no-op instead of killing the face.
   // A malformed gesture simply doesn't happen — but the host is told, so the
   // agent can learn its line was wrong. Voice cues run their `js` through here too.
   function runCode(code) {
@@ -1051,6 +1051,8 @@
   // intro(). Like the theme: no receipt, and nothing replays on a switch.
   let lang = 'en'
   window.addEventListener('message', (e) => {
+    // Only the admin parent may drive the face (including theme and language).
+    if (e.source !== window.parent || e.origin !== location.origin) return
     if (e && e.data && e.data.haloFaceTheme) { setTheme(e.data.haloFaceTheme); return }
     if (e && e.data && e.data.haloFaceLang) { lang = e.data.haloFaceLang === 'zh' ? 'zh' : 'en'; return }
     const code = e && e.data && e.data.haloFace
