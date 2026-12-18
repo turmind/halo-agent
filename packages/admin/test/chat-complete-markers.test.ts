@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { registerChatHandlers } from '../src/shared/ws-handlers/chat-handlers'
+import { registerStateHandlers } from '../src/shared/ws-handlers/state-handlers'
 import { useChatStore } from '../src/features/chat/chat-store'
 import { restoreTabs, openTab, getLoadedStore } from '../src/features/chat/chat-tabs'
 import { wsClient } from '../src/shared/ws-client'
@@ -74,6 +75,7 @@ beforeEach(() => {
   sent = fake.sent
   cleanups = [
     registerChatHandlers(fake.client),
+    registerStateHandlers(fake.client),
     registerFaceIframe({ contentWindow: { postMessage } } as unknown as HTMLIFrameElement),
   ]
 })
@@ -89,6 +91,21 @@ afterEach(() => {
 })
 
 describe('chat:complete markers cover the whole round', () => {
+  it.each(['readonly', 'workspace'] as const)('never forwards %s SHOW code, even after access changes', (level) => {
+    emit('state:snapshot', { snapshot: { sessionId: 'sess_markers', accessLevel: level, recentMessages: [] } })
+    emit('chat:stream', { text: 'hello <<<SHOW: self.say("hello"); parent.document.title = "changed" >>>', turnId: 'restricted' })
+    emit('chat:complete')
+    expect(faceCalls()).toEqual([])
+
+    // A restricted round is consumed, not left to fire after an upgrade.
+    useChatStore.getState().setAccessLevel('full')
+    emit('chat:complete')
+    expect(faceCalls()).toEqual([])
+    emit('chat:stream', { text: '<<<SHOW: self.voice("clip.mp3") >>>', turnId: 'full' })
+    emit('chat:complete')
+    expect(faceCalls()).toEqual(['self.voice("clip.mp3")'])
+  })
+
   it('SHOW markers from every bubble of the round fire once, in order', () => {
     // use-chat's optimistic placeholder; the reply streams a SHOW.
     useChatStore.getState().addMessage({ id: 'S', role: 'assistant', content: '', streaming: true })
@@ -294,6 +311,23 @@ describe('chat:complete CAPTURE with screen + camera both bound', () => {
 })
 
 describe('chat:complete markers act only for the tab on screen', () => {
+  it('waits for the subscribed tab access snapshot, not its default full selector', () => {
+    vi.spyOn(wsClient, 'send').mockImplementation(() => {})
+    useProjectStore.getState().openFolder('/ws/markers-loading')
+    restoreTabs('/ws/markers-loading')
+    openTab('sess_loading')
+    emit('chat:stream', { sessionId: 'sess_loading', text: '<<<SHOW: self.say("EARLY") >>>', turnId: 'early' })
+    emit('chat:complete', { sessionId: 'sess_loading' })
+    expect(faceCalls()).toEqual([])
+
+    emit('state:snapshot', { snapshot: { sessionId: 'sess_loading', accessLevel: null, recentMessages: [] } })
+    emit('chat:complete', { sessionId: 'sess_loading' })
+    expect(faceCalls()).toEqual([])
+    emit('chat:stream', { sessionId: 'sess_loading', text: '<<<SHOW: self.say("FULL") >>>', turnId: 'full' })
+    emit('chat:complete', { sessionId: 'sess_loading' })
+    expect(faceCalls()).toEqual(['self.say("FULL")'])
+  })
+
   it('a background tab takes its round but neither drives the face nor captures', async () => {
     vi.spyOn(wsClient, 'send').mockImplementation(() => {}) // chat-tabs' subscribes
     const grab = vi.fn(async () => 'B64')
