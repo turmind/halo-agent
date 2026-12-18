@@ -131,10 +131,10 @@ export function pickConversation(body: BaseMessage): ConversationKey {
   }
 }
 
-/** Ownership test for the shared session lookup: the row's description must
+/** Owner record for the shared session lookup: the row's description must
  *  be one of `labels` exactly (see ConversationKey.label). */
 export function ownedByLabel(...labels: string[]): SessionOwner {
-  return (s) => labels.includes(s.description)
+  return { descriptions: labels }
 }
 
 /** Group text arrives as `@BotName hello`. Strip leading `@token`
