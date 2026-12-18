@@ -68,7 +68,7 @@ export interface RenderContext {
    * the allowedNamespace.
    */
   allowedNamespace?: string
-  /** Present for skill bodies: render ordinary params, but preserve these
+  /** Present for slash skill bodies: render ordinary params, but preserve these
    *  schema-declared secrets, self-described secrets and all env references. */
   secretParams?: ReadonlySet<string>
 }
@@ -198,7 +198,7 @@ export function renderMdBody(body: string, ctx: RenderContext): string {
     }
     const str = typeof leaf === 'string' ? leaf : String(leaf)
     if (ctx.secretParams) {
-      // Skill text needs ordinary params (including readonly/text-only skills),
+      // Slash skill text needs ordinary params (including readonly/text-only skills),
       // but credentials and env-backed values belong at shell execution time.
       const markedSecret = typeof raw === 'object' && raw !== null && 'secret' in raw && raw.secret === true
       if (ctx.secretParams.has(name) || markedSecret || str.search(ENV_PATTERN) !== -1) return match
@@ -248,7 +248,7 @@ export async function buildRenderContext(opts: {
   workspaceRoot?: string
   workingDir?: string | null
   agentName?: string
-  /** Skill bodies render only their own non-secret, non-env params. */
+  /** Slash skill bodies render only their own non-secret, non-env params. */
   skillId?: string
   /** Channel origin — surfaced to skills as `{{channel.type}}` /
    *  `{{channel.account_id}}` / `{{channel.chat_id}}`. */
@@ -258,7 +258,7 @@ export async function buildRenderContext(opts: {
   const settings = await loadMergedSettings(opts.workspaceRoot)
   let secretParams: Set<string> | undefined
   if (opts.skillId) {
-    // Load only for skill activation, not every AGENT.md render. Schema file
+    // Load only for slash activation, not every AGENT.md render. Schema file
     // parsing is mtime-cached by settings-schema, as for shell-time masking.
     const { loadSettingsSchema } = await import('../settings-schema.js')
     secretParams = new Set(loadSettingsSchema(opts.workspaceRoot)

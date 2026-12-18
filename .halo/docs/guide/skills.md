@@ -239,7 +239,7 @@ User command-line args additionally use the **standard** syntax `$ARGUMENTS` / `
 
 ### Settings paths (dotted)
 
-`{{<id>.params.<key>}}` looks up a param in the skill's own namespace. Ordinary values (e.g. language, style, a file limit) render into the body at activation, including readonly/text-only skills that never use a shell. Credentials marked `secret: true` in the schema or a self-describing settings value, and any value containing `<<ENV_NAME>>`, stay as qualified placeholders for `shell_exec` — their values never enter the model turn through skill rendering. Mark literal credentials as secret; arbitrary unmarked strings are ordinary text, not classified by guessing their contents. Only `params` paths are eligible — `secrets` paths, another skill's namespace, and anything else (`general.*`, top-level keys) stay literal.
+For slash commands, `{{<id>.params.<key>}}` looks up a param in the skill's own namespace. Ordinary values (e.g. language, style, a file limit) render into the body, including readonly/text-only skills that never use a shell. Credentials marked `secret: true` in the schema or a self-describing settings value, and any value containing `<<ENV_NAME>>`, stay as qualified placeholders for `shell_exec`. Mark literal credentials as secret; slash rendering treats arbitrary unmarked strings as ordinary text. In contrast, model-initiated `activate_skill` preserves **all** params, including ordinary values and unmarked credentials, for shell-time substitution. Both paths leave `secrets` paths, another skill's namespace, and anything else (`general.*`, top-level keys) literal.
 
 **Short form inside SKILL.md** — drop the namespace; activation auto-qualifies it for you:
 
@@ -253,7 +253,7 @@ Max `{{params.max_files}}` files per run.
 Files: {{args}}
 ```
 
-If the skill id is `nano-banana`, the short forms are first qualified with that id. With the schema and settings below, the model receives `Call API https://api.nano-banana.example with key {{nano-banana.params.api_key}}` and `Max 10 files per run`: ordinary settings render, while the key remains a placeholder.
+If the skill id is `nano-banana`, the short forms are first qualified with that id. With the schema and settings below, slash activation gives the model `Call API https://api.nano-banana.example with key {{nano-banana.params.api_key}}` and `Max 10 files per run`. `activate_skill` instead keeps `{{nano-banana.params.base_url}}`, `{{nano-banana.params.api_key}}` and `{{nano-banana.params.max_files}}` as placeholders.
 
 **`<skill-dir>/config.yaml`** declares what's needed:
 
@@ -297,10 +297,10 @@ So settings.yaml can go to git or be shared:
 
 ### Two activation paths
 
-- Skill-as-command (`/review xxx`): `{{args}}` = the user's args
-- `activate_skill(skill_id)` tool: `{{args}}` = empty string
+- Skill-as-command (`/review xxx`): `{{args}}` = the user's args; ordinary own-skill params render, while secret-marked/env-backed params stay as qualified placeholders.
+- `activate_skill(skill_id)` tool: `{{args}}` = empty string; all params stay as qualified placeholders, including ordinary values and unmarked credentials.
 
-Both paths render ordinary own-skill settings and preserve credential/env-backed params; neither inlines those credentials into the model turn. User args and rendered values are inserted once as data, never rescanned for placeholders.
+Both paths render built-ins. User args and rendered values are inserted once as data, never rescanned for placeholders.
 
 ### AGENT.md placeholders
 
