@@ -52,6 +52,7 @@ import {
 } from '../paths.js'
 import { autoApplyThresholdFor, config, evoLevelFor, evoLevelRank } from '../config.js'
 import { cleanChildEnv } from '../child-env.js'
+import { STRICT_ACCESS_ENV } from '../tools/sandbox.js'
 import {
   AUTO_APPLY_FILE, categoryGate, classifyChanges, evaluateSandbox, publishChanges, readObservation, readScore,
 } from './auto-apply.js'
@@ -218,6 +219,7 @@ export function spawnProc(
   teePath?: string,
   stdinInput?: string,
   timeoutSec?: number,
+  extraEnv?: Record<string, string>,
 ): Promise<CliResult> {
   // When the prompt is passed via stdin (long briefs — see callers), no arg is
   // omitted; otherwise the last arg is the prompt and we elide it from the log.
@@ -246,7 +248,7 @@ export function spawnProc(
       // (Windows CreateProcess caps the command line at ~32KB → ENAMETOOLONG
       // if a multi-KB brief rides as an argv element).
       stdio: [stdinInput === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-      env: cleanChildEnv(),
+      env: { ...cleanChildEnv(), ...extraEnv },
       // Own process group (POSIX) so the timeout can signal the whole tree —
       // the cli plus every shell_exec grandchild — not just the direct PID.
       // No-op contract on Windows, where we kill by PID via taskkill /T below.
@@ -354,6 +356,17 @@ export function spawnProc(
 export function internalAgentArgs(agentId: string, workspacePath: string, artifactDir: string): string[] {
   resetArtifactHalo(agentId, workspacePath, artifactDir)
   return ['cli', '-a', agentId, '-n', '-w', artifactDir, '--access', 'workspace']
+}
+
+/** Env of an internal-agent spawn. STRICT_ACCESS_ENV keeps `--access
+ *  workspace` on Windows, which otherwise promotes every level to full: its
+ *  file tools stay held to the artifact dir in-process and shell_exec is
+ *  refused (Windows has no OS sandbox). No-op on Linux / macOS. */
+export const INTERNAL_AGENT_ENV: Record<string, string> = { [STRICT_ACCESS_ENV]: '1' }
+
+/** Spawn an internal evo agent (brief on stdin), held to `artifactDir`. */
+export function spawnInternalAgent(agentId: string, workspacePath: string, artifactDir: string, logFd: number, teePath: string | undefined, brief: string, timeoutSec: number): Promise<CliResult> {
+  return spawnProc(resolveHaloCli(), internalAgentArgs(agentId, workspacePath, artifactDir), logFd, teePath, brief, timeoutSec, INTERNAL_AGENT_ENV)
 }
 
 /** `<artifactDir>/.halo` is the cli's workspace state for these agents
@@ -1039,11 +1052,11 @@ async function phaseDraft(args: {
   // Brief goes on stdin, not argv — it's multi-KB and would overflow the
   // Windows command-line limit (ENAMETOOLONG). The cli reads stdin as the
   // prompt when not a TTY.
-  const cliArgs = internalAgentArgs('__evo_agent__', args.workspacePath, args.runDir)
   appendSubCliHeader(args.runDir, 'Phase A: __evo_agent__ draft')
-  const result = await spawnProc(
-    resolveHaloCli(),
-    cliArgs,
+  const result = await spawnInternalAgent(
+    '__evo_agent__',
+    args.workspacePath,
+    args.runDir,
     args.logFd,
     subCliLogPath(args.runDir),
     brief,
@@ -1244,9 +1257,10 @@ async function runFix(args: {
   // Fresh `-n` like draft. Brief inlines the failure log + tells the
   // agent to file_read patch.md in the runDir to see what it
   // produced last time. No session resume — same simplicity as draft.
-  const result = await spawnProc(
-    resolveHaloCli(),
-    internalAgentArgs('__evo_agent__', args.workspacePath, args.runDir),
+  const result = await spawnInternalAgent(
+    '__evo_agent__',
+    args.workspacePath,
+    args.runDir,
     args.logFd,
     subCliLogPath(args.runDir),
     brief,  // stdin, not argv — see spawnProc / draft
@@ -1283,14 +1297,14 @@ async function phaseScore(args: {
   // tool-flow.md / source-snapshot.json in the runDir for the original
   // conversation context (and patch.md / dry-run-output.txt for what
   // was tested) — no session staging.
-  const cliArgs = internalAgentArgs('__score__', args.workspacePath, args.runDir)
   // Only the scorer may produce score.json: one already there (the drafter
   // can write into runDir) would otherwise be read as the grade.
   fs.rmSync(path.join(args.runDir, 'score.json'), { force: true })
   appendSubCliHeader(args.runDir, 'Phase C: __score__')
-  const result = await spawnProc(
-    resolveHaloCli(),
-    cliArgs,
+  const result = await spawnInternalAgent(
+    '__score__',
+    args.workspacePath,
+    args.runDir,
     args.logFd,
     subCliLogPath(args.runDir),
     brief,  // stdin, not argv — see spawnProc / draft
@@ -1768,9 +1782,10 @@ async function phaseApplyMerge(ctx: ApplyCtx): Promise<ApplyMergeResult> {
   // merge them) — never the user workspace. Same isolation reasoning as
   // run mode: no agent_sessions row pollution, no accidental writes to
   // user files.
-  const result = await spawnProc(
-    resolveHaloCli(),
-    internalAgentArgs('__apply_agent__', ctx.workspacePath, ctx.applyDir),
+  const result = await spawnInternalAgent(
+    '__apply_agent__',
+    ctx.workspacePath,
+    ctx.applyDir,
     ctx.logFd,
     undefined,
     brief,  // stdin, not argv — see spawnProc / draft
@@ -1891,9 +1906,10 @@ async function phaseApplyRegress(ctx: ApplyCtx): Promise<{ allOk: boolean; outco
     // phaseApplyMerge.
     // As in phase C: a score.json the apply agent left here is not a grade.
     fs.rmSync(path.join(regressDir, 'score.json'), { force: true })
-    const scoreRun = await spawnProc(
-      resolveHaloCli(),
-      internalAgentArgs('__score__', ctx.workspacePath, ctx.applyDir),
+    const scoreRun = await spawnInternalAgent(
+      '__score__',
+      ctx.workspacePath,
+      ctx.applyDir,
       ctx.logFd,
       undefined,
       scoreBrief,  // stdin, not argv — see spawnProc / draft

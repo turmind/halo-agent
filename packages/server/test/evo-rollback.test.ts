@@ -284,6 +284,16 @@ describe('rollbackApply', () => {
       expect(fs.readdirSync(outside)).toEqual([])
     })
 
+    it('ROLLBACK.json (the last write) as a link is refused before anything is restored', () => {
+      write(outside, 'target.json', 'keep')
+      const log = path.join(wsEvoHistoryDir(ws, APPLY), 'ROLLBACK.json')
+      fs.symlinkSync(path.join(outside, 'target.json'), log)
+      expect(rollbackApply(db, APPLY, { force: true })).toEqual({ ok: false, error: 'symlink', files: [path.relative(ws, log)] })
+      expect(read(outside, 'target.json')).toBe('keep')
+      expect(read(mainHalo, 'INSTRUCTIONS.md')).toBe('rules v2')
+      expect(applyRow().status).toBe('applied')
+    })
+
     it('.halo itself swapped for a link is refused', () => {
       fs.renameSync(mainHalo, path.join(outside, 'halo'))
       fs.symlinkSync(path.join(outside, 'halo'), mainHalo)
