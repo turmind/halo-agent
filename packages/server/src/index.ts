@@ -68,7 +68,7 @@ import { realEvoSpawner } from './evolution/spawn.js'
 import { setEvoSessionRegistry } from './evolution/notify.js'
 import { bootChannels, shutdownChannels } from './channels/registry.js'
 import { defaultChannelDescriptors } from './channels/descriptors.js'
-import { createAuthRoutes, authMiddleware, getTokenFromCookieHeader, isAuthenticated } from './middleware/auth.js'
+import { createAuthRoutes, authMiddleware, verifyAdminWebSocket } from './middleware/auth.js'
 import { compressResponses } from './middleware/compress.js'
 import { initLogger, logAlways } from './logger.js'
 import { formatListenBanner } from './listen-banner.js'
@@ -698,15 +698,7 @@ const server = serve({
 const wss = new WebSocketServer({
   noServer: true,
   perMessageDeflate: { zlibDeflateOptions: { level: 1 }, threshold: 1024 },
-  verifyClient: (info, callback) => {
-    // Authenticate WebSocket connections via cookie
-    const token = getTokenFromCookieHeader(info.req.headers.cookie)
-    if (isAuthenticated(token)) {
-      callback(true)
-    } else {
-      callback(false, 401, 'Unauthorized')
-    }
-  },
+  verifyClient: verifyAdminWebSocket,
 })
 
 // AgentCore mode has no admin WS (broadcast() no-ops while unset).

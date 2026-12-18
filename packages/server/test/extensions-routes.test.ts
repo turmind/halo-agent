@@ -132,6 +132,17 @@ describe('GET /api/extensions', () => {
 })
 
 describe('POST /api/extensions/install', () => {
+  it('rejects same-site cross-origin install and backend confirmation before side effects', async () => {
+    const headers = { 'Sec-Fetch-Site': 'same-site' }
+    const archive = await zipOf({ 'halo-extension.json': JSON.stringify(manifest), 'index.html': '<html></html>' })
+    expect((await upload(app, archive, cookie, headers)).status).toBe(403)
+    expect(fs.existsSync(path.join(root, 'glb'))).toBe(false)
+    expect((await app.request('/api/extensions/glb/confirm-backend', {
+      method: 'POST', headers: { Cookie: cookie, ...headers },
+    })).status).toBe(403)
+    expect(changed()).toEqual([])
+  })
+
   it('installs a zip, returns the info and broadcasts exactly one extension:changed', async () => {
     const res = await upload(app, await zipOf({ 'halo-extension.json': JSON.stringify(manifest), 'index.html': '<html></html>' }), cookie)
     expect(res.status).toBe(200)

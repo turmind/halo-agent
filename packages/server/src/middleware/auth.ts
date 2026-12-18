@@ -10,7 +10,7 @@
  * (which `halo setup` does on password change) invalidates every existing
  * cookie atomically.
  */
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
 import crypto from 'node:crypto'
 import { config } from '../config.js'
@@ -102,7 +102,9 @@ function constantTimeEqualString(a: string, b: string): boolean {
 }
 
 function validateToken(token: string | undefined): Record<string, unknown> | null {
-  if (!token) return null
+  // The live config may be emptied or fail to parse after startup. Missing
+  // credentials must deny every cookie gate, never switch auth off.
+  if (!token || isAuthDisabled()) return null
   const payload = jwtVerify(token)
   // Scoped tokens (mintScopedToken) travel in URLs and server logs; they must
   // never pass as the admin cookie. isAuthenticated (WS upgrade) shares this.
@@ -134,14 +136,12 @@ function shouldRefresh(payload: Record<string, unknown>): boolean {
 // ---------- Public helpers ----------
 
 /** True when no password is configured at all (system not yet set up).
- *  Callers can use this to short-circuit auth in development scenarios,
- *  but production server startup should refuse this state outright. */
+ *  This state denies authentication, both at startup and after config reload. */
 export function isAuthDisabled(): boolean {
   return passwordHash().length === 0 && passwordEnvPlaintext() == null
 }
 
 export function isAuthenticated(cookie: string | undefined): boolean {
-  if (isAuthDisabled()) return true
   return validateToken(cookie) !== null
 }
 
@@ -149,6 +149,32 @@ export function getTokenFromCookieHeader(cookieHeader: string | undefined): stri
   if (!cookieHeader) return undefined
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`))
   return match?.[1]
+}
+
+/** Proof that the client could read a cookie-authenticated REST response.
+ *  Binding to the cookie means a ticket in a proxy log is not a credential. */
+function cookieBinding(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('base64url')
+}
+
+export const verifyAdminWebSocket: import('ws').VerifyClientCallbackAsync = (info, callback) => {
+  const fetchSite = info.req.headers['sec-fetch-site']
+  // WS metadata is absent in some browsers; the ticket still proves access
+  // without comparing Origin to Host (which proxies can rewrite).
+  if (fetchSite !== undefined && fetchSite !== 'same-origin') {
+    callback(false, 403, 'Cross-origin request denied')
+    return
+  }
+  const token = getTokenFromCookieHeader(info.req.headers.cookie)
+  const ticket = new URL(info.req.url ?? '/', 'http://localhost').searchParams.get('ticket')
+  const proof = ticket ? jwtVerify(ticket) : null
+  if (!token || !isAuthenticated(token) || proof?.scope !== 'admin-ws'
+    || typeof proof.exp !== 'number' || proof.exp <= Date.now() / 1000
+    || proof.cookie !== cookieBinding(token)) {
+    callback(false, 401, 'Unauthorized')
+    return
+  }
+  callback(true)
 }
 
 // ---------- Set cookie helper ----------
@@ -179,7 +205,7 @@ const clearFailures = (ip: string) => _clearFailures(ADMIN_LOGIN_BUCKET, ip)
 // ---------- Routes ----------
 
 export function createAuthRoutes() {
-  const app = new Hono()
+  const app = new Hono<{ Variables: { adminToken: string } }>()
 
   // Login
   app.post('/auth/login', async (c) => {
@@ -187,10 +213,12 @@ export function createAuthRoutes() {
     if (isLockedOut(ip)) {
       return c.json({ error: 'Too many attempts, try again later' }, 429)
     }
+    // Reserve synchronously, before reading the body OR verifying scrypt:
+    // concurrent requests must not all pass the same remaining budget.
+    recordFailure(ip)
 
-    const body = await c.req.json<{ password: string }>().catch(() => ({ password: '' }))
-    if (!body.password) {
-      recordFailure(ip)
+    const body = await c.req.json<{ password?: unknown } | null>().catch(() => null)
+    if (typeof body?.password !== 'string' || !body.password) {
       return c.json({ error: 'Invalid password' }, 401)
     }
     // HALO_PASSWORD env (plaintext) takes precedence over the scrypt hash
@@ -202,7 +230,6 @@ export function createAuthRoutes() {
       : await verifyPassword(body.password, passwordHash())
 
     if (!ok) {
-      recordFailure(ip)
       return c.json({ error: 'Invalid password' }, 401)
     }
 
@@ -226,6 +253,17 @@ export function createAuthRoutes() {
       return c.json({ authenticated: true, badge: config.server.badge, goalModeEnabled: config.goalModeEnabled })
     }
     return c.json({ authenticated: false, badge: config.server.badge }, 401)
+  })
+
+  // authMiddleware supplies the effective cookie, including any refresh.
+  // Never cache this response: a ticket is scoped to this browser's cookie.
+  app.post('/auth/ws-ticket', (c) => {
+    c.header('Cache-Control', 'no-store')
+    const token = c.get('adminToken')
+    if (!token) return c.json({ error: 'Unauthorized' }, 401)
+    const now = Math.floor(Date.now() / 1000)
+    const ticket = jwtSign({ scope: 'admin-ws', cookie: cookieBinding(token), iat: now, exp: now + 60 })
+    return c.json({ ticket })
   })
 
   // Logout
@@ -298,8 +336,8 @@ const PUBLIC_PATHS = ['/api/auth/login', '/api/auth/check', '/api/auth/logout', 
 const EXTENSION_ASSET_PATH = /^\/api\/extensions\/[^/]+\/[^/]+\/[^/]+\/./
 
 export function authMiddleware() {
-  return async (c: { req: { path: string }; json: (data: unknown, status?: number) => Response } & Record<string, unknown>, next: () => Promise<void>) => {
-    const path = (c.req as { path: string }).path
+  return async (c: Context, next: () => Promise<void>) => {
+    const path = c.req.path
 
     if (PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + '?'))) {
       return next()
@@ -311,7 +349,7 @@ export function authMiddleware() {
     // delegate /extensions (assets/settings) or any other API to that key.
     if (/^\/api\/ext\/[a-z0-9][a-z0-9_-]{0,63}(?:\/|$)/.test(path)) return next()
 
-    const token = getCookie(c as never, COOKIE_NAME)
+    let token = getCookie(c, COOKIE_NAME)
     const payload = validateToken(token)
 
     if (!payload) {
@@ -321,10 +359,20 @@ export function authMiddleware() {
       return c.json({ error: 'Unauthorized' }, 401)
     }
 
-    if (shouldRefresh(payload)) {
-      const newToken = createToken()
-      setTokenCookie(c as never, newToken)
+    // Lax cookies still ride same-site cross-origin requests (e.g. another
+    // localhost port). Missing metadata stays allowed for proxy compatibility;
+    // Origin/Host is not a reliable fallback behind Host-rewriting proxies.
+    const fetchSite = c.req.header('sec-fetch-site')
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)
+      && fetchSite !== undefined && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+      return c.json({ error: 'Cross-origin request denied' }, 403)
     }
+
+    if (shouldRefresh(payload)) {
+      token = createToken()
+      setTokenCookie(c, token)
+    }
+    c.set('adminToken', token)
 
     return next()
   }
