@@ -328,6 +328,12 @@ export function createWebRoutes(deps: { db: ChannelDb; channel: WebChannel }) {
 
     c.header('content-type', contentType)
     c.header('content-disposition', `inline; filename="${fileName}"`)
+    // A top-level SVG must not execute with the admin origin's authority.
+    // Keep same-origin resource loading, including behind cookie-auth proxies.
+    if (contentType === 'image/svg+xml') {
+      c.header('content-security-policy', "sandbox allow-same-origin; script-src 'none'")
+      c.header('x-content-type-options', 'nosniff')
+    }
     return c.body(data)
   })
 
