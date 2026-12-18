@@ -173,10 +173,10 @@ export function rollbackApply(db: EvoDb, applyId: string, opts: { force?: boolea
   }).map((f) => f.rel)
   if (badBackups.length > 0) return { ok: false, error: 'backup_mismatch', files: badBackups }
   // Every path written, removed or restored from below: a symlink on any of
-  // them (live file or an ancestor, the history dir) would redirect the
-  // server-side write outside the workspace — refused, force or not.
+  // them (live file or an ancestor, the history dir, ROLLBACK.json) would
+  // redirect the server-side write outside the workspace — refused, force or not.
   const links = symlinksOnPaths(apply.workspacePath, [
-    historyDir,
+    path.join(historyDir, 'ROLLBACK.json'),
     ...todo.flatMap((f) => [path.join(mainHalo, f.rel), path.join(preDir, f.rel), ...(f.kind === 'overwrite' ? [path.join(historyDir, f.rel)] : [])]),
     ...(inspected.manifest.createdDirs ?? []).map((d) => path.join(mainHalo, d)),
   ])
