@@ -107,6 +107,8 @@ let tmpDir: string
 
 beforeAll(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-cron-chunk-im-'))
+  // Real fixture: the outbound media guard resolves the file's real path.
+  fs.writeFileSync(path.join(tmpDir, 'chart.png'), 'image')
   const db = createChannelDb(tmpDir)
   setChannelDb(db)
   insertSlackAccount(db, { accountId: 'sl1', botToken: 't', appToken: 'a', botUserId: 'U1', teamId: 'T1', workspacePath: tmpDir })

@@ -66,6 +66,8 @@ let tmpDir: string
 
 beforeAll(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-wechat-cron-chunk-'))
+  // Real fixtures: the outbound media guard resolves each file's real path.
+  for (const name of ['voice.mp3', 'x.png']) fs.writeFileSync(path.join(tmpDir, name), 'media')
   const db = createChannelDb(tmpDir)
   setChannelDb(db)
   insertWechatAccount(db, { accountId: 'wx1', botToken: 't', baseUrl: 'http://x', userId: 'wx-owner', workspacePath: tmpDir, label: '' })
