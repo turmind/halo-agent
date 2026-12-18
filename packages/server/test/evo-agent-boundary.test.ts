@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { internalAgentArgs } from '../src/evolution/evo-wrapper.js'
-import { assertPathAllowed, buildBwrapArgs, type SandboxOptions } from '../src/tools/sandbox.js'
+import { internalAgentArgs, spawnInternalAgent, INTERNAL_AGENT_ENV } from '../src/evolution/evo-wrapper.js'
+import { assertPathAllowed, buildBwrapArgs, sandboxWriteFile, STRICT_ACCESS_ENV, type SandboxOptions } from '../src/tools/sandbox.js'
+import { createWorkspaceTools } from '../src/tools/workspace-tools.js'
 import { wsHaloDir, wsEvoRunDir, wsEvoApplyDir, evoSandboxDir, evoSandboxHaloDir, evoRegressRunDir, globalDir } from '../src/paths.js'
 
 /**
@@ -121,9 +122,67 @@ describe('every internal-agent spawn goes through internalAgentArgs', () => {
   })
 
   it('draft + fix, run + regress score, merge', () => {
-    const count = (id: string) => src.split(`internalAgentArgs('${id}'`).length - 1
+    const count = (id: string) => src.match(new RegExp(`spawnInternalAgent\\(\\s*'${id}'`, 'g'))?.length ?? 0
     expect(count('__evo_agent__')).toBe(2)
     expect(count('__score__')).toBe(2)
     expect(count('__apply_agent__')).toBe(1)
+    // Only spawnInternalAgent builds the argv (definition + its one call).
+    expect(src.split('internalAgentArgs(').length - 1).toBe(2)
+  })
+
+  it.skipIf(process.platform === 'win32')('spawnInternalAgent runs the cli with that argv and the strict-access env', async () => {
+    const stub = path.join(tmp, 'halo-stub')
+    fs.writeFileSync(stub, '#!/bin/sh\nprintf \'%s|%s\' "$HALO_STRICT_ACCESS" "$*"\n', { mode: 0o755 })
+    vi.stubEnv('HALO_CLI', stub)
+    const logFd = fs.openSync(path.join(tmp, 'log'), 'a')
+    try {
+      const res = await spawnInternalAgent('__score__', ws, runDir, logFd, undefined, 'brief', 30)
+      expect(res.stdout).toBe(`1|cli -a __score__ -n -w ${runDir} --access workspace`)
+    } finally {
+      fs.closeSync(logFd)
+      vi.unstubAllEnvs()
+    }
+  })
+})
+
+// Windows has no OS sandbox and promotes every level to full; the internal
+// agents' processes carry STRICT_ACCESS_ENV so they keep the workspace level:
+// file tools path-checked in-process, shell_exec refused.
+describe.skipIf(process.platform === 'win32')('write boundary on Windows (simulated win32)', () => {
+  const outside = () => path.join(tmp, 'outside.md')
+  beforeEach(() => { vi.spyOn(process, 'platform', 'get').mockReturnValue('win32') })
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs() })
+
+  it('INTERNAL_AGENT_ENV is the strict-access flag', () => {
+    expect(INTERNAL_AGENT_ENV).toEqual({ [STRICT_ACCESS_ENV]: '1' })
+  })
+
+  it('an internal agent (strict env) cannot write outside its dir; inside works', async () => {
+    vi.stubEnv(STRICT_ACCESS_ENV, '1')
+    const opts: SandboxOptions = { workspaceRoot: runDir, accessLevel: 'workspace' }
+    expect(() => assertPathAllowed(outside(), opts, true)).toThrow(/Access denied/)
+    expect(() => assertPathAllowed(path.join(wsHaloDir(ws), 'INSTRUCTIONS.md'), opts, true)).toThrow(/Access denied/)
+    await expect(sandboxWriteFile(outside(), 'x', opts)).rejects.toThrow(/Access denied/)
+    expect(fs.existsSync(outside())).toBe(false)
+    const fileWrite = createWorkspaceTools(runDir, { accessLevel: 'workspace' }).find((t) => t.name === 'file_write')!
+    await expect(fileWrite.callback({ path: outside(), content: 'x' })).rejects.toThrow(/Access denied/)
+    await fileWrite.callback({ path: 'patch.md', content: 'patch' })
+    expect(fs.readFileSync(path.join(runDir, 'patch.md'), 'utf-8')).toBe('patch')
+  })
+
+  it('an internal agent (strict env) gets no shell_exec: the call is refused', async () => {
+    vi.stubEnv(STRICT_ACCESS_ENV, '1')
+    const shell = createWorkspaceTools(runDir, { accessLevel: 'workspace' }).find((t) => t.name === 'shell_exec')!
+    const out = String(await shell.callback({ command: `echo x > ${outside()}` }))
+    expect(out).toMatch(/needs an OS sandbox/)
+    expect(fs.existsSync(outside())).toBe(false)
+  })
+
+  it('an ordinary workspace session (no strict env) is still promoted to full', async () => {
+    const opts: SandboxOptions = { workspaceRoot: runDir, accessLevel: 'workspace' }
+    expect(assertPathAllowed(outside(), opts, true)).toBe(path.resolve(outside()))
+    await sandboxWriteFile(outside(), 'x', opts)
+    expect(fs.readFileSync(outside(), 'utf-8')).toBe('x')
+    expect(assertPathAllowed(outside(), { workspaceRoot: runDir, accessLevel: 'readonly' }, true)).toBe(path.resolve(outside()))
   })
 })

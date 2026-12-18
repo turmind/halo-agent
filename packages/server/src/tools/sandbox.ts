@@ -3,7 +3,8 @@
  * Linux: bubblewrap (bwrap) — filesystem + env isolation.
  * macOS: Seatbelt (`sandbox-exec -p <profile>`) for shell_exec; file tools
  *   run in-process behind assertPathAllowed.
- * Windows: every level is promoted to full (normalizeOptsForPlatform).
+ * Windows: every level is promoted to full (normalizeOptsForPlatform), except
+ *   in a STRICT_ACCESS_ENV process (file tools path-checked, no shell_exec).
  */
 import { exec, execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -210,14 +211,21 @@ interface SandboxResult {
   stderr: string
 }
 
+/** `'1'` keeps workspace / readonly on Windows instead of promoting them to
+ *  full: file tools stay path-checked in-process (assertPathAllowed) and
+ *  shell_exec is refused (no OS sandbox). Set only by evo-wrapper on its
+ *  internal-agent `halo cli` spawns (evolution/evo-wrapper.ts). */
+export const STRICT_ACCESS_ENV = 'HALO_STRICT_ACCESS'
+
 /**
  * Windows has no bwrap and (for now) no equivalent OS-level sandbox we
  * support. Promote every call to `accessLevel: 'full'` so shell_exec /
  * file ops still work — security on Windows falls back to app-level
- * validation only. mac/linux paths are unchanged.
+ * validation only. mac/linux paths are unchanged. A process started with
+ * STRICT_ACCESS_ENV keeps its level.
  */
 function normalizeOptsForPlatform(opts: SandboxOptions): SandboxOptions {
-  if (process.platform === 'win32' && opts.accessLevel !== 'full') {
+  if (process.platform === 'win32' && opts.accessLevel !== 'full' && process.env[STRICT_ACCESS_ENV] !== '1') {
     return { ...opts, accessLevel: 'full' }
   }
   return opts
@@ -232,6 +240,9 @@ export type SandboxUnavailableReason =
 let _bwrapUnavailableReason: SandboxUnavailableReason | null = null
 
 async function isBwrapAvailable(): Promise<boolean> {
+  // No bwrap on Windows: a non-full call (STRICT_ACCESS_ENV) takes the
+  // in-process file checks, and shell_exec the no-sandbox refusal.
+  if (process.platform === 'win32') return false
   if (_bwrapAvailable !== null) return _bwrapAvailable
   try {
     // A real sandboxed no-op, not just --version: bwrap can be installed yet
@@ -711,8 +722,8 @@ function realpathBounded(filePath: string, linksLeft = 40): string {
  */
 export function assertPathAllowed(filePath: string, opts: SandboxOptions, write = false): string {
   opts = normalizeOptsForPlatform(opts)
-  // Windows always normalizes to 'full', so it returns here and never reaches
-  // the POSIX-separator logic below.
+  // Windows normalizes to 'full' and returns here, except in a
+  // STRICT_ACCESS_ENV process (the internal evo agents).
   if (opts.accessLevel === 'full') return path.resolve(filePath)
 
   const resolved = realpathBounded(filePath)
