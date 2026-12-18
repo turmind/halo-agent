@@ -296,9 +296,25 @@ export async function postMessage(args: {
   return slackPost('chat.postMessage', args.botToken, body)
 }
 
+/** Slack's own file host. A remote file's `url_private` is the app-supplied
+ *  `external_url` and may point anywhere — Slack's docs: never send Slack
+ *  credentials there. Exact host match, https only. */
+export function isSlackFileUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw)
+    return u.protocol === 'https:' && u.hostname === 'files.slack.com'
+  } catch { return false }
+}
+
 /** Download a private file using the bot token. Slack's file URLs require
- *  the same `Authorization: Bearer …` header as the API. */
+ *  the same `Authorization: Bearer …` header as the API. Only a Slack file
+ *  host gets it (fetch itself drops the header on a cross-origin redirect). */
 export async function downloadFile(botToken: string, urlPrivate: string): Promise<Buffer> {
+  if (!isSlackFileUrl(urlPrivate)) {
+    // ingestFiles' catch turns this into the usual "download failed" note.
+    console.warn(`[Slack] skipping file download from ${URL.canParse(urlPrivate) ? new URL(urlPrivate).host : '(invalid url)'}: not files.slack.com over https`)
+    throw new Error('[slack:downloadFile] not a Slack-hosted file URL')
+  }
   const res = await fetch(urlPrivate, {
     headers: { Authorization: `Bearer ${botToken}` },
   })
