@@ -33,6 +33,13 @@ A workspace placed *under* another repo (e.g. a dotfiles `$HOME`, or a monorepo 
 - Click a file → opens a **Monaco side-by-side diff** (`GET /api/git/diff`); original side is HEAD (or the rename's old path), modified side is the working/staged copy. There is no binary special case: both sides are read as UTF-8 text (`git show` / the working-tree file), so a binary file opens as garbled text rather than a "Binary files differ" notice.
 - **Single-file discard is intentionally omitted** — it's an "operation", not a "view". Use the command line (`git checkout`).
 
+## Server-side Git execution boundary
+
+- Passive reads use a separate Git client with fsmonitor, hooks, external diffs, textconv, signature display, pager/editor/askpass and automatic maintenance disabled. This includes the push-triggered status / ignored / log / historical-diff refreshes; overrides are command-local and do not edit repository config or make `.git` read-only.
+- Explicit admin mutations retain their existing semantics: commit / push hooks, staging filters, signing, SSH and the fixed `credential.helper=store` remain enabled. A click on Commit or Push is not equivalent to a passive refresh.
+- **Remaining limitation:** Git status can invoke named clean/process filters while comparing the worktree to the index. Git has no wildcard disable-filter setting; discovering names and then overriding them has a config-change race. Full isolation requires a dedicated Git runner with an immutable config/metadata view or constrained subprocess execution. Until then, repository-configured filters are still trusted; the fixed overrides are not a complete sandbox.
+- `hash` / `commit` inputs accept hashes or named refs with optional `^` / `~` ancestry suffixes, never leading options, revision ranges or `:path` expressions. Invalid inputs return HTTP 400; core validates too, and `show` / `diff-tree` terminate option parsing before revision arguments.
+
 ## Commit & sync
 
 - Commit box: type a message, commit staged changes (`POST /api/git/commit`). Blank message is rejected.
