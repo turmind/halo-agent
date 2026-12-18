@@ -5,7 +5,8 @@
  *
  * Install = plan, then write. Each `*.yaml` in the directory is one provider;
  * it is refused (others still go ahead) when its `runtime:` isn't one this
- * build knows ("needs a newer halo"), it has no `revision:`, or a
+ * build knows ("needs a newer halo"), it has no `revision:`, two `models[]`
+ * entries share an id, or a
  * `secrets[].default` holds anything but empty / a `<<ENV_NAME>>` placeholder
  * — credential values never ride in a hub yaml. The rest are planned against
  * the merged view currently in effect (models/registry.ts): an older revision
@@ -130,8 +131,15 @@ function refusal(data: Record<string, unknown>): string | undefined {
     const key = (s as Record<string, unknown>).key
     return `secrets.${String(key)}.default holds a value — a hub yaml may only use a <<ENV_NAME>> placeholder`
   }
+  const modelIds = new Set<string>()
   for (const m of Array.isArray(data.models) ? data.models as Array<Record<string, unknown> | null> : []) {
     const { id, contextWindow: cw, maxContextWindow: max, compressAt, endpoints } = m ?? {}
+    // Consumers pick the FIRST entry per id (agent form, scaffold) while the
+    // endpoint diff above keys by id — a second entry would hide its URLs from the consent gate.
+    if (typeof id === 'string') {
+      if (modelIds.has(id)) return `duplicate model id "${id}"`
+      modelIds.add(id)
+    }
     if (cw !== undefined && (!Number.isInteger(cw) || (cw as number) <= 0)) return `models.${String(id)}.contextWindow must be a positive integer`
     if (max !== undefined && (!Number.isInteger(max) || (max as number) <= 0)) return `models.${String(id)}.maxContextWindow must be a positive integer`
     if (typeof cw === 'number' && typeof max === 'number' && cw > max) return `models.${String(id)}.contextWindow ${cw} exceeds maxContextWindow ${max}`

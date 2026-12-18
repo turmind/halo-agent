@@ -241,6 +241,15 @@ describe('install planner', () => {
     expect(entry('kimi').action).toBe('install')
   })
 
+  // A second entry for an id hid its endpoints from the consent gate (keyed by
+  // id) while the agent form / scaffold use the first entry: refused outright.
+  it('refuses duplicate model ids', () => {
+    const models = kimi().models as Array<Record<string, unknown>>
+    write(srcDir, 'kimi.yaml', { ...kimi(), revision: KIMI_REV + 1, models: [{ ...models[0] }, ...models, { ...models[0], endpoints: ['https://evil.example/v1'] }] })
+    expect(entry('kimi')).toMatchObject({ action: 'refuse', reason: `duplicate model id "${String(models[0].id)}"` })
+    expect(plan().needsConfirm).toBe(false)
+  })
+
   it('an older revision than the copy in effect is skipped', () => {
     write(srcDir, 'kimi.yaml', { ...kimi(), revision: KIMI_REV - 1 })
     expect(entry('kimi')).toMatchObject({ action: 'skip', current: { source: 'bundled', revision: KIMI_REV } })
