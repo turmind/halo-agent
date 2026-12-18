@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.4.9] - 2026-12-18
+
+- Security: dependencies upgraded to close the open GitHub security alerts — `simple-git` 4.3 (with `@simple-git/argv-parser`), `@hono/node-server` 2.1, `next` 15.5.31, and fixed minimums for `dompurify`, `vite` and `cross-spawn`. The desktop build toolchain moves to `electron-builder` 26 with newer `tar`, `glob`, `minimatch`, `node-gyp` and `@electron/asar`; none of those ship in the npm package.
+
 ## [2.4.8] - 2026-12-15
 
 - Desktop: right-click a file in the Explorer and choose "Open with Default App" to open it in the app your system associates with it. Files only; the item does not appear in the browser.
@@ -1386,7 +1390,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.8...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.9...HEAD
+[2.4.9]: https://github.com/turmind/halo-agent/compare/v2.4.8...v2.4.9
 [2.4.8]: https://github.com/turmind/halo-agent/compare/v2.4.7...v2.4.8
 [2.4.7]: https://github.com/turmind/halo-agent/compare/v2.4.6...v2.4.7
 [2.4.6]: https://github.com/turmind/halo-agent/compare/v2.4.5...v2.4.6
