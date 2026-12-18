@@ -472,9 +472,17 @@ let _resolvedLists: { hiddenDirs: string[]; hiddenFiles: string[]; writableDirs:
 
 function resolvedLists(): { hiddenDirs: string[]; hiddenFiles: string[]; writableDirs: string[] } {
   if (_resolvedLists) return _resolvedLists
-  const both = (raws: string[]): string[] =>
-    [...new Set(raws.flatMap((raw) => { const p = path.resolve(expandTilde(raw)); return [p, realpathBounded(p)] }))]
-  _resolvedLists = { hiddenDirs: both(_hiddenDirs), hiddenFiles: both(_hiddenFiles), writableDirs: both(_writableDirs) }
+  const both = (raws: string[], literalOnError = false): string[] =>
+    [...new Set(raws.flatMap((raw) => {
+      const p = path.resolve(expandTilde(raw))
+      try { return [p, realpathBounded(p)] } catch (err) {
+        // An inaccessible hidden config entry must still be masked lexically,
+        // not break every unrelated check. Targets and write grants stay strict.
+        if (!literalOnError) throw err
+        return [p]
+      }
+    }))]
+  _resolvedLists = { hiddenDirs: both(_hiddenDirs, true), hiddenFiles: both(_hiddenFiles, true), writableDirs: both(_writableDirs) }
   return _resolvedLists
 }
 
