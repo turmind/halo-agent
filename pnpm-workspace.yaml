@@ -29,6 +29,9 @@ overrides:
   'browserslist@<=4.28.6': ^4.28.7          # via next
   'postcss@<=8.5.17': ^8.5.28               # via next
   'sharp@<0.35.4': ^0.35.4                  # via next
+  'dompurify@<3.5.0': ^3.5.1                # via monaco-editor (pins 3.2.7), mermaid
+  'vite@>=8.0.0 <8.1.7': ^8.4.4             # via vitest
+  'cross-spawn@>=7.0.0 <7.1.1': ^7.1.2      # via eslint, electron-builder
 # Ceiling, not a floor: the @opentelemetry 2.x SDK peers on api <1.10.0 (npm
 # honours that; pnpm only warns). api 1.10 splits into .mjs / .cjs, so otel.ts's
 # tracer (import) and the SDK's provider (require) land on different proxies and
