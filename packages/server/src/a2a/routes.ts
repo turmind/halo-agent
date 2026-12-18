@@ -12,6 +12,7 @@
  */
 import { Hono, type Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
+import { bodyLimit } from 'hono/body-limit'
 import crypto from 'node:crypto'
 import type { SessionManagerRegistry } from '../agents/session-manager-registry.js'
 import type { SessionManager } from '../agents/session-manager.js'
@@ -400,8 +401,12 @@ export function createA2ARoutes(deps: A2ARouteDeps): Hono {
     const auth = strategies.authenticate(c, rel)
     if (!auth.ok) return c.json({ error: auth.status === 401 ? 'token required' : auth.status === 429 ? 'too many failed attempts' : 'not found' }, auth.status)
 
+    // The byte cap applies while the body streams in (a Content-Length over it
+    // is refused unread). It runs after auth, so a caller without a token never
+    // has its body read at all.
+    const tooLarge = await bodyLimit({ maxSize: MAX_BODY, onError: (cx) => cx.json(rpcError(null, RPC.INVALID_REQUEST, 'request too large')) })(c, async () => {})
+    if (tooLarge) return tooLarge
     const raw = await c.req.text()
-    if (raw.length > MAX_BODY) return c.json(rpcError(null, RPC.INVALID_REQUEST, 'request too large'))
     let req: Params
     try { req = JSON.parse(raw) as Params } catch { return c.json(rpcError(null, RPC.PARSE, 'parse error')) }
     if (Array.isArray(req)) return c.json(rpcError(null, RPC.INVALID_REQUEST, 'batch requests are not supported'))
