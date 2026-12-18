@@ -18,6 +18,7 @@ import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
 import path from 'node:path'
 import fs from 'node:fs'
 import { runMigrations, addColumnIfMissing, type Migration } from './migrate.js'
+import { restrictDbFileMode } from './file-mode.js'
 
 export const cronJobs = sqliteTable('cron_jobs', {
   id: text('id').primaryKey(),
@@ -266,6 +267,8 @@ export const CRON_MIGRATIONS: Migration[] = [
 export function createCronDb(globalDir: string) {
   fs.mkdirSync(globalDir, { recursive: true })
   const dbPath = path.join(globalDir, 'cron.db')
+  // cron_jobs.webhook_secret authorizes /cron-hooks deliveries.
+  restrictDbFileMode(dbPath)
   const sqlite = new Database(dbPath)
   sqlite.pragma('journal_mode = WAL')
   sqlite.exec(CREATE_SQL)

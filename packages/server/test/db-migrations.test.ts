@@ -214,3 +214,41 @@ describe('a2a.db migrations', () => {
     })
   })
 })
+
+// cron.db (webhook secrets) and a2a.db (push tokens) are owner-only, sidecars
+// included — fresh, and tightened on an existing install's next open.
+describe.skipIf(process.platform === 'win32')('credential db file modes', () => {
+  const mode = (p: string) => fs.statSync(p).mode & 0o777
+  const cases = [
+    ['cron.db', (dir: string) => rawSqlite(createCronDb(dir))],
+    ['a2a.db', (dir: string) => createA2ADb(dir)],
+  ] as const
+
+  for (const [name, open] of cases) {
+    it(`${name}: created 0600, WAL / SHM too`, () => {
+      withTmpDir('halo-db-mode-fresh-', (dir) => {
+        const db = open(dir)
+        try {
+          db.exec('CREATE TABLE IF NOT EXISTS t (a)'); db.exec('INSERT INTO t VALUES (1)')
+          for (const f of [name, `${name}-wal`, `${name}-shm`]) expect([f, mode(path.join(dir, f))]).toEqual([f, 0o600])
+        } finally { db.close() }
+      })
+    })
+
+    it(`${name}: an existing 0644 db and sidecars are tightened`, () => {
+      withTmpDir('halo-db-mode-legacy-', (dir) => {
+        fs.chmodSync(dir, 0o755)
+        const legacy = new Database(path.join(dir, name))
+        legacy.pragma('journal_mode = WAL')
+        legacy.exec('CREATE TABLE t (a)'); legacy.exec('INSERT INTO t VALUES (1)')
+        for (const f of [name, `${name}-wal`, `${name}-shm`]) fs.chmodSync(path.join(dir, f), 0o644)
+        const db = open(dir)
+        try {
+          for (const f of [name, `${name}-wal`, `${name}-shm`]) expect([f, mode(path.join(dir, f))]).toEqual([f, 0o600])
+          // The directory itself is left as it was.
+          expect(mode(dir)).toBe(0o755)
+        } finally { db.close(); legacy.close() }
+      })
+    })
+  }
+})
