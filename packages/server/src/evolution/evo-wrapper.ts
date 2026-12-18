@@ -56,7 +56,7 @@ import {
   AUTO_APPLY_FILE, categoryGate, classifyChanges, evaluateSandbox, publishChanges, readObservation, readScore,
 } from './auto-apply.js'
 import { failApply, queueApply } from './queue-apply.js'
-import { sha256File, type ApplyManifest } from './rollback.js'
+import { sha256File, symlinksOnPaths, type ApplyManifest } from './rollback.js'
 
 type Mode = 'run' | 'apply'
 
@@ -2177,6 +2177,12 @@ export async function phaseApplyPreflight(ctx: ApplyCtx, isResume: boolean): Pro
   }
   writeLog(ctx.logFd, `[preflight] ${changed.length} of ${filesToConsider.length} whitelisted files differ from main\n`)
 
+  // Before history/ is cleared or written and before main is: a symlink on a
+  // publish target or the history dir would redirect these server-side
+  // writes outside the workspace (rollback.ts symlinkOnPath).
+  const links = linksOnPublishPaths(ctx, changed)
+  if (links.length > 0) return { ok: false, reason: `symlink in the live workspace: ${links.join(', ')}` }
+
   // A fresh claim starts history/ over: its row never reached syncing, so
   // main is still pre-apply, and whatever is there came from an earlier
   // attempt — or a stale wrapper — of this apply, judged on another sandbox.
@@ -2252,12 +2258,27 @@ export async function phaseApplyPreflight(ctx: ApplyCtx, isResume: boolean): Pro
 export async function phaseApplyPublish(ctx: ApplyCtx, preflight: PreflightResult): Promise<void> {
   writeLog(ctx.logFd, `\n=== Phase 12 publish: cp sandbox → main ===\n`)
   const mainHalo = wsHaloDir(ctx.workspacePath)
+  // Checked again here: a resume's preflight ran in another process, and a
+  // link may have been planted since. Throwing leaves the syncing row to the
+  // ticker (applyMode's catch), like any failed publish.
+  const links = linksOnPublishPaths(ctx, preflight.changed)
+  if (links.length > 0) throw new Error(`symlink in the live workspace: ${links.join(', ')}`)
   for (const { rel, full } of preflight.changed) {
     const mainPath = path.join(mainHalo, rel)
     fs.mkdirSync(path.dirname(mainPath), { recursive: true })
     fs.copyFileSync(full, mainPath)
   }
   writeLog(ctx.logFd, `[publish] copied ${preflight.changed.length} files to ${mainHalo}\n`)
+}
+
+/** Symlinks on the paths phase 12 writes: each live publish target and the
+ *  apply's history dir (backups + MANIFEST). */
+function linksOnPublishPaths(ctx: ApplyCtx, changed: ReadonlyArray<{ rel: string }>): string[] {
+  const mainHalo = wsHaloDir(ctx.workspacePath)
+  return symlinksOnPaths(ctx.workspacePath, [
+    wsEvoHistoryDir(ctx.workspacePath, ctx.applyId),
+    ...changed.map((c) => path.join(mainHalo, c.rel)),
+  ])
 }
 
 /** `.halo/`-relative dirs that don't exist in main yet but will once the
