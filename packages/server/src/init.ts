@@ -57,7 +57,8 @@ function resolveDocsSource(): string | null {
  *  this against the marker in `~/.halo/global/.template-version` and re-runs
  *  `ensureHaloHome` when it's behind, so users get docs/agents/skills updates
  *  without having to remember to run `halo setup`. */
-export const TEMPLATE_VERSION = 137 // guide/workspace.md (BUNDLED_DOCS): the desktop app's Explorer file menu gains Open with Default App. docs: requirements/explorer.md
+export const TEMPLATE_VERSION = 138 // canvas/self.html: face bridge checks the message sender; agents/__{evo_agent,score,apply_agent}__/AGENT.md: path notes for the run / apply dir write boundary; BUNDLED_DOCS dev/tools.md, guide/{delegation-and-access,secrets-and-credentials}.md, requirements/{command,settings}.md: Continuum scan fixes
+// 137: guide/workspace.md (BUNDLED_DOCS): the desktop app's Explorer file menu gains Open with Default App. docs: requirements/explorer.md
 // 136: requirements/settings.md (BUNDLED_DOCS): the settings nav can be dragged wider, width remembered in localStorage `halo-settings`.
 // 135: guide/workspace.md (BUNDLED_DOCS): Markdown preview code blocks get the chat's copy button. docs: requirements/{editor,chat}.md
 // 134: guide/chat.md (BUNDLED_DOCS): session tabs show a status dot (amber / blue, none when idle) instead of a status line; the collapsed strip shows hover tips, no full-list peek. docs: requirements/{chat,workspace,explorer,mobile}.md, design/{ui-style,canvas-extensions}.md
