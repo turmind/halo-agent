@@ -35,7 +35,7 @@ The channel is two-way. The face reports back to its host (`parent.postMessage`)
 3. For each match, extracts the payload (trimmed)
 4. Calls `postToFace(payload)` to forward it
 
-`takeRoundReplies()` runs on every tab (it resets that tab's round), but steps 2–4 run only for the tab on screen — a background session must not drive the face the user is looking at.
+`takeRoundReplies()` runs on every tab (it resets that tab's round), but steps 2–4 run only for the tab on screen — a background session must not drive the face the user is looking at. SHOW forwarding additionally requires `accessLevel === 'full'` and a tab that is no longer waiting for its subscription snapshot; a restricted or still-loading round is consumed without executing its code. CAPTURE behavior is unchanged.
 
 **No dedup set.** `takeRoundReplies()` advances a cursor (`roundStart`) past what it returned, so the duplicate `chat:complete`s a queue drain emits find no new bubbles and fire nothing. `setMessages` (history load, snapshot restore, reattach) and `clear()` reset the cursor to the end of the loaded log, so markers in already-loaded history never fire.
 
@@ -44,7 +44,7 @@ The channel is two-way. The face reports back to its host (`parent.postMessage`)
 el.contentWindow?.postMessage({ haloFace: payload }, '*')
 ```
 
-**Reception:** `self.html` listens on `window.message` and hands the code to `runCode()` — the one function every JS entry goes through (the message door and voice-cue `js`):
+**Reception:** `self.html` accepts every message type (code, theme, language) only when `event.source === window.parent` **and** `event.origin === location.origin`. Sibling frames, pop-up openers and cross-origin senders cannot drive it. Accepted code goes to `runCode()` — the one function every JS entry goes through (the message door and voice-cue `js`):
 ```javascript
 function runCode(code) {
   try { (new Function('self', code))(self); ack('js ok') }
@@ -61,7 +61,7 @@ parsed.replace(CAPTURE_MARKER, '')
 
 ## The `self` API
 
-Provided by `self.html` as `const self = {…}`. All expression methods are sandboxed to the preview iframe.
+Provided by `self.html` as `const self = {…}`. The methods paint the preview iframe, but JavaScript evaluated there shares the admin origin; see [Trust model](#trust-model--why-new-function-is-acceptable-here).
 
 ### Scene queuing (sequential playback)
 
@@ -203,10 +203,13 @@ The marker payload is agent-authored JavaScript evaluated inside the face iframe
 
 - **The agent already holds more than this grants.** A `<<<SHOW>>>` runs in the admin origin of the person who is *already* driving this agent with `full`-level tools (shell, file write, git push). Code execution in their own browser tab adds no privilege the agent doesn't already have on the host.
 - **The admin is single-tenant.** There is one admin cookie per server and it equals full control of the server process (see [dev/api.md](../dev/api.md) → *Trust model*). There is no second, lower-privilege admin user whose session a marker could hijack.
-- **Untrusted text is not a vector.** Markers are extracted from the *assistant's* reply only, never from user or tool-result text, and only in the admin chat panel — IM channels, the web channel and halo-city never evaluate them.
-- **`allow-same-origin` is required** for `self.voice(path)` to fetch synthesized clips and for the preview to register with `registerFaceIframe()`; a sandboxed-opaque origin would break both.
+- **Restricted sessions do not get this grant.** `chat-handlers` forwards SHOW only when the on-screen tab's `accessLevel` is `full`. `readonly` / `workspace` rounds are consumed without forwarding, so promoting a session cannot replay their old markers. The access level comes from the existing `state:snapshot` (server `null` means full) or the admin's input selector. Full-session payloads remain verbatim, including voice-cue JavaScript; this is an access gate, not code-string filtering.
+- **Assistant output can be influenced by untrusted text.** Markers are extracted only from assistant replies, never user/tool-result rows, but a restricted IM/web session viewed in Admin can also produce assistant replies. The single-tenant argument alone does not make those safe.
+- **`allow-same-origin` is required for current authenticated resources**, including `self.voice(path)` and cookie-auth proxy compatibility. Registry identity itself does not require it; an opaque iframe can still be registered and messaged.
 
-The cost we accept: a prompt-injected agent could emit a marker that reads admin `localStorage` or issues admin API calls from the operator's tab — but the same injected agent, at `full` access, already has a shell on the server host, which is strictly more. If Halo ever gains multi-user admin, this section is the first thing to revisit (move the face to an opaque origin and replace the JS payload with a declarative command list).
+The accepted full-access cost remains: a prompt-injected full agent can emit arbitrary admin-origin JavaScript, but it already has shell access on the host. The face is **not** an evaluator sandbox. Parent source/origin checks prevent other windows from driving it; they do not isolate accepted code or protect a workspace-modified HTML engine.
+
+**Remaining boundary gap:** the client caches access level from subscribe/reattach snapshots; the wire does not stamp the effective execution level on each round. A level changed by another client/channel while a tab stays subscribed can leave that cache stale. Complete closure needs server-authored per-round access metadata (captured at execution, not the mutable selector), carried on streamed replies/completion and checked fail-closed before SHOW. This is separate from the [HTML preview isolation work](../requirements/editor.md#html-preview-trust-boundary), which needs an isolated resource origin and a server-owned face engine.
 
 ## Engine vs. expression separation
 
