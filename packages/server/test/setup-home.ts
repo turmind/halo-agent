@@ -19,17 +19,17 @@ os.homedir = function homedirFromEnv() { return process.env.HOME || realHomedir(
 syncBuiltinESMExports()
 
 const realHome = process.env.HOME
-const realGitConfigGlobal = process.env.GIT_CONFIG_GLOBAL
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-test-home-'))
 seedBundledModels(home)
+// Commit identity for the routes' simple-git children (e.g. /git/init's
+// initial commit). It must live in the scratch HOME's ~/.gitconfig: simple-git
+// 4 strips every inherited GIT_* var (GIT_CONFIG_GLOBAL, GIT_AUTHOR_*) from
+// the git child env, and CI has no hostname git can derive one from.
+fs.writeFileSync(path.join(home, '.gitconfig'), '[user]\n\tname = test\n\temail = test@example.com\n')
 process.env.HOME = home
-// Keep git reading the real ~/.gitconfig (commit identity — CI sets it with
-// `git config --global`); the scratch HOME is only for ~/.halo.
-if (realHome && realGitConfigGlobal === undefined) process.env.GIT_CONFIG_GLOBAL = path.join(realHome, '.gitconfig')
 
 afterAll(() => {
   process.env.HOME = realHome
-  if (realGitConfigGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
   fs.rmSync(home, { recursive: true, force: true })
   os.homedir = realHomedir
   syncBuiltinESMExports()
