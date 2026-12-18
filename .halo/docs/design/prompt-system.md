@@ -311,7 +311,7 @@ Implementation: [md-vars.ts](../../../packages/server/src/prompts/md-vars.ts)
 ### Two entry points, one renderer
 
 1. **AGENT.md**: in Step 3 (after MD reads), `buildAgentInstance` calls `renderMdBody(agentMd, ctx)` and then composes the prompt (Step 5). Renders on every session spawn (env/settings changes take effect next spawn).
-2. **SKILL.md**: on activation (skill-as-command or the `activate_skill` tool), only built-ins and arguments are rendered. Both paths clear `ctx.settings`, leaving qualified params as placeholders for `shell_exec`, never plaintext in the model turn/history.
+2. **SKILL.md**: both skill-as-command and `activate_skill` pass `skillId` to `buildRenderContext`. Built-ins, arguments and ordinary own-namespace params render at activation. Schema `secret: true` params, settings leaves marked `secret: true`, and values containing `<<ENV>>` stay qualified placeholders for `shell_exec`, never credentials/env values in the model turn/history. Unmarked literal strings are ordinary params; no credential-content guessing.
 
 Both entries build context via `buildRenderContext({args, workspaceRoot, workingDir, agentName})` and then call `renderMdBody(body, ctx)`. `$ARGUMENTS`, `$1`…`$9`, and `{{…}}` are matched in one pass over the original template. Arguments and resolved values are data, never rescanned as template source.
 
@@ -336,6 +336,8 @@ interface RenderContext {
     'channel.chat_id'?: string         // telegram chat id / wechat openId
   }
   settings: Record<string, unknown>    // merged settings.yaml (env not yet substituted)
+  allowedNamespace?: string            // own agent or skill id
+  secretParams?: ReadonlySet<string>   // present for skills: schema secret param paths; also preserves secret-marked values / env refs
 }
 ```
 
@@ -355,7 +357,7 @@ Resolving `{{xxx}}`:
 2. **Channel built-ins**: dotted names starting with `channel.` (e.g. `channel.type`, `channel.chat_id`) are looked up directly in `builtin` by full key. Empty string when the field is unset (e.g. ws-origin skill invocations have no `chat_id`) — keeps skill bodies clean rather than leaving literal `{{channel.chat_id}}` in the rendered output.
 3. **Whitelist check**: any other dotted name must match `^[\w-]+\.params\.[\w-][\w.-]*$` (e.g. `tavily-web-search.params.api_key`); anything else (including `<id>.secrets.*`, `general.*`, `logging.*`) keeps the literal `{{xxx}}` and logs a warning
 4. `resolvePath(settings, xxx)` walks the settings tree
-5. Stringify the leaf, then replace `<<ENV_NAME>>` → `process.env.ENV_NAME` (**missing env → keep the literal `<<ENV_NAME>>`** so users see the typo and the API call fails loudly)
+5. Stringify the leaf. For skill bodies (`secretParams` present), keep the original qualified placeholder if the schema or settings leaf marks it secret, or its value contains `<<ENV>>`; otherwise return the ordinary value without rescanning. For AGENT.md, replace eligible `<<ENV_NAME>>` references (**missing/reserved env → keep `<<ENV_NAME>>` literal**)
 6. No match or value is null → keep `{{xxx}}` literal + warn
 
 ### Scope convention
@@ -366,7 +368,7 @@ settings.yaml has three top-level scopes with strict roles:
 |---|---|---|---|
 | `general.<key>` | System config (session limits, sandbox, compact, logging) — read by `config.ts` | No (renderer rejects) | No |
 | `<id>.secrets.<key>` | Server-side credentials (model providers, OAuth apps, signing keys) — read by `config.ts getServerSecret()` | **No (renderer hard-rejects)** | **No** |
-| `<id>.params.<key>` | Parameters referenced by agents / skills | AGENT.md: own namespace only; SKILL.md: stays literal | Own agent + enabled, access-eligible declared skills; never readonly |
+| `<id>.params.<key>` | Parameters referenced by agents / skills | AGENT.md: own namespace only; SKILL.md: own-skill ordinary values render, secret/env-backed values stay literal | Own agent + enabled, access-eligible declared skills; never readonly |
 
 `<id>` is a provider id (declared in `models/<id>.yaml`) or a skill id (declared in `skills/<id>/config.yaml`). Each declarer ships its own schema; values land in `~/.halo/secrets/settings.yaml` at the same path.
 
@@ -378,7 +380,7 @@ Inside a SKILL.md, authors can write `{{params.<key>}}` (no namespace) for ergon
 
 ### Environment-variable semantics
 
-- **Resolution boundary**: `<<ENV_NAME>>` is *only* expanded inside settings-resolved params, in AGENT.md or `shell_exec`. Direct cmd/MD text is never scanned for env references. Skill activation preserves params for the shell instead of resolving settings.
+- **Resolution boundary**: `<<ENV_NAME>>` is *only* expanded inside settings-resolved params, in AGENT.md or `shell_exec`. Direct cmd/MD text is never scanned for env references. Skill activation renders ordinary settings but preserves credential/env-backed params for the shell.
 - Global and workspace settings both support env references. A merged value currently has no writer provenance: a workspace session can edit settings or its agent/skill declarations. Thus rejecting raw cmd references does **not** prevent it from naming a server env variable in settings, or adding a namespace in agent.yaml. Exact-string output masking is hygiene, not authorization.
 - `/api/settings/schema` returning values to the frontend **does not** substitute — the user editing settings sees the literal `<<NANO_BANANA_KEY>>`, not the real key. Secrets are masked further (e.g. `AK****ST`) before transport.
 - `settings-file.ts` supplies the shared env lookup for MD, shell, server settings consumers, and `missingEnvRefs`. It refuses `HALO_PASSWORD`, `HALO_JWT_SECRET`, `HALO_AGENTCORE_FRONT_TOKEN`, `HALO_NODE_TOKEN`, `HALO_NOTIFY_TOKEN`, and `HALO_EXT_BACKENDS`, regardless of settings source or session access. A refused reference stays literal, logs a `[SettingsFile]` warning without its value, and enters the existing missing-env diagnostics path (including Settings `envMissing` and provider preflight). Direct auth reads and session credential injection are unaffected.
