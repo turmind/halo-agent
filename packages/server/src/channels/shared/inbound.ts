@@ -42,7 +42,7 @@ import { resolveGoalRoute } from '../../agents/goal-mode.js'
 import { claimWorkspaceRuntime } from '../../agents/workspace-runtime-lock.js'
 import { rememberLastActiveChat, sessionAccess, type AccountAccessLevel } from './accounts.js'
 import {
-  findActiveSessionId, dispatchCommand, resolveDefaultAgentId,
+  findActiveSessionId, findLatestOwned, dispatchCommand, resolveDefaultAgentId, type SessionOwner,
   type CommandContext, type CommandResult,
 } from './commands.js'
 import { busyHint } from './busy-hint.js'
@@ -149,9 +149,10 @@ async function getOrCreateChannelSession(args: {
   workspacePath: string
   sessionLabel: string
   setOverrideOnCreate: boolean
+  ownsSession?: SessionOwner
 }): Promise<string> {
-  const { sm, tagKey, sessionPrefix, activeOverrides, accessLevel, workspacePath, sessionLabel, setOverrideOnCreate } = args
-  const existing = findActiveSessionId(sm, tagKey, sessionPrefix, activeOverrides, accessLevel === null ? 'full' : accessLevel)
+  const { sm, tagKey, sessionPrefix, activeOverrides, accessLevel, workspacePath, sessionLabel, setOverrideOnCreate, ownsSession } = args
+  const existing = findActiveSessionId(sm, tagKey, sessionPrefix, activeOverrides, accessLevel === null ? 'full' : accessLevel, ownsSession)
   if (existing) return existing
   const newId = `${sessionPrefix}${Date.now().toString(36)}`
   // agentId resolved by priority (highest non-disabled, non-internal agent wins);
@@ -191,6 +192,8 @@ export async function deliverInbound<Route>(args: {
   /** slack/feishu pin the fresh session as the thread's active override;
    *  tg/wx rely on latest-by-prefix. */
   setOverrideOnCreate?: boolean
+  /** Owner test on top of the prefix (CommandContext.ownsSession). */
+  ownsSession?: SessionOwner
   /** Reply route for this session as of THIS message (audit A-M2). */
   route: RouteInit<Route>
   lang: Lang
@@ -208,7 +211,7 @@ export async function deliverInbound<Route>(args: {
 }): Promise<string> {
   const {
     sm, db, accountId, bridge, chatKey, tagKey, sessionPrefix, activeOverrides,
-    accountAccessLevel, workspacePath, sessionLabel, setOverrideOnCreate = false,
+    accountAccessLevel, workspacePath, sessionLabel, setOverrideOnCreate = false, ownsSession,
     route, lang, sendHint, uiText, agentText, userTag, threadTag, images,
   } = args
 
@@ -221,7 +224,7 @@ export async function deliverInbound<Route>(args: {
   // Goal-mode overlay: a goal-bound worker's inbound chat diverts to its goal
   // session (the binding rows above are untouched — see docs/plans/loop-mode.md).
   const sessionId = resolveGoalRoute(sm.getDb(), await getOrCreateChannelSession({
-    sm, tagKey, sessionPrefix, activeOverrides, accessLevel, workspacePath, sessionLabel, setOverrideOnCreate,
+    sm, tagKey, sessionPrefix, activeOverrides, accessLevel, workspacePath, sessionLabel, setOverrideOnCreate, ownsSession,
   }))
 
   // Hint only — the message is delivered either way (sendUserMessage queues a
@@ -259,8 +262,10 @@ export function restoreChannelRoute<Route>(args: {
   bridge: InboundBridge<Route>
   sessionPrefix: string
   route: RouteInit<Route>
+  /** Owner test on top of the prefix (CommandContext.ownsSession). */
+  ownsSession?: SessionOwner
 }): string | null {
-  const { registry, workspacePath, bridge, sessionPrefix, route } = args
+  const { registry, workspacePath, bridge, sessionPrefix, route, ownsSession } = args
   // Boot-time first touch: same ownership gate as the run-ledger eager sweep
   // in index.ts — building the SessionManager of a workspace another live
   // process owns would cache a non-owner manager for this process lifetime.
@@ -272,7 +277,7 @@ export function restoreChannelRoute<Route>(args: {
     console.warn(`[${bridge.channel}] reply route not restored for ${sessionPrefix}*: ${workspacePath} runtime is owned by another live process (.halo/runtime.lock)`)
     return null
   }
-  const latest = sm.findLatestByPrefix(sessionPrefix)
+  const latest = ownsSession ? findLatestOwned(sm, sessionPrefix, ownsSession) : sm.findLatestByPrefix(sessionPrefix)
   if (!latest) return null
   const sessionId = resolveGoalRoute(sm.getDb(), latest.id)
   bridge.setRoute(sessionId, route)

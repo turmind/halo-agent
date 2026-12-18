@@ -57,6 +57,7 @@ describe('pickConversation', () => {
     const conv = pickConversation(base({ from: { userid: 'a@b.c' } }))
     expect(conv).toEqual({
       key: 'a-b-c',
+      label: 'WeCom: a@b.c',
       chatKey: 'a@b.c',
       chatType: 'single',
       chatId: 'a@b.c',

@@ -31,7 +31,7 @@ Web-specific config JSON fields: `token` (auto-generated base64url, 24 bytes).
 
 - **One account → many sessions (one active at a time)**
 - Session ID format: `web_<accountId>_<createdAtBase36>`
-- Active session tracked in memory (`activeOverrides` Map); defaults to most recent
+- Active session tracked in memory (`activeOverrides` Map); defaults to most recent. The pointer is resolved at the account's **current** access level on every request (`getActiveSessionId` → `findActiveSessionId(…, account.accessLevel)`) and through the same `canAddressSession` gate as an explicit `sessionId`: a foreign session picked with `/session switch` while the token was full is dropped once an admin downgrades it, and the token falls back to its own latest `web_<accountId>_*` root
 - Sessions live under the account's bound workspace using the highest-priority agent (falls back to `default` only when none exists)
 - Admin panel and other channels see these sessions in their `/session list` (tagged `[web]`)
 - Access level inherited from the account
@@ -112,6 +112,7 @@ By default each token is bound 1:1 to the workspace its admin row configured, an
 
 - `workspace` (string, optional): server-side absolute path. Overrides `account.workspacePath` for this request only. **Gated on `accessLevel === 'full'`** — readonly / workspace tokens cannot escape their account-bound workspace; the gate returns an SSE `error` event.
 - `sessionId` (string, optional): explicit halo session id. Bypasses the account's active-session pointer entirely. **Gated by ownership**: `full` tokens may address any id; readonly / workspace tokens only ids their own account minted (`web_<accountId>_*`), plus the goal session (`goal_<ts>`) bound to one of those — goal mode routes that session's chat there and the `session` frame names it, so re-attach / history / stop must reach it. Anything else is refused with HTTP 403 `{error: "session not owned by this token"}` at the route layer (before the SSE stream opens), on `/web/chat`, `/web/stop`, `/web/history` and `/web/subscribe` alike. If the session doesn't yet exist, the server creates it with the supplied id (so callers can pre-mint stable ids and address them across reconnects).
+  - **Hierarchical ids** (`root>…>leaf`, a sub-agent session): session log files are named by the leaf alone (`session-store.ts` `fileSegment`), so the id string can't be trusted on its own. For a non-full token a `>` id passes only when its row exists **and** its `parentId` equals the id minus its leaf (`isOwnSubSession`) — exactly how `SessionManager.createSession(parentId)` mints children, so real sub-sessions of the token's own roots stay addressable while a forged root like `web_<me>_x><otherId>` (which would alias `<otherId>`'s log) gets 403. And no `/web/chat` ever creates a root under a `>` id — not even for a full token: an unknown `>` id gets an SSE `error` event (`Invalid session id: sub-session ids are minted by their parent session`) and no row.
 - `agentId` (string, optional): only consulted when the request is creating a new session (no row yet for `sessionId`). Picks the agent profile to bootstrap with. Defaults to `default`.
 
 Simple clients needn't use any of these; per-token defaults apply. Three accepted transports per request, lowest-priority first:

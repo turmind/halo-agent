@@ -40,7 +40,7 @@ import { WecomResponder } from './event-adapter.js'
 import { classifyMedia, sendMediaOrReport } from '../shared/media.js'
 import { inferImageMime, saveInboundMedia } from '../shared/media-store.js'
 import { resolveAccountWorkspace, getAccount as getSharedAccount } from '../shared/accounts.js'
-import { type CommandContext } from '../shared/commands.js'
+import { type CommandContext, type SessionOwner } from '../shared/commands.js'
 import { InboundBridge, deliverInbound, dispatchChannelCommand, restoreChannelRoute } from '../shared/inbound.js'
 import { sessionPrefix as buildSessionPrefix } from '../shared/session-prefix.js'
 import { getLang } from '../shared/i18n.js'
@@ -90,8 +90,15 @@ const DEDUPE_CAP = 500
 const MAX_WECOM_DOWNLOAD_BYTES = 20 * 1024 * 1024
 
 interface ConversationKey {
-  /** Normalized id used in session prefix / override map. */
+  /** Normalized id used in the session prefix. Lossy (`a.b` ≡ `a-b`) and
+   *  nestable (`wecom_zhang_` is a prefix of `wecom_zhang_san_…`), so it
+   *  narrows the lookup but never decides ownership — `label` does. */
   key: string
+  /** Session description, carrying the RAW id: `WeCom: <userid>` /
+   *  `WeCom group: <chatid>`. Every WeCom session create has written exactly
+   *  this since the channel shipped and nothing rewrites a description, so
+   *  it is the collision-free owner record for old and new sessions alike. */
+  label: string
   /** Raw id cached on the account row for cron delivery. */
   chatKey: string
   chatType: 'single' | 'group'
@@ -107,6 +114,7 @@ export function pickConversation(body: BaseMessage): ConversationKey {
   if (body.chattype === 'group' && body.chatid) {
     return {
       key: normalizeWecomId(body.chatid),
+      label: `WeCom group: ${body.chatid}`,
       chatKey: body.chatid,
       chatType: 'group',
       chatId: body.chatid,
@@ -115,11 +123,18 @@ export function pickConversation(body: BaseMessage): ConversationKey {
   }
   return {
     key: normalizeWecomId(userid),
+    label: `WeCom: ${userid}`,
     chatKey: userid,
     chatType: 'single',
     chatId: userid,
     userid,
   }
+}
+
+/** Ownership test for the shared session lookup: the row's description must
+ *  be one of `labels` exactly (see ConversationKey.label). */
+export function ownedByLabel(...labels: string[]): SessionOwner {
+  return (s) => labels.includes(s.description)
 }
 
 /** Group text arrives as `@BotName hello`. Strip leading `@token`
@@ -292,6 +307,8 @@ function restoreReplyRoute(args: {
   const sid = restoreChannelRoute({
     registry, workspacePath, bridge,
     sessionPrefix: buildSessionPrefix('wecom', normalizeWecomId(chatId)),
+    // The cached id doesn't say single vs group; either label names this raw id.
+    ownsSession: ownedByLabel(`WeCom: ${chatId}`, `WeCom group: ${chatId}`),
     route: { reqId: '', chatId },
   })
   if (sid) console.log(`[WeCom] ${account.accountId} reply route restored for ${sid}`)
@@ -520,12 +537,13 @@ async function handleInbound(args: {
     accountId: account.accountId,
     bridge: state.bridge,
     chatKey: conv.chatKey,
-    tagKey: conv.key,
+    tagKey: conv.chatKey,
     sessionPrefix: buildSessionPrefix('wecom', conv.key),
+    ownsSession: ownedByLabel(conv.label),
     activeOverrides: state.activeOverrides,
     accountAccessLevel: account.accessLevel,
     workspacePath: workspace,
-    sessionLabel: isGroup ? `WeCom group: ${conv.chatId}` : `WeCom: ${conv.userid}`,
+    sessionLabel: conv.label,
     setOverrideOnCreate: false,
     route,
     lang: getLang(account),
@@ -551,10 +569,12 @@ function buildCmdCtx(args: {
   if (!workspace) return null
   return {
     sm: registry.getOrCreate(workspace),
-    userId: conv.key,
+    // Raw id: two users whose ids fold to one key must not share an override.
+    userId: conv.chatKey,
     sessionPrefix: buildSessionPrefix('wecom', conv.key),
+    ownsSession: ownedByLabel(conv.label),
     accessLevel: account.accessLevel,
-    channelLabel: `WeCom: ${conv.userid}`,
+    channelLabel: conv.label,
     activeOverrides: state.activeOverrides,
     workspacePath: account.workspacePath,
     lang: getLang(account),
