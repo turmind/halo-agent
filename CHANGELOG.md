@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-19
+
+Security hardening from an AWS Continuum code scan (about 38 findings, fixed in groups):
+
+- Auth: cookie authentication is denied when the live credentials disappear, login attempts share one budget across concurrent requests, cookie-authenticated mutations are checked with Fetch Metadata (CSRF), and the Admin WebSocket upgrade needs a short-lived cookie-bound ticket.
+- Paths and files: one path policy for media, `/web/file` and glob; passive git reads in the sandbox no longer run repo-controlled commands.
+- Sandbox: bwrap adds `--unshare-user` / `--unshare-ipc` and hides `/run`.
+- Channels: web sessions are bound to their owning row (not an id prefix); WeCom session identity is stricter; Slack sends the bot token only to `files.slack.com`.
+- A2A: absolute deadlines on direct and proxied egress (DNS included), a 16 MB JSON-RPC body cap enforced while streaming, and `100.100.100.0/24` out of the default tailnet allowlist entry.
+- Storage: `cron.db` and `a2a.db` (with their `-wal` / `-shm` files) are owner-only.
+- Face / preview: face markers are accepted only from the admin parent frame and loaded full-access sessions.
+- Desktop: exact local-origin check, `http` / `https` / `mailto` only for external links, sender check on every IPC bridge.
+- halo-node: Windows path checks compare the volume lexically.
+- Credentials and self-evolution: slash-skill credentials stay out of model turns; the evo agents' write boundary is enforced, and publish / rollback refuse symlinks.
+
+Upgrade notes:
+
+- Reload any admin tab that is already open once after upgrading; an old page never fetches the new `/ws` ticket and keeps reconnecting.
+- `~/.halo/global/cron.db` and `a2a.db` (and their `-wal` / `-shm` files) are tightened to `0600` on the next start; `runs.db` and `evo.db` hold no credentials and are left as they are.
+- Remote files from Slack (e.g. Google Drive links) are fetched without the bot token.
+- A2A outbound requests now have a total time limit of 15 s or 30 s, DNS included.
+- In the desktop app, `irc:` and `xmpp:` links in chat no longer open.
+- In slash skills, params marked `secret: true` and `<<ENV>>` references stay placeholders: they never reach the model and are expanded only when `shell_exec` runs. Ordinary params render as before. Halo's own credentials (`HALO_PASSWORD`, `HALO_JWT_SECRET`, `HALO_AGENTCORE_FRONT_TOKEN`, `HALO_NODE_TOKEN`, `HALO_NOTIFY_TOKEN`, `HALO_EXT_BACKENDS`) are never expanded.
+- Evo: a symlink on the publish or rollback path is refused (409 `symlink`).
+
 ## [2.4.9] - 2026-12-18
 
 - Security: dependencies upgraded to close the open GitHub security alerts — `simple-git` 4.3 (with `@simple-git/argv-parser`), `@hono/node-server` 2.1, `next` 15.5.31, and fixed minimums for `dompurify`, `vite` and `cross-spawn`. The desktop build toolchain moves to `electron-builder` 26 with newer `tar`, `glob`, `minimatch`, `node-gyp` and `@electron/asar`; none of those ship in the npm package.
@@ -1390,7 +1415,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.4.9...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/turmind/halo-agent/compare/v2.4.9...v2.5.0
 [2.4.9]: https://github.com/turmind/halo-agent/compare/v2.4.8...v2.4.9
 [2.4.8]: https://github.com/turmind/halo-agent/compare/v2.4.7...v2.4.8
 [2.4.7]: https://github.com/turmind/halo-agent/compare/v2.4.6...v2.4.7
