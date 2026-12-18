@@ -603,8 +603,9 @@ if (!AGENTCORE) {
     // Next's `/_next/static/` files are content-hashed (under a buildId dir),
     // so they can be cached forever. Only on a found file — the SPA fallback
     // below must stay uncached, or a missing chunk caches index.html as js.
-    // `c.res.headers`, not `c.header`: node-server calls onFound after the
-    // body is built, so only c.res (merged into the result by compose) lands.
+    // `c.res.headers`, not `c.header`: node-server 1.x called onFound after
+    // the body was built (2.x calls it before), so only c.res (merged into
+    // the result by compose) lands on both.
     onFound: (_path, c) => {
       if (c.req.path.startsWith('/_next/static/')) c.res.headers.set('Cache-Control', 'public, max-age=31536000, immutable')
     },
