@@ -55,6 +55,21 @@ describe('url policy', () => {
     expect(checkAddress('93.184.216.34', u('http://example.com/hook'), hosted)).toBeNull()
   })
 
+  // 100.100.100.0/24 is inside the default CGNAT entry but holds host-local
+  // services (Tailscale 100.100.100.100, a cloud metadata 100.100.100.200).
+  it('100.100.100.0/24: refused under the default list, open only to an entry inside it', async () => {
+    for (const ip of ['100.100.100.100', '100.100.100.200', '100.100.100.1']) {
+      expect(checkAddress(ip, u(`http://${ip}/latest/meta-data`), def)).toMatch(/host-local/)
+      expect(checkAddress(ip, u(`https://${ip}/`), parseAllowlist('100.64.0.0/10,100.0.0.0/8'))).toMatch(/host-local/)
+    }
+    expect(await checkUrl('http://100.100.100.200/latest/meta-data', def)).toMatch(/host-local/)
+    // Tailnet peers on either side of the /24 are unchanged.
+    for (const ip of ['100.100.99.7', '100.100.101.7', '100.64.0.1', '100.127.255.254']) expect(checkAddress(ip, u(`http://${ip}:8527/`), def)).toBeNull()
+    expect(checkAddress('100.100.100.100', u('http://100.100.100.100/'), parseAllowlist(`${DEFAULT_URL_ALLOWLIST},100.100.100.100`))).toBeNull()
+    expect(checkAddress('100.100.100.200', u('http://100.100.100.200/'), parseAllowlist(`${DEFAULT_URL_ALLOWLIST},100.100.100.100`))).toMatch(/host-local/)
+    expect(checkAddress('100.100.100.200', u('http://100.100.100.200/'), parseAllowlist('100.100.100.0/24'))).toBeNull()
+  })
+
   it('*.ts.net matches subdomains only', () => {
     const l = parseAllowlist('*.ts.net')
     expect(checkAddress('93.184.216.34', u('http://a.ts.net/'), l)).toBeNull()

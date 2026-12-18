@@ -35,13 +35,23 @@ NEVER.addSubnet('fe80::', 10, 'ipv6')
 NEVER.addSubnet('ff00::', 8, 'ipv6')
 NEVER.addAddress('::', 'ipv6')
 
-export interface Allowlist { cidrs: BlockList; hosts: string[] }
+/** Host-local service addresses inside the tailnet range (Tailscale's own
+ *  100.100.100.100, a cloud metadata endpoint at 100.100.100.200): not tailnet
+ *  peers, so the CGNAT entry in the default allowlist doesn't open them — only
+ *  an allowlist entry that is itself inside 100.100.100.0/24 does. */
+const HOST_LOCAL_CGNAT = new BlockList()
+HOST_LOCAL_CGNAT.addSubnet('100.100.100.0', 24, 'ipv4')
+
+/** `hostLocal`: the listed CIDRs that lie inside 100.100.100.0/24 — the only
+ *  entries that open HOST_LOCAL_CGNAT. */
+export interface Allowlist { cidrs: BlockList; hosts: string[]; hostLocal: BlockList }
 
 /** Parse a comma-separated allowlist: CIDRs / bare IPs and host patterns
  *  (`*.ts.net` = any subdomain, `host.example` = exact). Bad entries are
  *  skipped with a warning. */
 export function parseAllowlist(raw: string): Allowlist {
   const cidrs = new BlockList()
+  const hostLocal = new BlockList()
   const hosts: string[] = []
   for (const entry of raw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)) {
     const [addr, bitsRaw] = entry.split('/')
@@ -51,13 +61,14 @@ export function parseAllowlist(raw: string): Allowlist {
       const bits = bitsRaw === undefined ? (fam === 4 ? 32 : 128) : Number(bitsRaw)
       if (!Number.isInteger(bits) || bits < 0 || bits > (fam === 4 ? 32 : 128)) { console.warn(`[A2A] url_allowlist: bad entry ${entry}`); continue }
       cidrs.addSubnet(addr, bits, type)
+      if (fam === 4 && bits >= 24 && HOST_LOCAL_CGNAT.check(addr, 'ipv4')) hostLocal.addSubnet(addr, bits, 'ipv4')
     } else if (/^(\*\.)?[a-z0-9.-]+$/.test(entry)) {
       hosts.push(entry)
     } else {
       console.warn(`[A2A] url_allowlist: bad entry ${entry}`)
     }
   }
-  return { cidrs, hosts }
+  return { cidrs, hosts, hostLocal }
 }
 
 let cached: { raw: string; list: Allowlist } | null = null
@@ -80,6 +91,7 @@ function ipType(ip: string): 'ipv4' | 'ipv6' { return isIP(ip) === 6 ? 'ipv6' : 
 export function checkAddress(ip: string, url: URL, list: Allowlist): string | null {
   const t = ipType(ip)
   if (NEVER.check(ip, t)) return `address ${ip} is link-local / multicast / unspecified`
+  if (HOST_LOCAL_CGNAT.check(ip, t) && !list.hostLocal.check(ip, t)) return `host-local address ${ip} (100.100.100.0/24) is only allowed when listed within that /24 in general.a2a.url_allowlist`
   const listed = list.cidrs.check(ip, t)
   if (!listed && NON_PUBLIC.check(ip, t)) return `private address ${ip} is not in general.a2a.url_allowlist`
   if (url.protocol === 'http:' && !listed && !hostMatches(url.hostname, list.hosts)) {

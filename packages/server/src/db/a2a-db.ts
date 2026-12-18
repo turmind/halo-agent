@@ -23,6 +23,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { runMigrations, addColumnIfMissing, type Migration } from './migrate.js'
 import { applyCommitDurability } from './durability.js'
+import { restrictDbFileMode } from './file-mode.js'
 
 const CREATE_SQL = `
 CREATE TABLE IF NOT EXISTS a2a_tasks (
@@ -127,7 +128,9 @@ export const A2A_MIGRATIONS: Migration[] = [
 
 export function createA2ADb(globalDir: string): A2ADb {
   fs.mkdirSync(globalDir, { recursive: true })
-  const sqlite = new Database(path.join(globalDir, 'a2a.db'))
+  const dbPath = path.join(globalDir, 'a2a.db')
+  restrictDbFileMode(dbPath)
+  const sqlite = new Database(dbPath)
   sqlite.pragma('journal_mode = WAL')
   applyCommitDurability(sqlite, globalDir)
   sqlite.exec(CREATE_SQL)

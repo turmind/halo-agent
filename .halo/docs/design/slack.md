@@ -199,7 +199,7 @@ Channels/groups have no slash commands — a thread's context is already preserv
 
 ### Inbound
 
-Text, images (base64 attached to agent input for vision), files. All files are downloaded via the bot token and saved to the workspace media store.
+Text, images (base64 attached to agent input for vision), files. Files are downloaded via the bot token and saved to the workspace media store. The token goes only to Slack's file host: `downloadFile` (`api.ts`) requires https and the exact host `files.slack.com`. A remote file whose `url_private` is the app-supplied `external_url` on another host is not fetched: a `[Slack] skipping file download …` log line, and the agent gets the usual `[文件下载失败 …]` note.
 
 ### Outbound
 
