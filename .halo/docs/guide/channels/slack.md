@@ -118,7 +118,7 @@ If nothing happens, check the halo server logs (`~/.halo/global/logs/server.log`
 - **DMs** (channel id starts with `D`) — every message routes to the bot, no mention needed
 - **Channels / groups** — only `@`-mentions wake the bot up, plain messages are ignored
 - **Threads** — the bot replies in-thread; one halo session per thread, so a long thread stays in one conversation
-- **Files** — images go to the LLM as multimodal content; other files are saved under `<workspace>/.halo/assets/slack/inbound/<accountId>/<date>/`
+- **Files** — images go to the LLM as multimodal content; other files are saved under `<workspace>/.halo/assets/slack/inbound/<accountId>/<date>/`. Only files hosted by Slack (`files.slack.com`) are downloaded; a remote file linked from another service (e.g. a Google Drive share) shows up as a "download failed" note instead, so the bot token never leaves Slack
 - **After a server restart** — if the agent was mid-task when halo restarted, its reply still reaches the most recent conversation (DM or thread) the bot talked in (one per bot); other threads reconnect on their next message
 - **`bot_id` self-loop** — messages posted by any bot (including this one) are dropped, so the agent can't reply to itself
 
