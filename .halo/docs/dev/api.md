@@ -976,7 +976,7 @@ Resolves declared schema (from `models/<id>.yaml` `secrets:`, `skills/<id>/confi
           "hasValue": true,                        // any layer has a non-empty value
           "source": "global",                      // 'workspace' | 'global' | 'unset'
           "inheritedFromGlobal": false,            // true when scope=workspace + value came from global
-          "envMissing": []                         // names of <<X>> placeholders in the effective value whose env var is unset in the server process; names only, never values
+          "envMissing": []                         // names of <<X>> placeholders whose env var is unset or reserved for Halo credentials; names only, never values
         }
       ]
     }
@@ -987,7 +987,7 @@ Resolves declared schema (from `models/<id>.yaml` `secrets:`, `skills/<id>/confi
 }
 ```
 
-`<<ENV_NAME>>` references in stored values are returned **as literals** (the browser never sees the resolved env var). Secret values are masked (`AK****ST`); env-var refs pass through unmasked since they're not real secrets. `envMissing` lists the referenced variables that are unset in the server's `process.env` (empty when all are set or the value has no placeholder); the Settings page shows a warning for them.
+`<<ENV_NAME>>` references in stored values are returned **as literals** (the browser never sees the resolved env var). Secret values are masked (`AK****ST`); env-var refs pass through unmasked since they're not real secrets. `envMissing` lists referenced variables that are unset or [reserved for Halo's internal credentials](../guide/secrets-and-credentials.md#missing-env-var), even if a reserved variable is set. It is empty when every reference is set and eligible, or there is no placeholder; the Settings page shows a warning for unresolved references.
 
 ### PATCH `/api/settings`
 

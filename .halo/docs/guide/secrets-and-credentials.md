@@ -105,10 +105,12 @@ env vars (process.env.X) > workspace settings.yaml > global settings.yaml > sche
 
 ## Missing env var
 
-An unset variable is never replaced with an empty string. The `<<NAME>>` literal is kept, and Halo reports it where it can:
+Halo's own credentials are never expanded through settings references, from either global or workspace settings: `HALO_PASSWORD`, `HALO_JWT_SECRET`, `HALO_AGENTCORE_FRONT_TOKEN`, `HALO_NODE_TOKEN`, `HALO_NOTIFY_TOKEN`, and `HALO_EXT_BACKENDS`. They behave like unset variables even when present and emit a `[SettingsFile]` warning naming only the variable. This applies to AGENT.md, shell params, and server-side settings consumers; direct authentication and per-session credential injection are unchanged. Generic skill/provider env references still work, so the broader workspace-authorship gap described above remains.
+
+An unset or reserved variable is never replaced with an empty string. The `<<NAME>>` literal is kept, and Halo reports it where it can:
 
 - **Model provider credentials** (`<provider>.secrets.api_key`, `access_key_id` / `secret_access_key`): the request is never sent. Each turn ends at once with one error in the chat (and on channels), with no retries. The error names the provider, the field and the variable, e.g. `minimax api_key uses <<MINIMAX_API_KEY>>, but MINIMAX_API_KEY is not set in the Halo server's environment. …`, and says how to fix it. You can still open the session, list it and read its history. Only calling the model fails.
-- **Settings page**: a field whose value names an unset variable shows an amber warning under the input naming the variable. The check runs against the server process's environment, not your shell's.
+- **Settings page**: a field whose value names an unset or reserved variable shows an amber warning under the input naming the variable. The check runs against the server process's environment, not your shell's.
 - **AGENT.md placeholders** (own namespace): an unset env reference stays `<<EXAMPLE_KEY>>` in the rendered body and logs `[MdVars] Env var "EXAMPLE_KEY" not set — keeping <<EXAMPLE_KEY>> literal`.
 - **Skill placeholders**: activation keeps `{{caption-image.params.api_key}}` literal regardless of whether the env variable exists. At shell substitution time an unset env reference stays `<<EXAMPLE_KEY>>`; a request made with it generally fails remotely, often with only a generic 401.
 
