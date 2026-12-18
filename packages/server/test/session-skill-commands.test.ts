@@ -214,9 +214,24 @@ describe('skill rendering', () => {
     expect(message).toContain(`args=${args} root=${ws} channel=`)
   })
 
-  it('activate_skill renders the same ordinary params and preserves credentials', async () => {
+  it('activate_skill preserves every param, including ordinary values and unmarked credentials', async () => {
+    // A credential saved as an ordinary string must not become model-visible
+    // through model-initiated activation (the 2.4.9 behavior).
+    writeFileSync(join(ws, '.halo', 'settings.yaml'), [
+      'caption:', '  params:', '    api_key: unmarked-private-value',
+      '    max_files: 10', '    language: zh-CN', '    style: { value: concise }',
+      '    env_key: <<HALO_TEST_SKILL_KEY>>',
+    ].join('\n'))
+    writeFileSync(join(ws, '.halo', 'skills', 'caption', 'config.yaml'), 'params: []\n')
     const tool = createSkillTool([{ id: 'caption', name: 'Caption', description: '', path: join(ws, '.halo', 'skills', 'caption', 'SKILL.md') }], { workspaceRoot: ws })
-    expectRendered(await tool.callback({ skill_id: 'caption' }) as string)
+    const message = await tool.callback({ skill_id: 'caption' }) as string
+    expect(message).toContain('Max {{caption.params.max_files}} files per run; language={{caption.params.language}} style={{caption.params.style}}')
+    expect(message).toContain('key={{caption.params.api_key}} env={{caption.params.env_key}}')
+    expect(message).toContain('other={{other.params.language}}')
+    expect(message).toContain(`args= root=${ws} channel=`)
+    for (const value of ['unmarked-private-value', 'env-private-value', 'zh-CN', 'concise', 'Max 10']) {
+      expect(message).not.toContain(value)
+    }
   })
 })
 
