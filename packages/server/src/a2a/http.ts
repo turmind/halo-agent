@@ -74,12 +74,12 @@ function requestBuffer(rawUrl: string, opts: RequestOpts & { maxBytes: number })
     if (verdict) return Promise.reject(Object.assign(new Error(verdict), { code: 'A2A_URL_REFUSED' }))
   }
   const mod = url.protocol === 'https:' ? https : http
-  return new Promise((resolve, reject) => {
+  let deadline: NodeJS.Timeout | undefined
+  return new Promise<HttpBufferResult>((resolve, reject) => {
     const req = mod.request(url, {
       method: opts.method,
       headers: { ...(opts.body !== undefined ? { 'content-length': Buffer.byteLength(opts.body).toString() } : {}), ...opts.headers },
       lookup: guardedLookup(url, list),
-      timeout: opts.timeoutMs,
     }, (res) => {
       const chunks: Buffer[] = []
       let size = 0
@@ -91,11 +91,14 @@ function requestBuffer(rawUrl: string, opts: RequestOpts & { maxBytes: number })
       res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }))
       res.on('error', reject)
     })
-    req.on('timeout', () => req.destroy(new Error(`timeout after ${opts.timeoutMs}ms`)))
+    // An absolute deadline over DNS, connect, headers and body. The socket
+    // `timeout` option is only an idle timer: a peer trickling one byte at a
+    // time resets it forever and holds a push sender slot (push.ts CONCURRENCY).
+    deadline = setTimeout(() => req.destroy(new Error(`timeout after ${opts.timeoutMs}ms`)), opts.timeoutMs)
     req.on('error', reject)
     if (opts.body !== undefined) req.write(opts.body)
     req.end()
-  })
+  }).finally(() => clearTimeout(deadline))
 }
 
 /** `viaProxy`: go through the outbound proxy while it's on and the host isn't
