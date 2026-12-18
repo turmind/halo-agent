@@ -14,6 +14,7 @@ const ctx = (over: Partial<RenderContext> = {}): RenderContext => ({
   builtin: { args: '', workspace_root: '/ws', ...over.builtin },
   settings: over.settings ?? {},
   allowedNamespace: over.allowedNamespace,
+  secretParams: over.secretParams,
 })
 
 afterEach(() => {
@@ -71,6 +72,21 @@ describe('renderMdBody placeholder resolution', () => {
     }
     const out = renderMdBody('a={{s.params.a}} b={{s.params.b}}', ctx({ settings }))
     expect(out).toBe('a=expanded b=<<HALO_TEST_MD_VAR_MISSING>>')
+  })
+
+  it('skill rendering preserves secret/env values but renders ordinary scalars once', () => {
+    process.env.HALO_TEST_MD_VAR = 'expanded-private-value'
+    const settings = { skill: { params: {
+      limit: 10, enabled: false, style: { value: 'concise' },
+      credential: 'opaque-private-value', marked: { value: 'marked-private-value', secret: true },
+      env: 'prefix-<<HALO_TEST_MD_VAR>>', missingEnv: { value: '<<HALO_TEST_MD_VAR_MISSING>>' },
+      literal: '$1 {{skill.params.credential}}',
+    } } }
+    const out = renderMdBody(Object.keys(settings.skill.params).map((key) => `{{skill.params.${key}}}`).join('|'), ctx({
+      builtin: { args: 'argument' }, settings, allowedNamespace: 'skill',
+      secretParams: new Set(['skill.params.credential']),
+    }))
+    expect(out).toBe('10|false|concise|{{skill.params.credential}}|{{skill.params.marked}}|{{skill.params.env}}|{{skill.params.missingEnv}}|$1 {{skill.params.credential}}')
   })
 
   it('channel.* dotted built-ins resolve, empty when unset', () => {

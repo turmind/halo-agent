@@ -239,7 +239,7 @@ User command-line args additionally use the **standard** syntax `$ARGUMENTS` / `
 
 ### Settings paths (dotted)
 
-`{{<id>.params.<key>}}` looks up a declared param and substitutes its value. Only `params` paths are substituted — `secrets` paths and anything else (`general.*`, top-level keys) stay as literal text. The `<id>` is the namespace declared in `models/<provider>.yaml` or `skills/<skill-id>/config.yaml`.
+`{{<id>.params.<key>}}` looks up a param in the skill's own namespace. Ordinary values (e.g. language, style, a file limit) render into the body at activation, including readonly/text-only skills that never use a shell. Credentials marked `secret: true` in the schema or a self-describing settings value, and any value containing `<<ENV_NAME>>`, stay as qualified placeholders for `shell_exec` — their values never enter the model turn through skill rendering. Mark literal credentials as secret; arbitrary unmarked strings are ordinary text, not classified by guessing their contents. Only `params` paths are eligible — `secrets` paths, another skill's namespace, and anything else (`general.*`, top-level keys) stay literal.
 
 **Short form inside SKILL.md** — drop the namespace; activation auto-qualifies it for you:
 
@@ -253,7 +253,7 @@ Max `{{params.max_files}}` files per run.
 Files: {{args}}
 ```
 
-If the skill id is `nano-banana`, those become `{{nano-banana.params.base_url}}` / `{{nano-banana.params.api_key}}` / `{{nano-banana.params.max_files}}` before reaching the agent.
+If the skill id is `nano-banana`, the short forms are first qualified with that id. With the schema and settings below, the model receives `Call API https://api.nano-banana.example with key {{nano-banana.params.api_key}}` and `Max 10 files per run`: ordinary settings render, while the key remains a placeholder.
 
 **`<skill-dir>/config.yaml`** declares what's needed:
 
@@ -284,7 +284,7 @@ nano-banana:
 ### Resolution rules
 
 1. **Merge order**: workspace `<project>/.halo/settings.yaml` deep-merges over global `~/.halo/secrets/settings.yaml` (field-level merge, not block replacement)
-2. **Env vars**: `<<ENV_NAME>>` inside a value is replaced with `process.env.ENV_NAME` at render time. **If the env var is missing, the `<<ENV_NAME>>` literal is kept** so agents can see what's unset and the user can fix it
+2. **Credentials and env vars**: `secret: true` params and values containing `<<ENV_NAME>>` keep their qualified `{{<skill-id>.params.<key>}}` placeholder at activation. Env expansion occurs only when the value is used by `shell_exec`, not in the skill's model input. Missing or [reserved env vars](secrets-and-credentials.md#missing-env-var) stay `<<ENV_NAME>>` at shell time. Raw `<<ENV>>` text in SKILL.md is never expanded
 3. **Unknown placeholders** stay as-is (e.g. `{{foo}}`, `{{nano-banana.params.missing-key}}`); the server logs a `[MdVars]` line saying it left the placeholder as-is
 4. **Key charset**: `[\w-]`, hyphens allowed (e.g. `nano-banana`)
 
@@ -292,18 +292,18 @@ nano-banana:
 
 So settings.yaml can go to git or be shared:
 - `<<NANO_BANANA_KEY>>` only describes "there should be a key here", it doesn't expose the value
-- Deploy with `export NANO_BANANA_KEY=xxx`; the agent only sees the real value at render time
-- Unset env var → the agent sees the literal `<<NANO_BANANA_KEY>>`, making it obvious what's missing
+- Deploy with `export NANO_BANANA_KEY=xxx`; the skill's model input still contains `{{nano-banana.params.api_key}}`, and an eligible shell command receives the real value at execution time
+- Unset env var → the skill still shows the qualified params placeholder; shell substitution keeps `<<NANO_BANANA_KEY>>`, and the Settings page warns about the missing variable
 
 ### Two activation paths
 
 - Skill-as-command (`/review xxx`): `{{args}}` = the user's args
 - `activate_skill(skill_id)` tool: `{{args}}` = empty string
 
-Settings and env placeholders render identically either way.
+Both paths render ordinary own-skill settings and preserve credential/env-backed params; neither inlines those credentials into the model turn. User args and rendered values are inserted once as data, never rescanned for placeholders.
 
 ### AGENT.md placeholders
 
-AGENT.md runs through the same renderer; on session start, placeholders in the agent personality are substituted before injection. Useful for wiring API config into an agent ("You use `{{weather-skill.params.endpoint}}`"). AGENT.md must use the **fully-qualified** form (no short-form rewrite happens here — that's a skill-only convenience).
+AGENT.md uses the same renderer but resolves only the agent's own fully-qualified namespace on session start, including eligible env references (unlike skill bodies). For agent id `weather`, use `{{weather.params.endpoint}}`, not another skill's params. No short-form rewrite happens here — that's a skill-only convenience. AGENT.md's existing own-namespace behavior is unchanged.
 
 Implementation: [md-vars.ts](../../../packages/server/src/prompts/md-vars.ts) `renderMdBody` — the shared entry point for both skill and agent rendering.

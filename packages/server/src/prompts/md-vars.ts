@@ -68,6 +68,9 @@ export interface RenderContext {
    * the allowedNamespace.
    */
   allowedNamespace?: string
+  /** Present for skill bodies: render ordinary params, but preserve these
+   *  schema-declared secrets, self-described secrets and all env references. */
+  secretParams?: ReadonlySet<string>
 }
 
 /** Deep merge: override wins, per-key recursive. */
@@ -194,6 +197,13 @@ export function renderMdBody(body: string, ctx: RenderContext): string {
       return match
     }
     const str = typeof leaf === 'string' ? leaf : String(leaf)
+    if (ctx.secretParams) {
+      // Skill text needs ordinary params (including readonly/text-only skills),
+      // but credentials and env-backed values belong at shell execution time.
+      const markedSecret = typeof raw === 'object' && raw !== null && 'secret' in raw && raw.secret === true
+      if (ctx.secretParams.has(name) || markedSecret || str.search(ENV_PATTERN) !== -1) return match
+      return str
+    }
     return substituteEnv(str)
   })
 }
@@ -238,13 +248,28 @@ export async function buildRenderContext(opts: {
   workspaceRoot?: string
   workingDir?: string | null
   agentName?: string
+  /** Skill bodies render only their own non-secret, non-env params. */
+  skillId?: string
   /** Channel origin — surfaced to skills as `{{channel.type}}` /
    *  `{{channel.account_id}}` / `{{channel.chat_id}}`. */
   channel?: { type: string; accountId: string; chatId?: string }
 }): Promise<RenderContext> {
   const userMd = await readUserMd(opts.workspaceRoot)
   const settings = await loadMergedSettings(opts.workspaceRoot)
+  let secretParams: Set<string> | undefined
+  if (opts.skillId) {
+    // Load only for skill activation, not every AGENT.md render. Schema file
+    // parsing is mtime-cached by settings-schema, as for shell-time masking.
+    const { loadSettingsSchema } = await import('../settings-schema.js')
+    secretParams = new Set(loadSettingsSchema(opts.workspaceRoot)
+      .filter((section) => section.namespaceId === opts.skillId)
+      .flatMap((section) => section.fields
+        .filter((field) => field.kind === 'param' && field.secret === true)
+        .map((field) => `${section.namespaceId}.params.${field.key}`)))
+  }
   return {
+    allowedNamespace: opts.skillId,
+    secretParams,
     builtin: {
       args: opts.args ?? '',
       workspace_root: opts.workspaceRoot ?? '',

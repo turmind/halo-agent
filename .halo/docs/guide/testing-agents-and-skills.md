@@ -92,7 +92,7 @@ If the card is missing, the agent didn't decide to use the skill — see "Common
 
 ### 5. Verify placeholders rendered
 
-If your SKILL.md references `{{params.api_key}}` (short form, auto-qualified to `{{<skill-id>.params.api_key}}` at activation) or `<<EXAMPLE_KEY>>`, inspect the tool-call output (expand the card). The rendered body should show the real value (or, if the env var is unset, the literal `<<EXAMPLE_KEY>>` — that's intentional, see [secrets-and-credentials.md](secrets-and-credentials.md#missing-env-var)).
+Inspect the `activate_skill` output (expand the card): ordinary params such as `{{params.max_files}}` should show their configured value (e.g. `10`). A param marked `secret: true` or whose value contains an env reference must instead remain `{{<skill-id>.params.api_key}}`, whether that env var is set or not. Slash skills use the same rule. Neither path expands raw `<<EXAMPLE_KEY>>` text in SKILL.md; keep env references in settings values and use params in the body. Credential/env values resolve only at `shell_exec` time, subject to access checks; see [secrets-and-credentials.md](secrets-and-credentials.md#missing-env-var).
 
 ---
 

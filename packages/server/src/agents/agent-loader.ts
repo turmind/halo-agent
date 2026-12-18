@@ -353,21 +353,15 @@ export function createSkillTool(skills: SkillMeta[], ctx: SkillToolContext = {})
           (_m, key: string) => `{{${skill_id}.params.${key}}}`,
         )
 
-        // Render built-in {{placeholders}} only — keep {{<id>.params.*}} as-is so
-        // secrets don't leak into model context. They get substituted at shell_exec
-        // time inside workspace-tools.
+        // Render ordinary params and built-ins; credentials and env references
+        // stay qualified placeholders for shell_exec, as in slash activation.
         const { buildRenderContext, renderMdBody } = await import('../prompts/md-vars.js')
         const renderCtx = await buildRenderContext({
           workspaceRoot: ctx.workspaceRoot,
           workingDir: ctx.workingDir ?? null,
           agentName: ctx.agentName,
+          skillId: skill_id,
         })
-        renderCtx.settings = {}
-        // Restrict any leftover `{{<x>.params.<y>}}` placeholder to this
-        // skill's own namespace — the body got short-form-rewritten just
-        // above, but a hand-written long form pointing at someone else's
-        // params should not silently render at shell_exec time later.
-        renderCtx.allowedNamespace = skill_id
         const renderedBody = renderMdBody(qualifiedBody, renderCtx)
 
         let resources = ''
