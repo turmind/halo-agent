@@ -236,6 +236,7 @@ export interface SkillMeta {
   path: string
   command?: string
   requiresAccess?: 'full' | 'workspace' | 'readonly'
+  disableModelInvocation?: boolean
 }
 
 /** Rank for `accessLevel` ordering. Skill with `requiresAccess` is
@@ -262,13 +263,16 @@ export const ACCESS_RANK: Record<'readonly' | 'workspace' | 'full' | 'observer',
  *     (full / undefined), nothing is filtered on this axis.
  *   - skill's `disable-model-invocation: true` → excluded from the model
  *     entirely (it stays a usable slash command via scanSkillDescriptors, but
- *     the model neither sees it nor can auto-activate it).
+ *     the model neither sees it nor can auto-activate it). `includeUserOnly`
+ *     retains these for shell namespace checks; callers must filter them out
+ *     before building model metadata/tools.
  */
 export async function loadSkillMetadata(
   skillIds: string[],
   workspaceRoot?: string,
   disabledSet?: Set<string>,
   accessLevel?: 'readonly' | 'workspace' | 'full' | null,
+  includeUserOnly = false,
 ): Promise<SkillMeta[]> {
   const sessionRank = accessLevel ? ACCESS_RANK[accessLevel] : ACCESS_RANK.full
   const result: SkillMeta[] = []
@@ -283,8 +287,9 @@ export async function loadSkillMetadata(
       // `disable-model-invocation`: the skill stays a usable slash command
       // (scanSkillDescriptors still registers it) but is NOT injected into the
       // model's <available_skills> / activate_skill list — so the model can't
-      // auto-activate it; only an explicit user command reaches it.
-      if (disableModelInvocation) continue
+      // auto-activate it; only an explicit user command reaches it. Credential
+      // namespace checks include these skills so their slash commands still work.
+      if (disableModelInvocation && !includeUserOnly) continue
       result.push({
         id: skillId,
         name: name ?? skillId,
@@ -292,6 +297,7 @@ export async function loadSkillMetadata(
         path: mdPath,
         command,
         requiresAccess,
+        disableModelInvocation,
       })
     } catch { /* skip */ }
   }

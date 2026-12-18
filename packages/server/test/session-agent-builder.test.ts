@@ -1,11 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SessionManager } from '../src/agents/session-manager.js'
 import { agentSessions } from '../src/db/schema.js'
 import { toggleDisabled } from '../src/db/index.js'
 import { setNodeHub } from '../src/nodes/hub.js'
+import type { ToolDef } from '../src/agents/bedrock-agent.js'
+import * as sandbox from '../src/tools/sandbox.js'
 
 /**
  * INTEGRATION coverage for SessionAgentBuilder, the agent-construction pipeline
@@ -52,6 +54,72 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(ws, { recursive: true, force: true })
+})
+
+describe('credential namespaces — skill access gates', () => {
+  const globalSettings = () => join(homedir(), '.halo', 'secrets', 'settings.yaml')
+
+  beforeEach(() => {
+    writeAgent('credential-agent', ['name: Credentials', ...ANTHROPIC_MODEL, 'tools: [shell_exec]', 'skills: [open-skill, full-skill, user-skill, disabled-skill]'])
+    for (const id of ['open-skill', 'full-skill', 'user-skill', 'disabled-skill']) {
+      const dir = join(ws, '.halo', 'skills', id)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'SKILL.md'), [
+        '---', `name: ${id}`, `command: /${id}`,
+        ...(id === 'full-skill' ? ['requiresAccess: full'] : []),
+        ...(id === 'user-skill' ? ['disable-model-invocation: true'] : []),
+        '---', 'Use {{params.key}}',
+      ].join('\n'))
+    }
+    mkdirSync(join(homedir(), '.halo', 'secrets'), { recursive: true })
+    writeFileSync(globalSettings(), [
+      'open-skill:\n  params:\n    key: global-open',
+      'full-skill:\n  params:\n    key: full-private',
+      'user-skill:\n  params:\n    key: <<HALO_TEST_CREDENTIAL_KEY>>',
+      'disabled-skill:\n  params:\n    key: disabled-private',
+    ].join('\n'))
+    writeFileSync(join(ws, '.halo', 'settings.yaml'), 'open-skill:\n  params:\n    key: <<HALO_TEST_OVERLAY_KEY>>\n')
+    vi.stubEnv('HALO_TEST_CREDENTIAL_KEY', 'global-env-value')
+    vi.stubEnv('HALO_TEST_OVERLAY_KEY', 'workspace-env-value')
+    vi.spyOn(sandbox, 'getSandboxBackend').mockReturnValue('bwrap')
+    vi.spyOn(sandbox, 'sandboxExec').mockResolvedValue({ stdout: '', stderr: '' })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    rmSync(globalSettings(), { force: true })
+  })
+
+  it.each([null, 'workspace', 'readonly'] as const)('substitution follows skill access at level %s', async (level) => {
+    const sm = new SessionManager(ws)
+    sm.getDb().insert(agentSessions).values({
+      id: 'credentials', parentId: null, agentId: 'credential-agent', agentName: 'Credentials',
+      description: '', workingDir: null, accessLevel: level,
+      createdAt: 1000, updatedAt: 1000, stoppedAt: null, archivedAt: null,
+    }).run()
+    toggleDisabled(sm.getDb(), 'skill', 'disabled-skill', 'workspace')
+    expect(await sm.getSessionContext('credentials')).not.toBeNull()
+    const agent = sm.sessions.get('credentials')!.agent as unknown as { tools: ToolDef[] }
+    const shell = agent.tools.find((tool) => tool.name === 'shell_exec')!
+    const command = 'echo {{open-skill.params.key}} {{full-skill.params.key}} {{user-skill.params.key}} {{disabled-skill.params.key}}'
+    await shell.callback({ command })
+    const sent = vi.mocked(sandbox.sandboxExec).mock.calls[0][0]
+    if (level === 'readonly') {
+      expect(sent).toBe(command)
+    } else {
+      expect(sent).toContain('workspace-env-value')
+      expect(sent).toContain('global-env-value')
+      expect(sent).toContain(level === null ? 'full-private' : '{{full-skill.params.key}}')
+      expect(sent).toContain('{{disabled-skill.params.key}}')
+      if (level === 'workspace') expect(sent).not.toContain('full-private')
+    }
+    // User-only skills retain shell params without entering the model skill list.
+    const prompt = sm.getSessionSystemPrompt('credentials')!
+    expect(prompt).not.toContain('<id>user-skill</id>')
+    expect(prompt.includes('<id>full-skill</id>')).toBe(level === null)
+    expect(prompt).not.toContain('<id>disabled-skill</id>')
+  })
 })
 
 describe('buildAgentInstance — model config + tool whitelist', () => {

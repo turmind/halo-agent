@@ -9,10 +9,9 @@ import { MissingEnvCredentialError } from './model-error.js'
 import {
   loadAgentYaml, loadSkillMetadata, buildSkillPrompt, createSkillTool, filterTools,
   scanAvailableAgents, isTeamMember, canDelegate, agentSourceDir,
-  type AgentYamlConfig, type ScannedAgent,
+  type AgentYamlConfig, type ScannedAgent, type SkillMeta,
 } from './agent-loader.js'
 import { getDisabledSet, type HaloDb } from '../db/index.js'
-import { isSkillDisabled } from './skill-sources.js'
 import { GOAL_AGENT_ID } from './goal-mode.js'
 import { buildA2ATools } from '../a2a/outbound.js'
 import { buildNodeTools } from '../nodes/tools.js'
@@ -112,15 +111,21 @@ export class SessionAgentBuilder {
     // yaml `tools:` whitelist + matching session tools). Skill tools come
     // later inside `composeSystemPrompt` so the prompt and tool set both
     // pick up the same allowed skill list.
+    // Credential namespaces must obey the same disabled/access gates as skills.
+    // User-only slash skills still need params even though the model can't auto-activate them.
+    const credentialSkills = await loadSkillMetadata(
+      yamlConfig?.skills ?? [], this.host.workspaceRoot, getDisabledSet(this.db, 'skill'), accessLevel, true,
+    )
     const { workspaceTools, sessionTools, allowedNamespaces } = this.resolveBaseToolSet({
       agentId, sessionId, modelId, accessLevel, yamlConfig,
-    })
+    }, credentialSkills.map((skill) => skill.id))
 
     // Compose the system prompt + matching skill tools + the MD-file
     // manifest used by /context. All MD/prompt loading is encapsulated
     // here so the orchestrator just consumes the result.
     const promptResult = await this.composeSystemPrompt({
       agentId, sessionId, isRoot, workingDir, yamlConfig, accessLevel,
+      skillMeta: credentialSkills.filter((skill) => !skill.disableModelInvocation),
       workspaceToolNames: workspaceTools.map((t) => t.name),
       sessionToolNames: sessionTools.map((t) => t.name),
     })
@@ -186,16 +191,13 @@ export class SessionAgentBuilder {
     modelId: string
     accessLevel: 'readonly' | 'workspace' | null
     yamlConfig: AgentYamlConfig | null
-  }): { workspaceTools: ToolDef[]; sessionTools: ToolDef[]; allowedNamespaces: Set<string> } {
+  }, credentialSkills: string[] = []): { workspaceTools: ToolDef[]; sessionTools: ToolDef[]; allowedNamespaces: Set<string> } {
     const { agentId, sessionId, modelId, accessLevel, yamlConfig } = args
 
-    // Build the namespace whitelist for shell_exec param substitution:
-    //   - the agent's own id (so its own params resolve)
-    //   - every skill id the agent declares — but only those still active
-    //     after the workspace's disabled-skills filter.
-    const skillDisabled = getDisabledSet(this.db, 'skill')
-    const declaredSkills = (yamlConfig?.skills ?? []).filter((id) => !isSkillDisabled(skillDisabled, id))
-    const allowedNamespaces = new Set<string>([agentId, ...declaredSkills])
+    // These skills have passed the disabled and requiresAccess checks above.
+    // This is a capability filter, not an admin grant: workspace agent/skill
+    // files remain editable, so credential provenance needs a separate policy.
+    const allowedNamespaces = new Set<string>([agentId, ...credentialSkills])
 
     const imageOverride = (yamlConfig?.model as Record<string, unknown> | undefined)?.image as boolean | undefined
     // No token outside a full server boot (CLI/TUI loop, AgentCore): no env, no hint.
@@ -288,6 +290,7 @@ export class SessionAgentBuilder {
     accessLevel: 'readonly' | 'workspace' | null
     workspaceToolNames: string[]
     sessionToolNames: string[]
+    skillMeta: SkillMeta[]
   }): Promise<{
     systemPrompt: string
     skillTools: ToolDef[]
@@ -393,23 +396,15 @@ export class SessionAgentBuilder {
       }
     }
 
-    // Progressive skill loading + matching skill tools.
+    // Reuse the namespace snapshot so access gates cannot drift between loads.
     const skillTools: ToolDef[] = []
-    if (yamlConfig?.skills && yamlConfig.skills.length > 0) {
-      const skillDisabled = getDisabledSet(this.db, 'skill')
-      // Pass session access level so skills with `requiresAccess: full`
-      // are hidden from readonly/workspace channels (cron-management is
-      // admin-only, e.g.).
-      const skillAccess = accessLevel ?? 'full'
-      const skillMeta = await loadSkillMetadata(yamlConfig.skills, this.host.workspaceRoot, skillDisabled, skillAccess)
-      systemPrompt += buildSkillPrompt(skillMeta)
-      if (skillMeta.length > 0) {
-        skillTools.push(createSkillTool(skillMeta, {
-          workspaceRoot: this.host.workspaceRoot,
-          workingDir: workingDir ?? null,
-          agentName: yamlConfig.name ?? agentId,
-        }))
-      }
+    systemPrompt += buildSkillPrompt(args.skillMeta)
+    if (args.skillMeta.length > 0) {
+      skillTools.push(createSkillTool(args.skillMeta, {
+        workspaceRoot: this.host.workspaceRoot,
+        workingDir: workingDir ?? null,
+        agentName: yamlConfig?.name ?? agentId,
+      }))
     }
 
     // Tail-append the explicit tool list so the model can see the legal set
