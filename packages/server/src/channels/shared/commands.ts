@@ -138,6 +138,11 @@ export function findActiveSessionId(
   if (override && override.startsWith(sessionPrefix)) {
     if (sm.getSessionById(override)) return override
     activeOverrides.delete(userId)
+  } else if (override) {
+    // A foreign override (set via `/session switch` while the account was
+    // full, before a downgrade) is no longer addressable — drop it rather
+    // than keep it for a later upgrade to revive.
+    activeOverrides.delete(userId)
   }
 
   const latest = sm.findLatestByPrefix(sessionPrefix)

@@ -15,6 +15,8 @@ import { scanAvailableAgents } from '../../agents/agent-loader.js'
 import { getDisabledSet, getWorkspaceDb } from '../../db/index.js'
 import { hasWorkspaceHalo } from '../../init.js'
 import { readGoalState, resolveGoalRoute } from '../../agents/goal-mode.js'
+import { agentSessions } from '../../db/schema.js'
+import { eq } from 'drizzle-orm'
 import { t, getLang } from '../shared/i18n.js'
 
 import { sessionPrefix as buildSessionPrefix } from '../shared/session-prefix.js'
@@ -37,8 +39,23 @@ function buildWebSessionPrefix(accountId: string): string {
  * the `session` frame names it, so re-attach / history / stop must reach it.
  */
 export function canAddressSession(account: WebAccount, sessionId: string): boolean {
+  if (account.accessLevel === 'full') return true
   const prefix = buildWebSessionPrefix(account.accountId)
-  return account.accessLevel === 'full' || sessionId.startsWith(prefix) || isOwnGoalSession(account, sessionId, prefix)
+  if (sessionId.includes('>')) return isOwnSubSession(account, sessionId, prefix)
+  return sessionId.startsWith(prefix) || isOwnGoalSession(account, sessionId, prefix)
+}
+
+/** A hierarchical id (`root>…>leaf`) is addressable only when its row really
+ *  is that child: SessionManager.createSession mints `<parentId>>seg`, so the
+ *  row's parentId must equal the id minus its leaf. Session logs are named by
+ *  the leaf alone (session-store fileSegment), so without this a forged ROOT
+ *  `web_<me>_x><victimLeaf>` passed the prefix check and aliased another
+ *  session's log. DB read only for a `>` id; same workspace pinning as below. */
+function isOwnSubSession(account: WebAccount, sessionId: string, prefix: string): boolean {
+  if (!sessionId.startsWith(prefix) || !hasWorkspaceHalo(account.workspacePath)) return false
+  const row = getWorkspaceDb(account.workspacePath).db.select({ parentId: agentSessions.parentId })
+    .from(agentSessions).where(eq(agentSessions.id, sessionId)).get()
+  return row?.parentId === sessionId.slice(0, sessionId.lastIndexOf('>'))
 }
 
 /** DB read only for a `goal_` id, never on the common path. Non-full tokens
@@ -101,9 +118,13 @@ export function createWebChannel(deps: {
   const { registry, db } = deps
   const activeOverrides = new Map<string, string>()
 
-  function getActiveSessionId(sm: ReturnType<SessionManagerRegistry['getOrCreate']>, accountId: string): string | undefined {
-    const prefix = buildWebSessionPrefix(accountId)
-    return findActiveSessionId(sm, accountId, prefix, activeOverrides, 'full') ?? undefined
+  /** The account's implicit session, judged at its CURRENT access level (an
+   *  override set while it was full stops counting after a downgrade) and
+   *  through the same ownership gate as an explicit `sessionId`. */
+  function getActiveSessionId(sm: ReturnType<SessionManagerRegistry['getOrCreate']>, account: WebAccount): string | undefined {
+    const prefix = buildWebSessionPrefix(account.accountId)
+    const id = findActiveSessionId(sm, account.accountId, prefix, activeOverrides, account.accessLevel)
+    return id && canAddressSession(account, id) ? id : undefined
   }
 
   /**
@@ -294,13 +315,21 @@ export function createWebChannel(deps: {
     if (sessionId) {
       sessionExists = !!sm.getSessionById(sessionId)
     } else {
-      sessionId = getActiveSessionId(sm, account.accountId)
+      sessionId = getActiveSessionId(sm, account)
       sessionExists = !!sessionId
     }
     if (!sessionId) {
       sessionId = `${prefix}${Date.now().toString(36)}`
     }
     if (!sessionExists) {
+      // Only SessionManager.createSession(parentId) mints `a>b` ids. A ROOT
+      // created under a hierarchical id would share its leaf's log file
+      // (session-store fileSegment) with another session; non-full tokens
+      // already get 403 at the route (canAddressSession), this covers full.
+      if (sessionId.includes('>')) {
+        yield sseData({ type: 'error', error: 'Invalid session id: sub-session ids are minted by their parent session' })
+        return
+      }
       // agentId resolved by priority (highest non-disabled, non-internal agent wins);
       // explicit opts.agentId takes precedence (ACP / admin panel).
       // agentName omitted → createSession resolves the real agent.yaml `name`.
@@ -379,7 +408,7 @@ export function createWebChannel(deps: {
     if (!req.ok) return false
 
     const sm = registry.getOrCreate(req.workspace)
-    const sessionId = opts?.sessionId ?? getActiveSessionId(sm, req.account.accountId)
+    const sessionId = opts?.sessionId ?? getActiveSessionId(sm, req.account)
     if (!sessionId) return false
 
     // Manual /compact has no turn in flight — cancelling it is the whole stop
@@ -399,7 +428,7 @@ export function createWebChannel(deps: {
     if (!req.ok) return null
 
     const sm = registry.getOrCreate(req.workspace)
-    const sessionId = opts?.sessionId ?? getActiveSessionId(sm, req.account.accountId)
+    const sessionId = opts?.sessionId ?? getActiveSessionId(sm, req.account)
     if (!sessionId) return null
 
     // When the caller addressed a specific sessionId, verify it actually
@@ -481,7 +510,7 @@ export function createWebChannel(deps: {
     }
 
     const sm = registry.getOrCreate(req.workspace)
-    const sessionId = opts?.sessionId ?? getActiveSessionId(sm, req.account.accountId)
+    const sessionId = opts?.sessionId ?? getActiveSessionId(sm, req.account)
     if (!sessionId) {
       yield sseData({ type: 'error', error: 'No active session' })
       return
