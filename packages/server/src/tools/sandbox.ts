@@ -9,7 +9,7 @@ import { exec, execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import path from 'node:path'
 import { homedir } from 'node:os'
-import { accessSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { accessSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { NOTIFY_SHELL_ENV, type ExtensionBackendIsolation } from '@turmind/halo-core/protocol'
 import { cleanChildEnv, outboundProxyEnv } from '../child-env.js'
 
@@ -478,8 +478,12 @@ function resolvedLists(): { hiddenDirs: string[]; hiddenFiles: string[]; writabl
   return _resolvedLists
 }
 
+function comparablePath(p: string): string {
+  return process.platform === 'darwin' || process.platform === 'win32' ? p.toLowerCase() : p
+}
+
 function isUnder(p: string, dir: string): boolean {
-  return p === dir || p.startsWith(dir.endsWith('/') ? dir : dir + '/')
+  return p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep)
 }
 
 /**
@@ -630,23 +634,33 @@ export function buildBackendBwrapArgs(writableDirs: string[], cwd: string): stri
  * (the file being written). The returned path is what the caller should
  * actually operate on, so check-and-use agree.
  */
-function realpathBounded(filePath: string): string {
+function realpathBounded(filePath: string, linksLeft = 40): string {
   let prefix = path.resolve(filePath)
   const tail: string[] = []
-  // Walk up until we hit a component that exists on disk.
-  while (!existsSync(prefix)) {
-    const parent = path.dirname(prefix)
-    if (parent === prefix) break // reached filesystem root
-    tail.unshift(path.basename(prefix))
-    prefix = parent
+  // lstat sees dangling links; existsSync follows them and mistakes them for
+  // missing leaves, allowing a later writeFile to create an unchecked target.
+  while (true) {
+    let stat: ReturnType<typeof lstatSync>
+    try {
+      stat = lstatSync(prefix)
+    } catch (err) {
+      const parent = path.dirname(prefix)
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || parent === prefix) throw err
+      tail.unshift(path.basename(prefix))
+      prefix = parent
+      continue
+    }
+    if (stat.isSymbolicLink()) {
+      if (linksLeft === 0) throw new Error(`Access denied: cannot resolve symlink "${filePath}"`)
+      try { return path.join(realpathSync(prefix), ...tail) } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+      }
+      const target = path.resolve(realpathSync(path.dirname(prefix)), readlinkSync(prefix))
+      return path.join(realpathBounded(target, linksLeft - 1), ...tail)
+    }
+    // No lexical fallback: an unresolvable existing ancestor is not safe.
+    return path.join(realpathSync(prefix), ...tail)
   }
-  let realPrefix: string
-  try {
-    realPrefix = realpathSync(prefix)
-  } catch {
-    realPrefix = prefix // race: vanished between existsSync and realpath
-  }
-  return tail.length > 0 ? path.join(realPrefix, ...tail) : realPrefix
 }
 
 /**
@@ -671,7 +685,7 @@ export function assertPathAllowed(filePath: string, opts: SandboxOptions, write 
   const wsRoot = realpathBounded(opts.workspaceRoot)
   const inWorkspace = isUnder(resolved, wsRoot)
 
-  if ((inWorkspace && isHiddenWorkspacePath(resolved, wsRoot)) || isHiddenHostPath(resolved)) {
+  if (isHiddenWorkspacePath(resolved, wsRoot) || isHiddenHostPath(resolved)) {
     throw new Error(`Access denied: "${filePath}" is outside the allowed sandbox paths`)
   }
   if (!write) return resolved
@@ -687,7 +701,8 @@ export function assertPathAllowed(filePath: string, opts: SandboxOptions, write 
  *  absolute-path read routes (routes/files.ts /fs/raw · /fs/stat · /fs/browse). */
 export function isHiddenHostPath(resolved: string): boolean {
   const { hiddenDirs, hiddenFiles } = resolvedLists()
-  return hiddenFiles.includes(resolved) || hiddenDirs.some((d) => isUnder(resolved, d))
+  const compared = comparablePath(resolved)
+  return hiddenFiles.some((f) => comparablePath(f) === compared) || hiddenDirs.some((d) => isUnder(compared, comparablePath(d)))
 }
 
 /**
@@ -753,16 +768,11 @@ export function seatbeltEnv(proxyEnv: Record<string, string> = outboundProxyEnv(
  *  into these paths lands here too. Exported for `GET /web/file`, which
  *  serves workspace files to token holders and must honor the same table. */
 export function isHiddenWorkspacePath(resolved: string, wsRoot: string): boolean {
+  const compared = comparablePath(resolved)
   for (const rel of WORKSPACE_HIDDEN_FILES) {
-    if (resolved === path.join(wsRoot, rel)) return true
+    if (compared === comparablePath(path.join(wsRoot, rel))) return true
   }
-  for (const rel of WORKSPACE_HIDDEN_DIRS) {
-    const dir = path.join(wsRoot, rel)
-    // path.sep, not '/': /web/file relies on this on every platform (the
-    // tool sandbox itself is inert on Windows, see dev/tools.md).
-    if (resolved === dir || resolved.startsWith(dir + path.sep)) return true
-  }
-  return false
+  return WORKSPACE_HIDDEN_DIRS.some((rel) => isUnder(compared, comparablePath(path.join(wsRoot, rel))))
 }
 
 // ── Injection-safe `bash -c` argv builders ──────────────────────────

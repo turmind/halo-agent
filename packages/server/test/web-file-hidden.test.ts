@@ -6,6 +6,7 @@ import { createChannelDb, type ChannelDb } from '../src/db/channel-db.js'
 import { insertAccount } from '../src/channels/shared/accounts.js'
 import { createWebRoutes } from '../src/routes/web.js'
 import type { WebChannel } from '../src/channels/web/handler.js'
+import { setSandboxHiddenPaths, DEFAULT_HIDDEN_DIRS, DEFAULT_HIDDEN_FILES } from '../src/tools/sandbox.js'
 
 /**
  * Contract: `GET /web/file` honors the workspace-relative hidden table the
@@ -93,6 +94,27 @@ describe.each([
 })
 
 describe('GET /web/file hidden check runs on the realpath', () => {
+  it.each([RO_TOKEN, FULL_TOKEN])('refuses host-hidden files and aliases inside a broad workspace (%s)', async (token) => {
+    const hiddenDir = path.join(ws, 'host-private')
+    const hiddenFile = path.join(ws, 'host-credentials')
+    fs.mkdirSync(hiddenDir, { recursive: true })
+    fs.writeFileSync(path.join(hiddenDir, 'key'), 'private')
+    fs.writeFileSync(hiddenFile, 'private')
+    const alias = `host-alias-${token}`
+    fs.symlinkSync(hiddenFile, path.join(ws, alias))
+    setSandboxHiddenPaths([...DEFAULT_HIDDEN_DIRS, hiddenDir], [...DEFAULT_HIDDEN_FILES, hiddenFile])
+    try {
+      for (const p of ['host-private/key', 'host-credentials', alias]) {
+        const res = await get(p, token)
+        expect(res.status).toBe(403)
+        expect(await res.json()).toEqual({ error: 'path is not accessible' })
+      }
+      expect((await get('note.txt', token)).status).toBe(200)
+    } finally {
+      setSandboxHiddenPaths(DEFAULT_HIDDEN_DIRS, DEFAULT_HIDDEN_FILES)
+    }
+  })
+
   it('a symlink inside the workspace pointing into .halo/sessions is refused too', async () => {
     // The lexical path (`peek.json`) isn't in the table; only the resolved
     // target is — pins that the check consults `real`, not `resolved`.

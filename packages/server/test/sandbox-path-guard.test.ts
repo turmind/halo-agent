@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { assertPathAllowed, buildBwrapArgs, buildSeatbeltProfile, setSandboxHiddenPaths, DEFAULT_HIDDEN_DIRS, DEFAULT_HIDDEN_FILES, type SandboxOptions } from '../src/tools/sandbox.js'
+import { assertPathAllowed, isHiddenHostPath, isHiddenWorkspacePath, buildBwrapArgs, buildSeatbeltProfile, setSandboxHiddenPaths, DEFAULT_HIDDEN_DIRS, DEFAULT_HIDDEN_FILES, type SandboxOptions } from '../src/tools/sandbox.js'
 
 // The module defaults — restored after tests that swap the lists.
 const DEFAULT_DIRS = DEFAULT_HIDDEN_DIRS
@@ -96,6 +96,37 @@ describe('assertPathAllowed symlink boundary', () => {
     const resolved = assertPathAllowed(target, opts('workspace'), true)
     // realpath of the existing prefix (workspace) + the not-yet-existing tail.
     expect(resolved).toBe(path.join(fs.realpathSync(workspace), 'newdir', 'new.txt'))
+  })
+
+  it.each(['leaf', 'ancestor'])('denies a write through a dangling %s symlink outside the workspace', (kind) => {
+    const link = path.join(workspace, 'pending')
+    const target = path.join(outside, 'not-created')
+    fs.symlinkSync(target, link)
+    expect(() => assertPathAllowed(kind === 'leaf' ? link : path.join(link, 'child.txt'), opts('workspace'), true))
+      .toThrow(/outside the allowed sandbox/)
+    expect(fs.existsSync(target)).toBe(false)
+  })
+
+  it('resolves a dangling relative symlink inside the workspace without blocking legitimate creation', () => {
+    const link = path.join(workspace, 'pending')
+    fs.symlinkSync('newdir/file.txt', link)
+    expect(assertPathAllowed(link, opts('workspace'), true))
+      .toBe(path.join(fs.realpathSync(workspace), 'newdir/file.txt'))
+  })
+
+  it('resolves a relative dangling link from its canonical parent, not the lexical parent alias', () => {
+    const dir = path.join(outside, 'dir')
+    fs.mkdirSync(dir)
+    fs.symlinkSync(dir, path.join(workspace, 'alias'))
+    fs.symlinkSync('../not-created', path.join(dir, 'pending'))
+    expect(() => assertPathAllowed(path.join(workspace, 'alias', 'pending'), opts('workspace'), true))
+      .toThrow(/outside the allowed sandbox/)
+  })
+
+  it('fails closed on a symlink cycle', () => {
+    fs.symlinkSync('b', path.join(workspace, 'a'))
+    fs.symlinkSync('a', path.join(workspace, 'b'))
+    expect(() => assertPathAllowed(path.join(workspace, 'a'), opts('workspace'), true)).toThrow()
   })
 
   it('denies a write target whose existing parent is a symlink escaping out', () => {
@@ -384,5 +415,35 @@ describe('buildSeatbeltProfile', () => {
     expect(p).not.toContain(q(fs.realpathSync(workspace)) + ')')
     expect(p).not.toContain(q(path.join(fs.realpathSync(root), 'rw')))
     expect(p).toContain('(subpath "/private/tmp")')
+  })
+})
+
+describe('hidden path case comparisons', () => {
+  afterEach(() => { vi.restoreAllMocks(); setSandboxHiddenPaths(DEFAULT_DIRS, DEFAULT_FILES) })
+
+  it.each(['darwin', 'win32'] as const)('case-folds both hidden tables on %s while keeping segment boundaries', (platform) => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+    const home = os.homedir()
+    expect(isHiddenHostPath(path.join(home, '.halo/SECRETS/config.yaml'))).toBe(true)
+    expect(isHiddenHostPath(path.join(home, '.GIT-CREDENTIALS'))).toBe(true)
+    expect(isHiddenHostPath(path.join(home, '.halo/SECRETS-other/config.yaml'))).toBe(false)
+    expect(isHiddenWorkspacePath(path.join(home, '.HALO/SESSIONS/a.json'), home)).toBe(true)
+    expect(isHiddenWorkspacePath(path.join(home, '.HALO/HALO.DB-WAL'), home)).toBe(true)
+    expect(isHiddenWorkspacePath(path.join(home, '.halo/SESSIONS-other/a.json'), home)).toBe(false)
+    // Windows tool calls still normalize to full; its shared route helpers do not.
+    const opts: SandboxOptions = { workspaceRoot: home, accessLevel: 'readonly' }
+    if (platform === 'darwin') {
+      expect(() => assertPathAllowed(path.join(home, '.halo/SECRETS/config.yaml'), opts)).toThrow(/Access denied/)
+      expect(() => assertPathAllowed(path.join(home, '.HALO/HALO.DB'), opts)).toThrow(/Access denied/)
+      expect(() => assertPathAllowed(path.join(home.toUpperCase(), '.halo/sessions/row.json'), opts)).toThrow(/Access denied/)
+    } else {
+      expect(() => assertPathAllowed(path.join(home, '.halo/SECRETS/config.yaml'), opts)).not.toThrow()
+    }
+  })
+
+  it('keeps Linux comparisons case-sensitive', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    expect(isHiddenHostPath(path.join(os.homedir(), '.halo/SECRETS/config.yaml'))).toBe(false)
+    expect(isHiddenWorkspacePath('/work/.HALO/HALO.DB', '/work')).toBe(false)
   })
 })

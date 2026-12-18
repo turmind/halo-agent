@@ -86,11 +86,10 @@ import { registerWechatCronDispatcher } from '../src/channels/wechat/cron-dispat
 import { registerSlackCronDispatcher } from '../src/channels/slack/cron-dispatcher.js'
 import { registerFeishuCronDispatcher } from '../src/channels/feishu/cron-dispatcher.js'
 
-// The job's workspace = media sandbox root. Deliberately NOT under the OS
-// tmp dir (files there are always allowed), so the sandbox rejection path
-// is actually reachable. isMediaPathAllowed is pure path logic — nothing
-// here needs to exist on disk.
-const JOB_WS = '/srv/halo-cron-media-test-ws'
+// Real fixtures are required: the outbound guard validates symlink targets.
+let JOB_WS: string
+let mediaTmp: string
+let originalTmp: string | undefined
 
 const TG: CronTarget = { channelType: 'telegram', accountId: 'tg1', chatId: '12345' }
 const WX: CronTarget = { channelType: 'wechat', accountId: 'wx1', chatId: 'wx-owner' }
@@ -100,7 +99,17 @@ const FS: CronTarget = { channelType: 'feishu', accountId: 'fs1', chatId: 'oc_ab
 let tmpDir: string
 
 beforeAll(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-cron-media-'))
+  tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'halo-cron-media-')))
+  JOB_WS = path.join(tmpDir, 'workspace')
+  mediaTmp = path.join(tmpDir, 'temp')
+  fs.mkdirSync(JOB_WS)
+  fs.mkdirSync(mediaTmp)
+  fs.mkdirSync(`${JOB_WS}-other`)
+  fs.writeFileSync(`${JOB_WS}-other/x.png`, 'image')
+  for (const name of ['chart.png', 'pic.png']) fs.writeFileSync(path.join(JOB_WS, name), 'image')
+  fs.writeFileSync(path.join(mediaTmp, 'shot.png'), 'image')
+  originalTmp = process.env.TMPDIR
+  process.env.TMPDIR = mediaTmp
   const db = createChannelDb(tmpDir)
   setChannelDb(db)
   insertTelegramAccount(db, { accountId: 'tg1', botToken: 't', botUsername: 'bot', workspacePath: tmpDir })
@@ -114,6 +123,8 @@ beforeAll(() => {
 })
 
 afterAll(() => {
+  if (originalTmp === undefined) delete process.env.TMPDIR
+  else process.env.TMPDIR = originalTmp
   fs.rmSync(tmpDir, { recursive: true, force: true })
 })
 
@@ -199,6 +210,21 @@ describe('cron media dispatch', () => {
       expect(r.error).toContain('media path not under job workspace')
       expect(r.error).toContain('/srv/other-place/secret.png')
     }
+  })
+})
+
+describe('cron media path policy', () => {
+  it('refuses runtime state and a workspace symlink to a file outside both roots', async () => {
+    const hidden = path.join(JOB_WS, '.halo', 'sessions', 'private.png')
+    fs.mkdirSync(path.dirname(hidden), { recursive: true })
+    fs.writeFileSync(hidden, 'private')
+    const link = path.join(JOB_WS, 'alias.png')
+    fs.symlinkSync(`${JOB_WS}-other/x.png`, link)
+    const results = await dispatchToTargets(`MEDIA:${hidden}\nMEDIA:${link}`, [WX, SL], JOB_WS)
+    expect(sends.wechatMedia).toEqual([])
+    expect(sends.slackUpload).toEqual([])
+    expect(results).toHaveLength(4)
+    expect(results.every((r) => !r.ok)).toBe(true)
   })
 })
 

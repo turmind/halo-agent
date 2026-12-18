@@ -10,7 +10,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { homedir } from 'node:os'
-import { sandboxExec, sandboxReadFile, sandboxReadBinaryFile, sandboxWriteFile, sandboxStat, sandboxReaddir, assertPathAllowed, getSandboxBackend } from './sandbox.js'
+import { sandboxExec, sandboxReadFile, sandboxReadBinaryFile, sandboxWriteFile, sandboxStat, sandboxReaddir, assertPathAllowed, isHiddenHostPath, isHiddenWorkspacePath, getSandboxBackend } from './sandbox.js'
 import type { AccessLevel, SandboxOptions } from './sandbox.js'
 import { loadMergedSettings } from '../prompts/md-vars.js'
 import { loadSettingsSchema } from '../settings-schema.js'
@@ -69,8 +69,8 @@ function resolvePath(filePath: string, workspaceRoot: string): string {
  * The optional signal lets a caller abort a long walk; we check it once per
  * directory level so a stopped session actually unwinds the recursion.
  */
-async function* walkDir(dir: string, signal?: AbortSignal): AsyncGenerator<string> {
-  if (signal?.aborted) return
+async function* walkDir(dir: string, signal?: AbortSignal, isHidden?: (p: string) => boolean): AsyncGenerator<string> {
+  if (signal?.aborted || isHidden?.(dir)) return
   let names: string[]
   try {
     names = await fs.readdir(dir)
@@ -90,8 +90,8 @@ async function* walkDir(dir: string, signal?: AbortSignal): AsyncGenerator<strin
     if (stat.isDirectory()) {
       if (path.basename(dir) === '.halo' && SKIP_HALO_SUBDIRS.has(name)) continue
       if (process.platform === 'win32' && await isReparsePoint(fullPath)) continue
-      yield* walkDir(fullPath, signal)
-    } else if (stat.isFile()) {
+      yield* walkDir(fullPath, signal, isHidden)
+    } else if (stat.isFile() && !isHidden?.(fullPath)) {
       yield fullPath
     }
   }
@@ -896,10 +896,18 @@ export function createWorkspaceTools(
     callback: async (_input: unknown, signal?: AbortSignal) => {
       const input = _input as { pattern: string; path?: string }
       const searchDir = resolvePath(input.path ?? '.', workspaceRoot)
-      assertPathAllowed(searchDir, sbOpts)
+      const realSearchDir = assertPathAllowed(searchDir, sbOpts)
+      const restricted = accessLevel !== 'full' && process.platform !== 'win32'
+      const realWorkspace = restricted ? await fs.realpath(workspaceRoot) : workspaceRoot
+      // walkDir never follows symlinks: resolve the roots once, not every file.
+      // Keep the lexical paths in results (a caller may start at a directory alias).
+      const isHidden = restricted ? (p: string) => {
+        const real = path.join(realSearchDir, path.relative(searchDir, p))
+        return isHiddenHostPath(real) || isHiddenWorkspacePath(real, realWorkspace)
+      } : undefined
       const results: string[] = []
 
-      for await (const filePath of walkDir(searchDir, signal)) {
+      for await (const filePath of walkDir(searchDir, signal, isHidden)) {
         if (results.length >= GLOB_MAX_RESULTS) break
         const relativePath = path.relative(workspaceRoot, filePath)
         if (matchGlob(relativePath, input.pattern)) {

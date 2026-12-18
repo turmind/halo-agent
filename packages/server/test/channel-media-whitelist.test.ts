@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -146,6 +146,19 @@ afterEach(async () => {
 })
 
 describe('wechat — MEDIA path whitelist by access level', () => {
+  it('readonly account cannot send runtime state directly or via an ordinary-looking symlink', async () => {
+    startWechat('readonly')
+    const hidden = join(workspace, '.halo', 'sessions', 'private.png')
+    mkdirSync(join(workspace, '.halo', 'sessions'), { recursive: true })
+    writeFileSync(hidden, 'private')
+    const link = join(workspace, 'picture.png')
+    symlinkSync(hidden, link)
+    emitReply(WX_SID, `MEDIA:${hidden}\nMEDIA:${link}\nMEDIA:${join(workspace, '.halo', 'halo.db')}`)
+    await tick()
+    expect(wxMedia.sent).toEqual([])
+    expect(await notifications(WX_SID)).toHaveLength(3)
+  })
+
   it('workspace account: an out-of-workspace path is not sent and lands in the session log as a ⚠️ WeChat delivery failed notification', async () => {
     startWechat('workspace')
     emitReply(WX_SID, `MEDIA:${OUTSIDE}`)
