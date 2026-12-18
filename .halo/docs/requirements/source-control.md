@@ -80,6 +80,7 @@ The file tree colors and badges files by git status (VSCode-style), driven by th
   - Delete is per-host with an **inline two-step confirm**; deleting actually removes the line from `~/.git-credentials` (idempotent).
 - **SSH**: lists private keys in `~/.ssh` (with an `encrypted` flag, never key contents) and ssh-agent reachability + loaded-key count. An encrypted, not-yet-loaded key shows an **Unlock** button → inline passphrase field → on submit, loads the key into the shared ssh-agent (`POST /api/git/ssh/unlock`) and flips it to **Loaded** — no copying an `ssh-add` command into the terminal. The passphrase reaches `ssh-add` only through a throwaway `SSH_ASKPASS` helper (never argv / disk / log), and the helper is **answer-once** so a wrong passphrase fails fast instead of hanging on a retry prompt. "Restart needs re-unlock" note retained (the agent is process-scoped).
 - **Remote protocol switch**: rewrite `origin` between HTTPS and scp-style SSH (`GET/POST /api/git/remote/protocol`).
+- **Server-process git env vars are ignored.** The panel's git commands (simple-git 4) drop every inherited `GIT_*` variable (`GIT_SSH_COMMAND`, `GIT_CONFIG_GLOBAL`, `GIT_AUTHOR_*`, …) plus `EDITOR` / `PAGER` / `SSH_ASKPASS`, so a key or config pointed to that way in the server's environment no longer applies. Configure it in `~/.ssh/config` (e.g. a `Host` block with `IdentityFile`) or `~/.gitconfig`, or load the key through the SSH list above. `SSH_AUTH_SOCK` still passes through, so ssh-agent keys keep working.
 
 ## Out of scope (this round)
 
