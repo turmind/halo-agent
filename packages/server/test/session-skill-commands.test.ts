@@ -6,6 +6,7 @@ import { SessionManager } from '../src/agents/session-manager.js'
 import { agentSessions } from '../src/db/schema.js'
 import { execSkillCommand } from '../src/commands/skill-command.js'
 import { GLOBAL_SKILLS_DIR } from '../src/agents/skill-sources.js'
+import { createSkillTool } from '../src/agents/agent-loader.js'
 import { extensionsRoot } from '../src/extensions/registry.js'
 import { toggleDisabled } from '../src/db/index.js'
 
@@ -164,32 +165,58 @@ describe('disabled skill — slash command hidden and refused', () => {
   })
 })
 
-describe('slash skill rendering', () => {
+describe('skill rendering', () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
-  it.each([null, 'workspace', 'readonly', 'observer'])('keeps params out of model input at access level %s', async (level) => {
+  beforeEach(() => {
     writeSkill('caption', '/caption')
     writeAgent('a1', ['caption'])
     writeFileSync(join(ws, '.halo', 'skills', 'caption', 'SKILL.md'), [
       '---', 'name: Caption', 'command: /caption', '---',
-      'key={{params.api_key}} env={{params.env_key}}',
+      'Max {{params.max_files}} files per run; language={{params.language}} style={{params.style}}',
+      'key={{params.api_key}} env={{params.env_key}} marked={{params.marked}} missing={{params.missing}}',
+      'other={{other.params.language}}',
       'args=$ARGUMENTS root={{workspace_root}} channel={{channel.type}}',
+    ].join('\n'))
+    writeFileSync(join(ws, '.halo', 'skills', 'caption', 'config.yaml'), [
+      'params:', '  - key: api_key', '    secret: true',
+      '  - key: max_files', '    type: int', '  - key: language', '  - key: style',
     ].join('\n'))
     writeFileSync(join(ws, '.halo', 'settings.yaml'), [
       'caption:', '  params:', '    api_key: literal-private-value',
-      '    env_key: <<HALO_TEST_SKILL_KEY>>',
+      '    env_key: prefix-<<HALO_TEST_SKILL_KEY>>',
+      '    marked: { value: marked-private-value, secret: true }',
+      '    missing: <<HALO_TEST_SKILL_UNSET>>',
+      '    max_files: 10', '    language: zh-CN', '    style: { value: concise }',
+      'other:', '  params:', '    language: other-language',
     ].join('\n'))
     vi.stubEnv('HALO_TEST_SKILL_KEY', 'env-private-value')
+    vi.stubEnv('HALO_TEST_SKILL_UNSET', undefined)
+  })
+
+  function expectRendered(message: string): void {
+    expect(message).toContain('Max 10 files per run; language=zh-CN style=concise')
+    expect(message).toContain('key={{caption.params.api_key}} env={{caption.params.env_key}} marked={{caption.params.marked}} missing={{caption.params.missing}}')
+    expect(message).toContain('other={{other.params.language}}')
+    expect(message).not.toContain('literal-private-value')
+    expect(message).not.toContain('marked-private-value')
+    expect(message).not.toContain('env-private-value')
+  }
+
+  it.each([null, 'workspace', 'readonly', 'observer'])('renders ordinary slash params, not credentials, at access level %s', async (level) => {
     const sm = new SessionManager(ws)
     seed(sm, 's_render', 'a1', level)
     const send = vi.spyOn(sm, 'sendUserMessage').mockResolvedValue('running')
-    const args = '{{caption.params.api_key}} <<HALO_TEST_SKILL_KEY>> {{workspace_root}}'
+    const args = '{{caption.params.api_key}} {{caption.params.language}} <<HALO_TEST_SKILL_KEY>> {{workspace_root}}'
     expect(await execSkillCommand('/caption', args, sm, 's_render', ws)).toBe('ok')
     const message = send.mock.calls[0][1]
-    expect(message).toContain('key={{caption.params.api_key}} env={{caption.params.env_key}}')
+    expectRendered(message)
     expect(message).toContain(`args=${args} root=${ws} channel=`)
-    expect(message).not.toContain('literal-private-value')
-    expect(message).not.toContain('env-private-value')
+  })
+
+  it('activate_skill renders the same ordinary params and preserves credentials', async () => {
+    const tool = createSkillTool([{ id: 'caption', name: 'Caption', description: '', path: join(ws, '.halo', 'skills', 'caption', 'SKILL.md') }], { workspaceRoot: ws })
+    expectRendered(await tool.callback({ skill_id: 'caption' }) as string)
   })
 })
 
