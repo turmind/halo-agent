@@ -18,8 +18,15 @@ files:
 asarUnpack:
   - src/setup-helper.mjs
 extraResources:
+  # Each runtime's node_modules is listed as its own entry: since 26.0
+  # app-builder-lib's copy filter drops a `node_modules` directly under any
+  # entry's `from` root (util/filter.ts `relative === "node_modules"`), no
+  # pattern can re-include it, so a single `from: resources/server-runtime`
+  # ships without its dependencies.
   - from: resources/server-runtime
     to: server-runtime
+  - from: resources/server-runtime/node_modules
+    to: server-runtime/node_modules
   # CLI runtime (halo tui / cli / setup / acp). Self-contained esbuild
   # bundle + its own flat node_modules; shares ~/.halo with the desktop
   # server but runs as a separate in-process client (no HTTP server, no
@@ -27,6 +34,8 @@ extraResources:
   # here (build/installer.nsh); mac exposes it via an app menu item.
   - from: resources/cli-runtime
     to: cli-runtime
+  - from: resources/cli-runtime/node_modules
+    to: cli-runtime/node_modules
   - from: resources/admin-out
     to: admin-out
   # Build version stamp (`<version>-<sha>`) written by stage-runtime.mjs; the
