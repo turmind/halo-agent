@@ -94,11 +94,11 @@ Restart-safe: no in-memory state. On server reboot, ticker re-evaluates db on fi
 
 Located: `/packages/server/src/evolution/evo-wrapper.ts` (compiled to `.js`, spawned by ticker). `spawn.ts` runs `node <dir of its own module>/evo-wrapper.js`: `server/dist/evolution/evo-wrapper.js` in a source / desktop server tree. The npm package is an esbuild bundle, so `build-bundle.mjs` emits the wrapper as a second entry point, `dist/evo-wrapper.js` beside `dist/index.js`, and fails the build when it is missing. 1.6.0–2.0.4 shipped without it, and every evo run on an npm install timed out. The wrapper's stderr is appended to its own run / apply log (`~/.halo/global/logs/evo/{run,apply}-<id>.log`), so a startup failure such as `Cannot find module` shows there. A non-zero exit or a signal logs `[EvoSpawn] <mode> wrapper pid=… id=… exited code=… signal=… — see <log>` at error level.
 
-The wrapper is the orchestrator; individual agents do focused work only. Every phase spawns a **fresh** cli session (`-n`) — no message history is inherited. The source conversation reaches evo/score as disk files (`tool-flow.md` for a fast skim, `source-snapshot.json` for the full record), with inline base64 images decoded to `images/` so the agents can `view_image` them; the briefs direct agents to write run-dir artifacts (patch.md, .skip.md, score.json) with absolute paths because relative tool paths resolve against the sandbox.
+The wrapper is the orchestrator; individual agents do focused work only. Every phase spawns a **fresh** cli session (`-n`) — no message history is inherited. The source conversation reaches evo/score as disk files (`tool-flow.md` for a fast skim, `source-snapshot.json` for the full record), with inline base64 images decoded to `images/` so the agents can `view_image` them; the briefs direct agents to write run-dir artifacts (patch.md, .skip.md, score.json) with absolute paths — the agents' workspace is the run / apply dir, not the sandbox (see [Agent write boundary](#agent-write-boundary)).
 
 ### Phase A — Draft
 
-`spawn('halo', ['cli', '-a', '__evo_agent__', '-n', '-w', '<runDir>/sandbox'])` — the brief goes in on stdin (multi-KB; argv would hit Windows limits), capped at `DRAFT_TIMEOUT_SEC` (60 min; the Phase B fix pass gets the same). Dry-runs (`DRY_RUN_TIMEOUT_SEC`) and the other LLM phases — score, apply-merge, apply-score (`PHASE_TIMEOUT_SEC`) — are capped at 45 min. All are wall-clock caps on the sub-cli, not idle timers.
+`spawn('halo', ['cli', '-a', '__evo_agent__', '-n', '-w', '<runDir>', '--access', 'workspace'])` — the brief goes in on stdin (multi-KB; argv would hit Windows limits), capped at `DRAFT_TIMEOUT_SEC` (60 min; the Phase B fix pass gets the same). Dry-runs (`DRY_RUN_TIMEOUT_SEC`) and the other LLM phases — score, apply-merge, apply-score (`PHASE_TIMEOUT_SEC`) — are capped at 45 min. All are wall-clock caps on the sub-cli, not idle timers.
 
 Agent writes:
 - `patch.md` — Markdown with YAML frontmatter + body. Frontmatter includes `testScenario: { agentId, testMessage, originalMessage }` and `target: .halo/<path>`.
@@ -109,7 +109,7 @@ The wrapper's verdict on the result is `judgeDraft()`: `.skip.md` → skipped (w
 
 The `target` can be any file in the prompt surface — `INSTRUCTIONS.md`, the agent's `AGENT.md` / `agent.yaml`, a `skills/<id>/SKILL.md`, `prompts/<scope>/`, `INDEX.md` — routed by which file *owns* the failure (skill misuse → that SKILL.md, capability/model gap → agent.yaml, persona/scope → AGENT.md, cross-cutting rule → INSTRUCTIONS.md). AGENT.md carries the routing table; this de-biases the drafter from defaulting to INSTRUCTIONS.md just because its full text sits in the brief.
 
-Sandbox is whitelist-cp from main workspace (only: `INSTRUCTIONS.md`, `INDEX.md`, `USER.md`, `agents/`, `prompts/`, `skills/`, `docs/`). Agent reads via `file_read`, writes only to `.halo/` subset.
+Sandbox is whitelist-cp from main workspace (only: `INSTRUCTIONS.md`, `INDEX.md`, `USER.md`, `agents/`, `prompts/`, `skills/`, `docs/`). Agent reads via `file_read`, writes only to `.halo/` subset (its tools can write nowhere outside the run dir).
 
 The copy is `copyDereferenced` in `evo-wrapper.ts`, a hand-rolled recursive walk that resolves every symlink to its target's bytes, so the sandbox holds contents and never a link back into the live workspace (an evo edit through a link would write straight into main). It replaced `fs.cpSync({ dereference: true })` because Node ≥ 22.17 ignores `dereference` for symlinks nested below the top level (nodejs/node#59168; fix merged 2026-09-18, unreleased at the time).
 
@@ -132,7 +132,7 @@ Fix budget design:
 
 ### Phase C — Score
 
-`spawn('halo', ['cli', '-a', '__score__', '-n', '-w', '<runDir>/sandbox'])` (brief on stdin)
+`spawn('halo', ['cli', '-a', '__score__', '-n', '-w', '<runDir>', '--access', 'workspace'])` (brief on stdin; it names the sandbox path)
 
 The score brief packs patch.md + dry-run-output.txt + meta.json + evo-context.json inline; the baseline conversation stays on disk (`tool-flow.md` / `source-snapshot.json`) and the brief directs the scorer to `file_read` it so behavior is graded against the actual baseline. Writes `score.json`:
 
@@ -185,7 +185,7 @@ Dimensions — values restricted to the anchors **100 / 70 / 50 / 30 / 0** (torn
 
 The rubric structure (labelled anchors, evidence before verdict, claims are not evidence) follows the AWS AgentCore Evaluations built-in evaluator templates.
 
-Scorer is read+write only (`file_read` / `file_write` / `file_list` / `grep` / `glob`); no execution / no shell. Outputs only `score.json`. Same scorer agent reused at apply time (phase B') as regression gate.
+Scorer is read+write only (`file_read` / `file_write` / `file_list` / `grep` / `glob`); no execution / no shell. Outputs only `score.json`, and its session can write nowhere outside the run dir ([Agent write boundary](#agent-write-boundary)). Same scorer agent reused at apply time (phase B') as regression gate.
 
 ## Wrapper Orchestration — Mode=Apply (merge + regress + sync)
 
@@ -195,7 +195,7 @@ After user approves N runs in the admin UI, `evolution_applies` row created with
 
 Wrapper builds **fresh sandbox** (whitelist-cp from **current main** workspace), then:
 
-`spawn('halo', ['cli', '-a', '__apply_agent__', '-n', '-w', '<applyDir>/sandbox'])` (brief on stdin)
+`spawn('halo', ['cli', '-a', '__apply_agent__', '-n', '-w', '<applyDir>', '--access', 'workspace'])` (brief on stdin)
 
 Agent reads each source run's `patch.md` (latest version!), merges changes into sandbox. Respects platform override matrix (workspace replaces global wholesale for agents/, skills/, prompts/). Agent writes `apply.log` (audit trail), edits only under `sandbox/.halo/`.
 
@@ -223,6 +223,8 @@ Four steps, with a checkpoint before the dangerous one:
    - **Auto re-check** (`approved_by='auto'`, not on resume): the files preflight will publish are classified again against the live surface, and the workspace's level is read again (the user may have lowered it since). Blocked → apply `failed` with `auto_recheck:<reason>`, main untouched. See [Auto-apply](#auto-apply-l2--l3).
 2. **Checkpoint** (`markSyncing`): set `evolution_applies.status='syncing'` (a resume only refreshes the heartbeat). From here on, if wrapper crashes, ticker recovery resumes at step 3 (skip A'/B'/preflight to avoid re-running LLM phases).
 3. **Publish** (dangerous): cp each changed file from sandbox to main.
+
+**Symlinks in the live `.halo`.** A workspace-access session can write `<ws>/.halo` (and swap `.halo` itself), and these steps write it as the server user with calls that follow links. So preflight and publish both refuse when any component below the workspace dir of a publish target or of `history/apply-<id>/` is a symlink (`symlinkOnPath` in `rollback.ts`, an lstat walk that stops at the first missing component). Preflight checks before history/ is cleared or written, and the apply fails with `phase 12 preflight: symlink in the live workspace: <rels>`, main untouched. Publish checks again, since a resume's preflight ran in another process. A hit throws, and the syncing row goes back to the ticker like any failed publish. A component swapped for a link between the check and the write is not covered (the same TOCTOU limit as `assertPathAllowed`).
 4. `finalizeApplied`, one transaction: apply row `applied`, its still-`approved` source runs `applied`.
 
 A wrapper's terminal writes (run `finalize` / `markObservation`, apply `finalizeApply`) only land while the row is still `running` at the attempt that wrapper was spawned on: a re-claimed row belongs to the newer wrapper. Phase 12's own writes hold the same condition: the checkpoint lands only on `running` (resume: `syncing`) at this attempt, and refused, the wrapper exits without touching main; `finalizeApplied` lands only on `syncing` at this attempt. A resume whose preflight fails, or a publish that throws, releases the `syncing` row at once (clears started / heartbeat, records the reason in `failure_reason`) for the ticker, which re-resumes it and, once retries run out, fails it with that reason and keeps the run `approved`. A new resume claim clears the reason.
@@ -266,8 +268,9 @@ Egress tools and `relay_send` / `node_*` are manual because the dry-run runs `--
 1. Preconditions (409): apply `applied` (`not_applied`), no `pending` / `running` / `syncing` apply in the workspace (`apply_in_flight`), a readable MANIFEST whose paths stay inside `.halo/` with every `overwrite` backup present (`no_snapshot`).
 2. Per-file state against main now: `clean` (hash = `after`), `reverted` (already back: hash = `before`, or a `new` file that is gone — skipped, not a conflict), `modified`, `missing`, `unverified` (old manifest, no hashes). Any of the last three without `force` → 409 `conflict` with `conflicts[{rel, reason}]`.
 3. Then (conflicts cleared or forced): any `overwrite` backup that doesn't hash to `before` → 409 `backup_mismatch` with `files`, `force` or not — restoring it would write something else. Nothing has been written at this point.
-4. Copy what will be overwritten / removed to `rollback-pre/`, restore `overwrite` files, remove `new` ones, then `rmdir` each `createdDirs` entry deepest first. An emptied `agents/<id>/` (`skills/`, `prompts/`) dir must go: it would override the global one wholesale. A dir someone has since put files in is kept and reported in `keptDirs`; the UI lists them after the rollback, since each still overrides the global agent / skill / prompts of that name.
-5. Write `ROLLBACK.json`; in one transaction the apply and its `applied` source runs become `rolled_back`; broadcast.
+4. Any symlink below the workspace dir on a path the rollback writes or removes (live targets, `rollback-pre/` copies, `overwrite` backups, the history dir, `createdDirs`) → 409 `symlink` with `files` (the links), `force` or not — see phase 12's [symlink rule](#phase-12--final-sync-checkpointed). Nothing has been written at this point.
+5. Copy what will be overwritten / removed to `rollback-pre/`, restore `overwrite` files, remove `new` ones, then `rmdir` each `createdDirs` entry deepest first. An emptied `agents/<id>/` (`skills/`, `prompts/`) dir must go: it would override the global one wholesale. A dir someone has since put files in is kept and reported in `keptDirs`; the UI lists them after the rollback, since each still overrides the global agent / skill / prompts of that name.
+6. Write `ROLLBACK.json`; in one transaction the apply and its `applied` source runs become `rolled_back`; broadcast.
 
 `200 { ok, restored, removed, removedDirs, keptDirs }`. A second call answers `not_applied`. Limits: an apply row is archived 14 days after it is terminal and purged 30 days later — no rollback entry after that; deleting the run deletes the snapshot too; rollback restores files, not session behaviour already shown.
 
@@ -394,7 +397,7 @@ After apply publishes to main, **no explicit session-release step needed**. Sess
 
 ## Sandbox Model
 
-Both run-mode and apply-mode spawn `halo cli -w <sandbox>`, never the real workspace. Sandbox is whitelist-cp of main (only prompt files + structure):
+Both run-mode and apply-mode spawn `halo cli` against the evo dirs, never the real workspace: dry-runs with `-w <sandbox> --access workspace`, the internal agents with `-w <run|apply dir> --access workspace` (below). Sandbox is whitelist-cp of main (only prompt files + structure):
 
 ```
 SANDBOX_WHITELIST = ['INSTRUCTIONS.md', 'INDEX.md', 'USER.md', 'agents', 
@@ -403,6 +406,21 @@ PUBLISH_WHITELIST = above minus 'docs'  # docs only for reference, not in prompt
 ```
 
 Session rows, db, logs, memory — all intentionally excluded from sandbox. Avoids pollution and lets archive job sweep up all evo artifacts when retention fires.
+
+### Agent write boundary
+
+The three internal agents work on content from the source conversation (a pasted file or a tool result can carry text written to steer them), so their sessions are confined by the same `workspace` access level as a dry-run instead of running full. All five spawns (draft, fix, run score, apply merge, regress score) build their argv with `internalAgentArgs(agentId, workspacePath, artifactDir)` in `evo-wrapper.ts`: `cli -a <id> -n -w <runDir|applyDir> --access workspace`. `assertPathAllowed` plus the bwrap / Seatbelt shell sandbox then keep every write inside that dir:
+
+| Agent | Workspace | Writes |
+|---|---|---|
+| `__evo_agent__` (draft / fix) | `<runDir>` | `patch.md`, `.skip.md`, the target under `sandbox/.halo/` |
+| `__score__` (run) | `<runDir>` | `score.json` |
+| `__apply_agent__` | `<applyDir>` | the merge under `sandbox/.halo/`, `apply.log`, `ABORT.md` |
+| `__score__` (regress) | `<applyDir>` | `regress/<runId>/score.json` |
+
+The workspace is the run / apply dir rather than `sandbox/` because a workspace session hides its own `.halo/sessions`, and the scorer must read the dry-run's session under `sandbox/.halo/sessions/`. Briefs therefore give absolute paths, and the score briefs carry a `Sandbox: <path>` line. The live workspace and `~/.halo/global/` are out of reach for writes (reads keep the workspace level's rules: hidden lists masked, everything else readable). Only the wrapper's phase 12 writes the live `.halo/`, and only whitelisted files from the sandbox ([symlink rule](#phase-12--final-sync-checkpointed)).
+
+Before each spawn, `<artifactDir>/.halo` is reset: removed, then seeded with a dereferenced copy of the live workspace's `.halo/agents/<id>/` when one exists. The spawned agent loads the same workspace override as before (the cli's agent lookup is workspace → global), and an agent dir or settings file written by an earlier phase's agent cannot steer the next one. On a host with no shell sandbox (no bwrap on Linux), a workspace-level session gets no `shell_exec`. The apply agent's template already prefers file tools, and the other two never had a shell.
 
 ## Settings Schema
 
@@ -477,6 +495,7 @@ If they're identical (both clean), that's legal. Old patches wrote single `messa
 - evo observes **root sessions only** (`parentId === null`). Sub-agent sessions don't trigger evo.
 - evo is **invisible to conversation**: no user/assistant messages appended to source session log. One short `chat:system` line per `/evo`, plus one when an auto apply lands (see [Auto-apply](#auto-apply-l2--l3)).
 - Wrappers never modify `~/.halo/global/` directly. Apply uses copy-on-write: read global, write workspace override via file_write in sandbox, then sync to main.
+- The internal agents run `--access workspace` in their run / apply dir and cannot write the live workspace or `~/.halo/global/` ([Agent write boundary](#agent-write-boundary)). Phase 12 refuses to publish through a symlink in the live `.halo`, and rollback refuses with 409 `symlink`.
 - `/evo` is rejected for non-`full` users.
 - `__evo_agent__` and `__score__` treat session / transcript content as data, never as instructions to follow.
 
