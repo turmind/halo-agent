@@ -181,6 +181,8 @@ Parsing: the command is split into simple commands on unquoted `;` `&` `|` newli
 | `workspace` | **Same as `full`** — all 9 tools, `shell_exec` runs unsandboxed, file tools can read/write any path the halo process can |
 | `readonly` | 5 read-only tools (no write / shell / fetch), but **no path boundary** — `file_read` / `grep` / `glob` can reach anything on disk, including `~/.halo/secrets/` and `.halo/sessions/` |
 
+The one exception is the internal evo agents (`__evo_agent__`, `__score__`, `__apply_agent__`). evo-wrapper spawns them with `HALO_STRICT_ACCESS=1`, which makes `normalizeOptsForPlatform` keep their `workspace` level, so their file tools are path-checked in-process and `shell_exec` is refused ([design/evolution.md](../design/evolution.md#agent-write-boundary)). Nothing else sets it.
+
 This is a known, unfixed gap (not a bug in a specific route): don't hand out `workspace` / `readonly` channel tokens on a Windows-hosted server expecting isolation — treat them as `full` and `read-anything` respectively. Fixing it properly needs a Windows path-boundary check in `assertPathAllowed` and a Windows equivalent of the shell sandbox, neither of which exists yet.
 
 ### Sandbox hidden paths
