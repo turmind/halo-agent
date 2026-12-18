@@ -215,8 +215,8 @@ Placeholder syntax in MD bodies (SKILL.md / AGENT.md):
 
 | In MD body | Result |
 |---|---|
-| `{{<skill-id>.params.<key>}}` (long form) | Own-skill ordinary params render into the body at activation. Params marked `secret: true` in the schema or settings value, and values containing `<<ENV>>`, stay literal until `shell_exec` substitution |
-| `{{params.<key>}}` (short form) inside a SKILL.md | Auto-rewritten to `{{<this-skill-id>.params.<key>}}` at tool or slash activation, then follows the same ordinary/credential rule |
+| `{{<skill-id>.params.<key>}}` (long form) | Slash commands render ordinary own-skill params; secret-marked/env-backed values stay literal. `activate_skill` keeps all params literal, including ordinary values and unmarked credentials, until `shell_exec` substitution |
+| `{{params.<key>}}` (short form) inside a SKILL.md | Auto-rewritten to `{{<this-skill-id>.params.<key>}}` at tool or slash activation, then follows that path's rule above |
 | `{{<id>.secrets.<key>}}` | Hard-rejected — kept as literal, server logs a whitelist warning |
 | `{{general.compact.keep_messages}}` | Same — kept literal |
 | `{{args}}`, `{{workspace_root}}`, etc. | Built-ins, replaced at render time |

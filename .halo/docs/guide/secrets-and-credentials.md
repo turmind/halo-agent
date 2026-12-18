@@ -76,7 +76,7 @@ Call the endpoint `{{params.base_url}}/caption`:
 - Header: `Authorization: Bearer {{params.api_key}}`
 ```
 
-Activation first qualifies the short forms, then renders ordinary configured values such as `base_url` directly into the body. The secret-marked `api_key` stays `{{caption-image.params.api_key}}` in model input. `workspace-tools` substitutes that credential only when an eligible `shell_exec` runs the curl.
+Both activation paths qualify the short forms. A slash command renders ordinary values such as `base_url` into the body but keeps the secret-marked `api_key` as `{{caption-image.params.api_key}}`. Model-initiated `activate_skill` keeps all params as placeholders, including `base_url`. `workspace-tools` substitutes preserved params only when an eligible `shell_exec` runs the curl.
 
 You can also write the long form `{{caption-image.params.api_key}}` directly if you prefer it explicit (e.g. when one skill references another's params).
 
@@ -99,7 +99,7 @@ tavily-search:
 env vars (process.env.X) > workspace settings.yaml > global settings.yaml > schema default
 ```
 
-`<<ENV_NAME>>` substitution happens at AGENT.md render time for the agent's own params, and at `shell_exec` time inside values from a `{{<id>.params.<key>}}` lookup. Skill activation — both `activate_skill` and slash commands — renders ordinary params (e.g. language/style/file limits) into the body, even for readonly/text-only skills. Params marked `secret: true` in the schema or a self-describing settings value, and values containing `<<ENV>>`, stay qualified placeholders rather than putting credentials/env values in model history. Mark literal credentials as secret; unmarked strings remain ordinary text. Arguments and resolved values are data, never rescanned as template source.
+`<<ENV_NAME>>` substitution happens at AGENT.md render time for the agent's own params, and at `shell_exec` time inside values from a `{{<id>.params.<key>}}` lookup. Slash commands render ordinary params (e.g. language/style/file limits) into the body, even for readonly/text-only skills, but preserve schema/value `secret: true` params and values containing `<<ENV>>`. Mark literal credentials as secret for slash use; unmarked strings remain ordinary text there. Model-initiated `activate_skill` preserves **all** params, including ordinary values and unmarked credentials, for shell-time substitution. Arguments and resolved values are data, never rescanned as template source.
 
 **Resolution boundary**: `<<ENV>>` is only honored inside settings-resolved values. Cmd text the agent writes directly is not scanned — `shell_exec "echo <<HOME>>"` keeps the literal. This is **not an authorship boundary**: workspace settings and agent/skill files are writable by workspace sessions. Do not treat the namespace list or output masking as an admin-only credential grant. Masking hides accidental plaintext output, not a credential deliberately transformed or used by a shell. A skill above the session's `requiresAccess` level is excluded from shell param substitution as well as activation; readonly shells get no param substitution.
 
@@ -132,7 +132,7 @@ If in doubt, put the key itself in Settings: it works the same under every launc
 In an MD body, `{{xxx}}` is resolved as:
 
 1. **No dots** → built-in (`args`, `workspace_root`, `working_dir`, `now`, `user_name`, `ai_name`, `agent_name`)
-2. **Matches `<id>.params.<key>`** → AGENT.md resolves only its own namespace; SKILL.md renders ordinary own-skill params but preserves secret-marked/env-backed placeholders for shell substitution
+2. **Matches `<id>.params.<key>`** → AGENT.md resolves only its own namespace; slash SKILL.md renders ordinary own-skill params but preserves secret-marked/env-backed placeholders. `activate_skill` keeps all params as placeholders for shell substitution
 3. **Anything else** → kept literal + warning logged
 
 | In MD body | Result |
@@ -159,7 +159,7 @@ This whitelist rejects direct server-side `secrets.*` lookups; it does not estab
 
 1. Generate the new value
 2. Either edit it in the Settings page (writes `settings.yaml` immediately), or update the env var and restart the server
-3. Skill credentials keep placeholders: the next `shell_exec` reads the current settings value, without reactivation. Ordinary skill params refresh on the next activation. A running AGENT.md prompt keeps its rendered own-namespace params until the agent is rebuilt.
+3. Secret-marked/env-backed skill params keep placeholders: the next `shell_exec` reads the current settings value, without reactivation. Ordinary slash params refresh on the next slash activation; `activate_skill` keeps even ordinary params as placeholders for the next shell lookup. A running AGENT.md prompt keeps its rendered own-namespace params until the agent is rebuilt.
 
 No code change. No yaml schema change.
 

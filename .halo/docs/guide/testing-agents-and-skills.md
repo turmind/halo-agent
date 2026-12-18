@@ -86,13 +86,13 @@ Halo renders the SKILL.md body with `$ARGUMENTS` / `{{args}}` = `packages/server
 
 In Sessions → Debug mode, find the assistant turn. You should see a tool-call card named `activate_skill` with:
 - `skill_id`: your skill's ID
-- Output: the full SKILL.md body (with placeholders rendered)
+- Output: the full SKILL.md body (built-ins rendered; params kept as qualified placeholders)
 
 If the card is missing, the agent didn't decide to use the skill — see "Common issues" below.
 
 ### 5. Verify placeholders rendered
 
-Inspect the `activate_skill` output (expand the card): ordinary params such as `{{params.max_files}}` should show their configured value (e.g. `10`). A param marked `secret: true` or whose value contains an env reference must instead remain `{{<skill-id>.params.api_key}}`, whether that env var is set or not. Slash skills use the same rule. Neither path expands raw `<<EXAMPLE_KEY>>` text in SKILL.md; keep env references in settings values and use params in the body. Credential/env values resolve only at `shell_exec` time, subject to access checks; see [secrets-and-credentials.md](secrets-and-credentials.md#missing-env-var).
+Inspect the `activate_skill` output (expand the card): built-ins render, but **all** params stay qualified placeholders, including `{{<skill-id>.params.max_files}}` and any unmarked credential. Slash commands differ: ordinary params show their configured value (e.g. `10`), while `secret: true` params and values containing env references stay qualified placeholders whether the variable is set or not. Neither path expands raw `<<EXAMPLE_KEY>>` text in SKILL.md; keep env references in settings values and use params in the body. Preserved params resolve at `shell_exec` time, subject to access checks; see [secrets-and-credentials.md](secrets-and-credentials.md#missing-env-var).
 
 ---
 
