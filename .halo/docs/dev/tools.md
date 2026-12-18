@@ -183,7 +183,7 @@ Parsing: the command is split into simple commands on unquoted `;` `&` `|` newli
 
 The one exception is the internal evo agents (`__evo_agent__`, `__score__`, `__apply_agent__`). evo-wrapper spawns them with `HALO_STRICT_ACCESS=1`, which makes `normalizeOptsForPlatform` keep their `workspace` level, so their file tools are path-checked in-process and `shell_exec` is refused ([design/evolution.md](../design/evolution.md#agent-write-boundary)). Nothing else sets it.
 
-This is a known, unfixed gap (not a bug in a specific route): don't hand out `workspace` / `readonly` channel tokens on a Windows-hosted server expecting isolation — treat them as `full` and `read-anything` respectively. Fixing it properly needs a Windows path-boundary check in `assertPathAllowed` and a Windows equivalent of the shell sandbox, neither of which exists yet.
+This is a known, unfixed gap (not a bug in a specific route): don't hand out `workspace` / `readonly` channel tokens on a Windows-hosted server expecting isolation — treat them as `full` and `read-anything` respectively. Fixing it properly for ordinary sessions means turning on the in-process `assertPathAllowed` check for them (today only the internal evo agents above use it on Windows) and adding a Windows equivalent of the shell sandbox, which does not exist yet.
 
 ### Sandbox hidden paths
 
