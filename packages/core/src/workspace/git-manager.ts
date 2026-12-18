@@ -60,7 +60,8 @@ export class GitManager {
   /** Revision arguments are data, never options or revision/path expressions.
    *  Keep named refs (including Unicode) and the usual parent/ancestor suffixes. */
   static isValidRevision(revision: string): boolean {
-    return /^(?![-/])(?!.*\.\.)(?!.*\/\/)(?!.*@\{)[^\s\x00-\x1f\x7f~^:?*\[\\]+(?:[~^][0-9]*)*$/.test(revision)
+    // eslint-disable-next-line no-control-regex -- control characters are rejected on purpose
+    return /^(?![-/])(?!.*\.\.)(?!.*\/\/)(?!.*@\{)[^\s\x00-\x1f\x7f~^:?*[\\]+(?:[~^][0-9]*)*$/.test(revision)
       && !/[\r\n]/.test(revision);
   }
 
