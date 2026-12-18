@@ -291,6 +291,86 @@ describe('GitManager', () => {
     })
   })
 
+  describe('passive execution boundary', () => {
+    it('status and Explorer refresh never run a planted fsmonitor (including config includes)', async () => {
+      const m = mgr(root)
+      await m.init()
+      const marker = path.join(root, 'fsmonitor-ran')
+      const monitor = path.join(root, 'monitor')
+      fs.writeFileSync(monitor, `#!/bin/sh\nprintf ran > '${marker}'\nprintf '\\0'\n`, { mode: 0o755 })
+      const included = path.join(root, 'included.config')
+      fs.writeFileSync(included, `[core]\n fsmonitor = ${monitor}\n`)
+      git(root, 'config', 'include.path', included)
+      git(root, 'status', '--porcelain')
+      expect(fs.existsSync(marker)).toBe(true) // prove the fixture actually executes
+      fs.unlinkSync(marker)
+      expect((await m.getStatus()).files.length).toBeGreaterThan(0)
+      await m.getIgnoredPaths()
+      expect(await m.getLog()).toHaveLength(1)
+      expect(await m.getCommitFiles('HEAD')).not.toHaveLength(0)
+      await m.getFileDiff('.gitignore', false)
+      expect(fs.existsSync(marker)).toBe(false)
+    })
+
+    it('historical reads never run external diffs, textconv, pagers or signature verifiers', async () => {
+      const m = mgr(root)
+      await m.init()
+      const marker = path.join(root, 'program-ran')
+      const command = `touch '${marker}'`
+      git(root, 'config', 'diff.external', command)
+      git(root, 'config', 'diff.test.textconv', command)
+      git(root, 'config', 'diff.test.command', command)
+      git(root, 'config', 'core.pager', command)
+      git(root, 'config', 'log.showSignature', 'true')
+      git(root, 'config', 'gpg.program', command)
+      fs.writeFileSync(path.join(root, '.gitattributes'), '* diff=test\n')
+      expect(await m.getCommitFiles('HEAD')).not.toHaveLength(0)
+      expect(await m.getLog()).toHaveLength(1)
+      expect((await m.getFileDiff('.gitignore', false, undefined, 'HEAD')).modified).toContain('node_modules/')
+      expect(fs.existsSync(marker)).toBe(false)
+    })
+
+    it('preserves explicit commit and push hooks', async () => {
+      const m = mgr(root)
+      await m.init()
+      const hooks = path.join(root, '.git', 'hooks')
+      for (const name of ['pre-commit', 'pre-push']) {
+        fs.writeFileSync(path.join(hooks, name), `#!/bin/sh\nprintf ran > '${path.join(root, name)}'\n`, { mode: 0o755 })
+      }
+      fs.writeFileSync(path.join(root, 'file'), 'value')
+      await m.stage(['file'])
+      await m.commit('explicit action')
+      expect(fs.existsSync(path.join(root, 'pre-commit'))).toBe(true)
+      const bare = path.join(root, 'remote.git')
+      fs.mkdirSync(bare)
+      git(bare, 'init', '--bare')
+      await m.addRemote('origin', bare)
+      await m.push()
+      expect(fs.existsSync(path.join(root, 'pre-push'))).toBe(true)
+    })
+  })
+
+  describe('revision arguments', () => {
+    it.each(['--output=target', '-o', 'HEAD:file', 'HEAD..main', 'HEAD --all', 'HEAD\n--all', 'HEAD\n', 'HEAD@{1}', ''])('rejects %j before git can interpret it', async (revision) => {
+      const m = mgr(root)
+      await m.init()
+      await expect(m.getCommitFiles(revision)).rejects.toThrow('Invalid git revision')
+      await expect(m.getFileDiff('.gitignore', false, undefined, revision)).rejects.toThrow('Invalid git revision')
+    })
+
+    it('accepts hashes, named refs and ancestry suffixes', async () => {
+      const m = mgr(root)
+      await m.init()
+      git(root, 'branch', 'topic/test')
+      fs.writeFileSync(path.join(root, 'next'), 'x')
+      await m.commitAll('next')
+      for (const revision of ['HEAD', 'HEAD^', 'HEAD~1', 'topic/test', 'refs/heads/topic/test', git(root, 'rev-parse', '--short', 'HEAD').trim()]) {
+        expect(await m.getCommitFiles(revision)).not.toHaveLength(0)
+        expect((await m.getFileDiff('.gitignore', false, undefined, revision)).modified).toContain('node_modules/')
+      }
+    })
+  })
+
   describe('getRemotes / addRemote', () => {
     it('returns [] with no remotes, then the added remote with url', async () => {
       const m = mgr(root)

@@ -145,6 +145,7 @@ export function createGitRoutes() {
       const staged = c.req.query('staged') === '1'
       const from = c.req.query('from') || undefined
       const commit = c.req.query('commit') || undefined
+      if (commit && !GitManager.isValidRevision(commit)) return c.json({ error: 'Invalid git revision' }, 400)
       const res = await getGitForRead(c.req.query('projectId'))
       if ('error' in res) return c.json({ error: res.error }, res.status)
       if (!filePath) return c.json({ error: 'path is required' }, 400)
@@ -185,6 +186,7 @@ export function createGitRoutes() {
   app.get('/git/commit-files', async (c) => {
     try {
       const hash = c.req.query('hash')
+      if (hash && !GitManager.isValidRevision(hash)) return c.json({ error: 'Invalid git revision' }, 400)
       const res = await getGitForRead(c.req.query('projectId'))
       if ('error' in res) return c.json({ error: res.error }, res.status)
       if (!hash) return c.json({ error: 'hash is required' }, 400)
