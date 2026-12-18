@@ -126,10 +126,10 @@ let wxSends: Array<{ to: string; token?: string; text: string }>
 
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms))
 
-function seedRow(id: string, createdAt = 1000): void {
+function seedRow(id: string, createdAt = 1000, description = ''): void {
   registry.getOrCreate(workspace).getDb().insert(agentSessions).values({
     id, parentId: null, agentId: 'default', agentName: 'Default',
-    description: '', workingDir: null, accessLevel: null,
+    description, workingDir: null, accessLevel: null,
     createdAt, updatedAt: createdAt, stoppedAt: null, archivedAt: null,
   }).run()
 }
@@ -398,7 +398,7 @@ describe('wecom — reply route restored at account start', () => {
   // The inbound frame's req_id died with the old process, so a restored route
   // can't passive-reply — it pushes (aibot_send_msg) to the cached chat id.
   it('single chat: reply is pushed to the userid', async () => {
-    seedRow('wecom_alice_s1')
+    seedRow('wecom_alice_s1', 1000, 'WeCom: alice')
     patchConfig(channelDb, 'wc-acc', { lastActiveChatId: 'alice' })
     wecom = startWecomChannel({ registry, db: channelDb })
     // The SDK is import()ed inside connect() — wait for the client to exist.
@@ -410,7 +410,7 @@ describe('wecom — reply route restored at account start', () => {
   })
 
   it('group: session key is the normalized chatid, the push goes to the raw one', async () => {
-    seedRow('wecom_wr-AB_s1')
+    seedRow('wecom_wr-AB_s1', 1000, 'WeCom group: wr.AB')
     patchConfig(channelDb, 'wc-acc', { lastActiveChatId: 'wr.AB' })
     wecom = startWecomChannel({ registry, db: channelDb })
     // The SDK is import()ed inside connect() — wait for the client to exist.
@@ -421,8 +421,24 @@ describe('wecom — reply route restored at account start', () => {
     expect(wcState.sent).toEqual([{ kind: 'push', to: 'wr.AB', text: 'resumed after restart' }])
   })
 
+  // Session keys fold and nest (`wecom_zhang_` prefixes `wecom_zhang_san_…`);
+  // the restore must pick the cached user's own session, not the newest one
+  // under the prefix.
+  it('prefix-related userids: the route goes to the cached user\'s own session', async () => {
+    seedRow('wecom_zhang_s1', 1000, 'WeCom: zhang')
+    seedRow('wecom_zhang_san_s2', 2000, 'WeCom: zhang_san')
+    patchConfig(channelDb, 'wc-acc', { lastActiveChatId: 'zhang' })
+    wecom = startWecomChannel({ registry, db: channelDb })
+    await vi.waitFor(() => { if (wcState.clients === 0) throw new Error('client not started') })
+
+    emitReply('wecom_zhang_san_s2', 'not for zhang')
+    emitReply('wecom_zhang_s1', 'for zhang')
+    await tick()
+    expect(wcState.sent).toEqual([{ kind: 'push', to: 'zhang', text: 'for zhang' }])
+  })
+
   it('no cached chat → nothing restored', async () => {
-    seedRow('wecom_alice_s1')
+    seedRow('wecom_alice_s1', 1000, 'WeCom: alice')
     wecom = startWecomChannel({ registry, db: channelDb })
     // The SDK is import()ed inside connect() — wait for the client to exist.
     await vi.waitFor(() => { if (wcState.clients === 0) throw new Error('client not started') })

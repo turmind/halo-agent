@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import YAML from 'yaml'
-import type { SessionManager } from '../../agents/session-manager.js'
+import type { SessionManager, SessionInfo } from '../../agents/session-manager.js'
 import { scanAvailableAgents, GLOBAL_AGENTS_DIR, GLOBAL_SKILLS_DIR, loadAgentYaml, parseSkillFrontmatter, ACCESS_RANK } from '../../agents/agent-loader.js'
 import { isSkillDisabled, listSkillDirs, type SkillScope } from '../../agents/skill-sources.js'
 import { resolveWorkingDir } from '../../agents/working-dir.js'
@@ -85,6 +85,26 @@ export interface CommandContext {
   /** The session the command was issued in, when the caller knows it (the
    *  cli / tui harness). Absent → findActiveSessionId. Read by /new only. */
   sessionId?: string
+  /** Extra ownership test on top of the `sessionPrefix` match, for a channel
+   *  whose prefix alone doesn't identify one user (wecom: a lossy id fold and
+   *  `_` inside ids let two users share or nest prefixes). Absent = prefix only. */
+  ownsSession?: SessionOwner
+}
+
+export type SessionOwner = (s: SessionInfo) => boolean
+
+/** Latest root under `prefix` that `owns` accepts — the owner-checked
+ *  counterpart of `findLatestByPrefix` (same order: newest createdAt, no
+ *  archived). Hot path (every inbound message): the single-row lookup wins
+ *  whenever no other identity shares the prefix; only then the range scan. */
+export function findLatestOwned(sm: SessionManager, prefix: string, owns: SessionOwner): SessionInfo | null {
+  const latest = sm.findLatestByPrefix(prefix)
+  if (!latest || owns(latest)) return latest
+  let best: SessionInfo | null = null
+  for (const s of sm.listSessions({ rootOnly: true, prefix, limit: 500 }).sessions) {
+    if (owns(s) && (!best || s.createdAt > best.createdAt)) best = s
+  }
+  return best
 }
 
 export interface ChannelContext {
@@ -119,6 +139,7 @@ export function findActiveSessionId(
   sessionPrefix: string,
   activeOverrides: Map<string, string>,
   accessLevel?: 'full' | 'workspace' | 'readonly' | 'observer',
+  owns?: SessionOwner,
 ): string | null {
   const override = activeOverrides.get(userId)
 
@@ -136,7 +157,8 @@ export function findActiveSessionId(
   // channel's prefix to be honored; otherwise fall back to "latest in
   // prefix" which is a single indexed query, not a full-table scan.
   if (override && override.startsWith(sessionPrefix)) {
-    if (sm.getSessionById(override)) return override
+    const row = sm.getSessionById(override)
+    if (row && (!owns || owns(row))) return override
     activeOverrides.delete(userId)
   } else if (override) {
     // A foreign override (set via `/session switch` while the account was
@@ -145,7 +167,7 @@ export function findActiveSessionId(
     activeOverrides.delete(userId)
   }
 
-  const latest = sm.findLatestByPrefix(sessionPrefix)
+  const latest = owns ? findLatestOwned(sm, sessionPrefix, owns) : sm.findLatestByPrefix(sessionPrefix)
   if (!latest) {
     activeOverrides.delete(userId)
     return null
@@ -189,7 +211,7 @@ export async function execHelp(ctx: CommandContext, extraCommands?: Array<string
     }
     builtins.push(d)
   }
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   // Use the channel account's *current* accessLevel (ctx.accessLevel),
   // not whatever was persisted on the session row when it was first
   // created. Without this, raising a channel from readonly → workspace
@@ -252,7 +274,7 @@ export async function execHelp(ctx: CommandContext, extraCommands?: Array<string
 }
 
 export function execStop(ctx: CommandContext): CommandResult {
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   if (!active) return { text: t('stop.no_session', ctx.lang) }
   // Manual /compact has no turn in flight — cancelling it is the whole stop
   // (mirrors WS handleChatStop). An auto-compact runs inside a turn and is not
@@ -267,7 +289,7 @@ export function execStop(ctx: CommandContext): CommandResult {
 }
 
 export function execInterrupt(ctx: CommandContext): CommandResult {
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   if (!active) return { text: t('interrupt.no_session', ctx.lang) }
   // Manual /compact: cancelling it is the whole interrupt (mirrors WS
   // handleChatInterrupt; the post-compact drain runs any queued messages).
@@ -284,7 +306,7 @@ export function execInterrupt(ctx: CommandContext): CommandResult {
 }
 
 export function execCompact(ctx: CommandContext, logPrefix: string): CommandResult {
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   if (!active) return { text: t('compact.no_session', ctx.lang) }
   ctx.sm.compactSession(active).catch((err) => {
     console.log(`[${logPrefix}] /compact ${active}: ${String(err)}`)
@@ -316,7 +338,7 @@ export async function execNew(ctx: CommandContext): Promise<CommandResult> {
   // The new session keeps the folder of the root session the command was
   // issued in (`halo tui --dir sub`, then /new, stays in sub); from a
   // sub-agent, its root's. A folder gone since then → the workspace root.
-  const current = ctx.sessionId ?? findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const current = ctx.sessionId ?? findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   const rootId = current?.split('>')[0]
   const folder = rootId ? ctx.sm.getSessionById(rootId)?.workingDir : null
   let workingDir: string | undefined
@@ -357,11 +379,12 @@ function visibleSessions(ctx: CommandContext) {
   // resume. Sub-agent sessions are internal — surfacing them lets the user
   // accidentally jump into a sub-agent's history mid-task. Both full-access
   // and prefix-scoped paths skip subs.
-  const { sessions } = ctx.sm.listSessions(
+  let { sessions } = ctx.sm.listSessions(
     ctx.accessLevel === 'full'
       ? { rootOnly: true, limit: CHANNEL_LIST_LIMIT }
       : { rootOnly: true, prefix: ctx.sessionPrefix, limit: CHANNEL_LIST_LIMIT },
   )
+  if (ctx.accessLevel !== 'full' && ctx.ownsSession) sessions = sessions.filter(ctx.ownsSession)
   // Sort by createdAt DESC so session indices are stable during a
   // conversation. The DB query sorts by updatedAt (most-recently-active
   // first) which is useful for the admin panel, but for channel /list and
@@ -370,11 +393,17 @@ function visibleSessions(ctx: CommandContext) {
   return sessions.sort((a, b) => b.createdAt - a.createdAt)
 }
 
+/** The caller's own session: under its prefix and, when the channel supplies
+ *  one, accepted by its owner test. */
+function isOwnSession(ctx: CommandContext, s: SessionInfo): boolean {
+  return s.id.startsWith(ctx.sessionPrefix) && (!ctx.ownsSession || ctx.ownsSession(s))
+}
+
 export function execList(ctx: CommandContext): CommandResult {
   const sessions = visibleSessions(ctx)
   if (sessions.length === 0) return { text: t('list.empty', ctx.lang) }
 
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   const lines = [t('list.title', ctx.lang)]
   const locale = ctx.lang === 'zh' ? 'zh-CN' : 'en-US'
   sessions.slice(0, 50).forEach((s, i) => {
@@ -383,7 +412,7 @@ export function execList(ctx: CommandContext): CommandResult {
     const title = ctx.sm.getSessionTitle(s.id)
     const preview = (title || s.description || '').slice(0, 24)
     let tag: string
-    if (s.id.startsWith(ctx.sessionPrefix)) tag = ctx.lang === 'zh' ? '[我]' : '[me]'
+    if (isOwnSession(ctx, s)) tag = ctx.lang === 'zh' ? '[我]' : '[me]'
     else if (s.id.startsWith('tg_')) tag = '[tg]'
     else if (s.id.startsWith('wx_')) tag = '[wx]'
     else if (s.id.startsWith('web_')) tag = '[web]'
@@ -407,7 +436,7 @@ export function execSwitch(ctx: CommandContext, arg: string): CommandResult {
   const target = sessions[idx - 1]
   // Defense-in-depth: visibleSessions already filters non-full users to
   // their prefix, but keep this check in case the filter ever drifts.
-  if (ctx.accessLevel !== 'full' && !target.id.startsWith(ctx.sessionPrefix)) {
+  if (ctx.accessLevel !== 'full' && !isOwnSession(ctx, target)) {
     return { text: t('switch.readonly', ctx.lang) }
   }
   ctx.activeOverrides.set(ctx.userId, target.id)
@@ -444,17 +473,17 @@ export function formatContextInfo(info: Awaited<ReturnType<SessionManager['getSe
 }
 
 export function execSessionInfo(ctx: CommandContext): CommandResult {
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   if (!active) return { text: t('list.empty', ctx.lang) }
 
   const rootId = active.split('>')[0]
 
   // Access check for non-full users: the root must belong to their prefix.
-  if (ctx.accessLevel !== 'full' && !rootId.startsWith(ctx.sessionPrefix)) {
+  const root = ctx.sm.getSessionById(rootId)
+  if (ctx.accessLevel !== 'full' && !(root ? isOwnSession(ctx, root) : rootId.startsWith(ctx.sessionPrefix))) {
     return { text: t('switch.readonly', ctx.lang) }
   }
 
-  const root = ctx.sm.getSessionById(rootId)
   const descendants = ctx.sm.listDescendants([rootId])
   const all = root ? [root, ...descendants] : descendants
   if (all.length === 0) return { text: t('list.empty', ctx.lang) }
@@ -482,7 +511,7 @@ export function execSessionInfo(ctx: CommandContext): CommandResult {
 }
 
 export async function execContext(ctx: CommandContext): Promise<CommandResult> {
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   if (!active) return { text: t('context.no_session', ctx.lang) }
   const info = await ctx.sm.getSessionContext(active)
   if (!info) return { text: t('context.not_loaded', ctx.lang) }
@@ -510,7 +539,7 @@ export function execNote(ctx: CommandContext, arg: string): CommandResult {
   if (ctx.accessLevel !== 'full') {
     return { text: t('evo.full_only', ctx.lang) }
   }
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   if (!active) return { text: t('evo.no_session', ctx.lang) }
 
   // /evo only works on root sessions — sub-agent sessions are the parent
@@ -562,7 +591,7 @@ async function execGoalCreate(ctx: CommandContext, arg: string): Promise<Command
   if (active) {
     return { text: `${t('goal.already_active', ctx.lang)}\n${formatGoalStatus(active.goalSessionId, active.state, ctx.lang)}` }
   }
-  const workerId = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const workerId = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   if (!workerId) return { text: t('goal.no_session', ctx.lang) }
   // The worker must be a root session — sub-agents report to their parent,
   // not to a goal session (the delivery point is root-only).
@@ -707,7 +736,7 @@ async function routeObjectOrSkill(
   const routed = await tryRouteSubcommand(ctx, command, arg)
   if (routed !== NOT_ROUTED) return routed
 
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   if (active) {
     // Pass ctx.accessLevel — the channel account's *current* level — so a
     // recent admin-side change (readonly → workspace, etc.) takes effect
@@ -868,7 +897,7 @@ async function verbAccessMap(
 async function skillCommandAvailable(ctx: CommandContext, command: string): Promise<boolean> {
   const { skillId } = await getCommandSkillInfo(command, ctx.workspacePath)
   if (!skillId) return false
-  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const active = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   const agentId = (active && ctx.sm.getSessionById(active)?.agentId) || 'default'
   const yamlConfig = await loadAgentYaml(agentId, ctx.workspacePath)
   if (!yamlConfig?.skills?.includes(skillId)) return false
@@ -903,7 +932,7 @@ function resolveAgent(agents: Awaited<ReturnType<typeof loadUsableAgents>>, arg:
 export async function execAgentList(ctx: CommandContext): Promise<CommandResult> {
   const agents = await loadUsableAgents(ctx)
   if (agents.length === 0) return { text: t('agents.empty', ctx.lang) }
-  const activeSessionId = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel)
+  const activeSessionId = findActiveSessionId(ctx.sm, ctx.userId, ctx.sessionPrefix, ctx.activeOverrides, ctx.accessLevel, ctx.ownsSession)
   const currentAgentId = activeSessionId ? ctx.sm.getSessionById(activeSessionId)?.agentId : undefined
   const lines = [t('agents.title', ctx.lang)]
   agents.forEach((a, i) => {
