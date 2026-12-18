@@ -99,9 +99,9 @@ tavily-search:
 env vars (process.env.X) > workspace settings.yaml > global settings.yaml > schema default
 ```
 
-`<<ENV_NAME>>` substitution happens **at render time** — right before the skill/agent body is handed to the LLM, and at `shell_exec` time inside values that came from a `{{<id>.params.<key>}}` lookup.
+`<<ENV_NAME>>` substitution happens at AGENT.md render time for the agent's own params, and at `shell_exec` time inside values from a `{{<id>.params.<key>}}` lookup. Skill activation — both `activate_skill` and slash commands — keeps params as qualified placeholders, not plaintext in the model turn/history. Arguments are inserted as data; `{{…}}` or `$1` inside them is not interpreted as template source.
 
-**Trust boundary**: `<<ENV>>` is only honored inside settings-resolved values. Cmd text the agent writes directly is not scanned — `shell_exec "echo <<HOME>>"` keeps the literal. This prevents an agent from naming an env var and forcing the server to dump it.
+**Resolution boundary**: `<<ENV>>` is only honored inside settings-resolved values. Cmd text the agent writes directly is not scanned — `shell_exec "echo <<HOME>>"` keeps the literal. This is **not an authorship boundary**: workspace settings and agent/skill files are writable by workspace sessions. Do not treat the namespace list or output masking as an admin-only credential grant. Masking hides accidental plaintext output, not a credential deliberately transformed or used by a shell. A skill above the session's `requiresAccess` level is excluded from shell param substitution as well as activation; readonly shells get no param substitution.
 
 ## Missing env var
 
@@ -109,7 +109,8 @@ An unset variable is never replaced with an empty string. The `<<NAME>>` literal
 
 - **Model provider credentials** (`<provider>.secrets.api_key`, `access_key_id` / `secret_access_key`): the request is never sent. Each turn ends at once with one error in the chat (and on channels), with no retries. The error names the provider, the field and the variable, e.g. `minimax api_key uses <<MINIMAX_API_KEY>>, but MINIMAX_API_KEY is not set in the Halo server's environment. …`, and says how to fix it. You can still open the session, list it and read its history. Only calling the model fails.
 - **Settings page**: a field whose value names an unset variable shows an amber warning under the input naming the variable. The check runs against the server process's environment, not your shell's.
-- **Skill / AGENT.md placeholders** (`{{caption-image.params.api_key}}` → `<<EXAMPLE_KEY>>`): the agent sees the literal `<<EXAMPLE_KEY>>` in the rendered body, and the server logs `[MdVars] Env var "EXAMPLE_KEY" not set — keeping <<EXAMPLE_KEY>> literal`. Any request the agent makes with it fails on the far side, and don't count on that error naming the variable. A provider usually just answers 401 (MiniMax: `login fail: Please carry the API secret key…`).
+- **AGENT.md placeholders** (own namespace): an unset env reference stays `<<EXAMPLE_KEY>>` in the rendered body and logs `[MdVars] Env var "EXAMPLE_KEY" not set — keeping <<EXAMPLE_KEY>> literal`.
+- **Skill placeholders**: activation keeps `{{caption-image.params.api_key}}` literal regardless of whether the env variable exists. At shell substitution time an unset env reference stays `<<EXAMPLE_KEY>>`; a request made with it generally fails remotely, often with only a generic 401.
 
 ## Where the server reads environment variables
 
@@ -129,18 +130,18 @@ If in doubt, put the key itself in Settings: it works the same under every launc
 In an MD body, `{{xxx}}` is resolved as:
 
 1. **No dots** → built-in (`args`, `workspace_root`, `working_dir`, `now`, `user_name`, `ai_name`, `agent_name`)
-2. **Matches `<id>.params.<key>`** → settings tree lookup, then `<<ENV>>` expansion
+2. **Matches `<id>.params.<key>`** → AGENT.md resolves only its own namespace; SKILL.md preserves the placeholder for shell substitution
 3. **Anything else** → kept literal + warning logged
 
 | In MD body | Result |
 |---|---|
-| `{{caption-image.params.api_key}}` | Replaced with the value (after `<<ENV>>` resolution) |
-| `{{params.api_key}}` inside a SKILL.md | Auto-rewritten to `{{<this-skill-id>.params.api_key}}` at `activate_skill` time |
+| `{{caption-image.params.api_key}}` | Literal in SKILL.md; resolved only in the `caption-image` agent's AGENT.md |
+| `{{params.api_key}}` inside a SKILL.md | Auto-rewritten to `{{<this-skill-id>.params.api_key}}` at tool or slash activation |
 | `{{aws-bedrock-claude-invoke.secrets.access_key_id}}` | Kept as literal — the renderer hard-rejects `secrets.*` paths |
 | `{{general.compact.keep_messages}}` | Same — kept literal |
 | `{{args}}`, `{{workspace_root}}`, etc. | Built-ins, replaced |
 
-This whitelist is the single defence preventing prompt-injection-style theft of server-side secrets via skill content.
+This whitelist rejects direct server-side `secrets.*` lookups; it does not establish who authored a settings value or granted a namespace.
 
 ## What NOT to do
 
@@ -156,7 +157,7 @@ This whitelist is the single defence preventing prompt-injection-style theft of 
 
 1. Generate the new value
 2. Either edit it in the Settings page (writes `settings.yaml` immediately), or update the env var and restart the server
-3. Existing running sessions keep the old value baked into already-rendered SKILL bodies of previous `activate_skill` calls. They pick up the new value on the next activation.
+3. Skill bodies keep placeholders: the next `shell_exec` reads the current settings value, without reactivation. A running AGENT.md prompt keeps its rendered own-namespace params until the agent is rebuilt.
 
 No code change. No yaml schema change.
 

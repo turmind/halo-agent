@@ -311,9 +311,9 @@ Implementation: [md-vars.ts](../../../packages/server/src/prompts/md-vars.ts)
 ### Two entry points, one renderer
 
 1. **AGENT.md**: in Step 3 (after MD reads), `buildAgentInstance` calls `renderMdBody(agentMd, ctx)` and then composes the prompt (Step 5). Renders on every session spawn (env/settings changes take effect next spawn).
-2. **SKILL.md**: on activation (skill-as-command or the `activate_skill` tool), the body is rendered before being returned to the agent.
+2. **SKILL.md**: on activation (skill-as-command or the `activate_skill` tool), only built-ins and arguments are rendered. Both paths clear `ctx.settings`, leaving qualified params as placeholders for `shell_exec`, never plaintext in the model turn/history.
 
-Both entries build context via `buildRenderContext({args, workspaceRoot, workingDir, agentName})` and then call `renderMdBody(body, ctx)`.
+Both entries build context via `buildRenderContext({args, workspaceRoot, workingDir, agentName})` and then call `renderMdBody(body, ctx)`. `$ARGUMENTS`, `$1`…`$9`, and `{{…}}` are matched in one pass over the original template. Arguments and resolved values are data, never rescanned as template source.
 
 ### RenderContext shape
 
@@ -366,21 +366,28 @@ settings.yaml has three top-level scopes with strict roles:
 |---|---|---|---|
 | `general.<key>` | System config (session limits, sandbox, compact, logging) — read by `config.ts` | No (renderer rejects) | No |
 | `<id>.secrets.<key>` | Server-side credentials (model providers, OAuth apps, signing keys) — read by `config.ts getServerSecret()` | **No (renderer hard-rejects)** | **No** |
-| `<id>.params.<key>` | Parameters referenced by agents / skills | Yes | Yes |
+| `<id>.params.<key>` | Parameters referenced by agents / skills | AGENT.md: own namespace only; SKILL.md: stays literal | Own agent + enabled, access-eligible declared skills; never readonly |
 
 `<id>` is a provider id (declared in `models/<id>.yaml`) or a skill id (declared in `skills/<id>/config.yaml`). Each declarer ships its own schema; values land in `~/.halo/secrets/settings.yaml` at the same path.
 
-The two-renderer enforcement (MD render + shell substitute) is the **single security boundary** preventing a skill or agent from exfiltrating server-side `<id>.secrets.<key>` keys via shell. See [requirements/settings.md](../requirements/settings.md) for details.
+The MD and shell renderers reject direct `<id>.secrets.*` lookups. Skill metadata and shell namespaces share one build-time disabled/`requiresAccess` snapshot; user-only slash skills retain shell params but are omitted from model metadata. This is not an admin credential-grant boundary: workspace agent/skill declarations are editable, and settings values currently carry no authorship provenance. See [requirements/settings.md](../requirements/settings.md) for storage details.
 
 ### Skill short-form rewrite
 
-Inside a SKILL.md, authors can write `{{params.<key>}}` (no namespace) for ergonomics. At `activate_skill` time the loader rewrites every short form into `{{<this-skill-id>.params.<key>}}` before handing the body to the agent. AGENT.md does **not** get this rewrite — it must use the fully-qualified form, since there's no single "owning" skill id.
+Inside a SKILL.md, authors can write `{{params.<key>}}` (no namespace) for ergonomics. At tool or slash activation the loader rewrites every short form into `{{<this-skill-id>.params.<key>}}` before handing the body to the agent. AGENT.md does **not** get this rewrite — it must use the fully-qualified form, since there's no single "owning" skill id.
 
 ### Environment-variable semantics
 
-- **Trust boundary**: `<<ENV_NAME>>` is *only* expanded inside values that came from settings.yaml — i.e. inside MD content rendered by `renderMdBody` resolving a `{{<id>.params.<key>}}` lookup, or inside cmd text after a `{{<id>.params.<key>}}` substitution in `shell_exec`. **Cmd or MD text the agent itself writes is never scanned** — `shell_exec "echo <<HOME>>"` keeps the literal `<<HOME>>`. This prevents an agent from naming an env var (whose value it learned by reading settings.yaml or guessing) and forcing the server to dump it.
+- **Resolution boundary**: `<<ENV_NAME>>` is *only* expanded inside settings-resolved params, in AGENT.md or `shell_exec`. Direct cmd/MD text is never scanned for env references. Skill activation preserves params for the shell instead of resolving settings.
+- Global and workspace settings both support env references. A merged value currently has no writer provenance: a workspace session can edit settings or its agent/skill declarations. Thus rejecting raw cmd references does **not** prevent it from naming a server env variable in settings, or adding a namespace in agent.yaml. Exact-string output masking is hygiene, not authorization.
 - `/api/settings/schema` returning values to the frontend **does not** substitute — the user editing settings sees the literal `<<NANO_BANANA_KEY>>`, not the real key. Secrets are masked further (e.g. `AK****ST`) before transport.
-- If the env var is unset, the agent receives the literal `<<NANO_BANANA_KEY>>`; API calls will fail and the error message tells the user what to fix.
+- If the env var is unset, AGENT.md / shell substitution keeps `<<NANO_BANANA_KEY>>`; skill activation still keeps the original params placeholder.
+
+### Credential grants — unresolved boundary and proposed follow-up
+
+Scan findings #22 and the workspace self-authorization part of #29 remain open. Global-only resolution or ignoring workspace agent overrides would break documented admin-authored workspace configurations; denying workspace env expansion only in the shell would also leave AGENT.md resolution open. Neither file ownership nor timestamps distinguish an admin's hand edit from a workspace-session edit under the same OS user.
+
+Proposed, **not implemented**: persist admin-approved grants outside workspace-writable storage, bound to workspace + agent identity, with allowed param namespaces and exact env bindings per settings path. Authenticated Settings/agent saves update the grants; shell and AGENT.md resolution consume the same provenance-aware lookup. Guest declarations can narrow but never widen a grant, and delegation cannot widen the caller's grants. Existing workspace configurations and subsequent hand edits need explicit admin approval/import; silently trusting the first file snapshot would approve any guest edits already present. This migration/approval workflow needs user acceptance before implementation.
 
 ### Why this layout
 
