@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import simpleGit, { type SimpleGit } from 'simple-git';
+import { simpleGit, type SimpleGit } from 'simple-git';
 import type { Workspace } from './workspace.js';
 
 export class GitManagerError extends Error {
@@ -61,11 +61,11 @@ export class GitManager {
     // `~/.git-credentials` the admin panel writes — without editing the
     // user's global or repo git config on their behalf. simple-git blocks
     // credential.helper in `-c` by default (it can name an arbitrary
-    // binary); the value here is the fixed literal `store`, so opting in
-    // is safe.
+    // binary); the value here is the fixed literal `store`, so allowing
+    // that one key is safe.
     this.git = simpleGit(workspace.projectRoot, {
       config: ['credential.helper=store'],
-      unsafe: { allowUnsafeCredentialHelper: true },
+      allowConfig: ['credential.helper'],
     });
   }
 
