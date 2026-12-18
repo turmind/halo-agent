@@ -105,6 +105,16 @@ describe('git routes: isRepoRoot gate on read endpoints', () => {
     expect(body.protocol).toBe('other')
   })
 
+  it.each(['--output=target', '--ext-diff', '-o', 'HEAD:file', 'HEAD --all'])('rejects option-like or non-ref revisions: %s', async (revision) => {
+    const hash = encodeURIComponent(revision)
+    for (const route of [`/git/commit-files?hash=${hash}`, `/git/diff?path=tracked.txt&commit=${hash}`]) {
+      const { status, body } = await get(route, ancestor)
+      expect(status).toBe(400)
+      expect(body).toEqual({ error: 'Invalid git revision' })
+    }
+    expect(fs.existsSync(path.join(ancestor, 'target'))).toBe(false)
+  })
+
   it('a real repo root still gets its own data through every read endpoint', async () => {
     // Same assertions from the ancestor root itself — proves the gate rejects
     // only nesting, not the happy path.

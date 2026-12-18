@@ -23,9 +23,9 @@ const HOME = os.homedir()
 const realExists = (p: string): boolean => (vi.mocked(existsSync).getMockImplementation() ?? fs.existsSync)(p)
 
 /**
- * The masking section of buildBwrapArgs BEFORE the batched lookup — a frozen
- * copy of the old per-path existsSync loops (args between `--tmpfs /tmp` and
- * `--proc`). The batched version must produce this byte-for-byte.
+ * Reference per-path existsSync loops for the masking section, including the
+ * overlapping-mount re-mask pass (args before `--unshare-user`). The batched
+ * lookup must produce this byte-for-byte.
  */
 function oldMaskArgs(ws: string, level: 'workspace' | 'readonly', dirs: string[], files: string[], writable: string[] = []): string[] {
   const expand = (p: string): string => (p.startsWith('~/') ? path.join(HOME, p.slice(2)) : p)
@@ -35,6 +35,16 @@ function oldMaskArgs(ws: string, level: 'workspace' | 'readonly', dirs: string[]
   for (const raw of files) { const f = expand(raw); if (realExists(f)) args.push('--ro-bind', empty, f) }
   if (level !== 'readonly') args.push('--bind', ws, ws)
   if (level !== 'readonly') for (const raw of writable) { const d = expand(raw); if (realExists(d)) args.push('--bind', d, d) }
+  // The lookup optimization is unchanged; overlapping writable binds now need
+  // a second mask pass to preserve the hidden-path policy (e.g. workspace=HOME).
+  if (level !== 'readonly') {
+    const overlaps = (p: string): boolean => [ws, ...writable.map(expand).filter(realExists)].some((d) => {
+      const a = fs.realpathSync(p); const b = fs.realpathSync(d)
+      return a === b || a.startsWith(b.endsWith('/') ? b : b + '/') || b.startsWith(a.endsWith('/') ? a : a + '/')
+    })
+    for (const raw of dirs) { const d = expand(raw); if (realExists(d) && overlaps(d)) args.push('--tmpfs', d) }
+    for (const raw of files) { const f = expand(raw); if (realExists(f) && overlaps(f)) args.push('--ro-bind', empty, f) }
+  }
   for (const rel of ['.halo/sessions', '.halo/logs', '.halo/evo']) {
     const d = path.join(ws, rel); if (realExists(d)) args.push('--tmpfs', d)
   }
@@ -47,7 +57,7 @@ function oldMaskArgs(ws: string, level: 'workspace' | 'readonly', dirs: string[]
 function newMaskArgs(ws: string, level: 'workspace' | 'readonly'): string[] {
   const args = buildBwrapArgs({ workspaceRoot: ws, accessLevel: level })
   expect(args.slice(0, 5)).toEqual(['--ro-bind', '/', '/', '--tmpfs', '/tmp'])
-  return args.slice(5, args.indexOf('--proc'))
+  return args.slice(5, args.indexOf('--unshare-user'))
 }
 
 let root: string

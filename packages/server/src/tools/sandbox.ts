@@ -560,7 +560,9 @@ export function buildBwrapArgs(opts: SandboxOptions): string[] {
   }
 
   // Workspace — workspace level gets rw override; readonly stays ro from the root bind
+  const writableDirs: string[] = []
   if (opts.accessLevel !== 'readonly') {
+    writableDirs.push(opts.workspaceRoot)
     args.push('--bind', opts.workspaceRoot, opts.workspaceRoot)
   }
 
@@ -569,16 +571,32 @@ export function buildBwrapArgs(opts: SandboxOptions): string[] {
   if (opts.accessLevel !== 'readonly') {
     for (const raw of _writableDirs) {
       const dir = expandTilde(raw)
-      if (existsSync(dir)) args.push('--bind', dir, dir)
+      if (existsSync(dir)) {
+        writableDirs.push(dir)
+        args.push('--bind', dir, dir)
+      }
     }
   }
 
+  // A workspace can be HOME, or an extra writable mount can contain a hidden
+  // path. Those later binds replace earlier masks: re-apply overlapping ones.
+  const resolvedWritableDirs = writableDirs.map((dir) => realpathBounded(dir))
+  const overlapsWritable = (p: string): boolean => {
+    if (resolvedWritableDirs.length === 0) return false
+    const resolved = realpathBounded(p)
+    return resolvedWritableDirs.some((dir) => isUnder(resolved, dir) || isUnder(dir, resolved))
+  }
+  for (const raw of _hiddenDirs) {
+    const dir = expandTilde(raw)
+    if (dirExists(dir) && overlapsWritable(dir)) args.push('--tmpfs', dir)
+  }
+  for (const raw of _hiddenFiles) {
+    const file = expandTilde(raw)
+    if (fileExists(file) && overlapsWritable(file)) args.push('--ro-bind', emptyFile, file)
+  }
+
   // Workspace-relative runtime state (sessions, db, logs, evo) — masked for
-  // BOTH workspace and readonly levels. ORDER MATTERS: bwrap applies mounts
-  // in argv order and the last mount on a path wins, so these must come
-  // AFTER the workspace `--bind` above — placed before it, the rw workspace
-  // bind would re-expose them. (The global hidden lists above can sit before
-  // the workspace bind only because their paths never overlap it.)
+  // BOTH workspace and readonly levels, after all writable mounts.
   for (const rel of WORKSPACE_HIDDEN_DIRS) {
     const dir = path.join(opts.workspaceRoot, rel)
     if (fileExists(dir)) args.push('--tmpfs', dir)
@@ -588,9 +606,25 @@ export function buildBwrapArgs(opts: SandboxOptions): string[] {
     if (fileExists(file)) args.push('--ro-bind', emptyFile, file)
   }
 
-  // /proc and /dev need real mounts
+  // A private user namespace removes capabilities relative to host processes:
+  // ptrace-read checks deny /proc/<host-pid>/{root,environ,fd}. Unlike a PID
+  // namespace this leaves nohup jobs alive when the foreground shell exits.
+  args.push('--unshare-user', '--unshare-ipc')
   args.push('--proc', '/proc')
   args.push('--dev', '/dev')
+
+  // Read-only binds still permit Unix socket connections. Hide host runtime
+  // sockets after writable mounts; retain resolver files, not control buses.
+  // Abstract sockets still share the network namespace; blocking those needs
+  // connect mediation, not --unshare-net (which breaks SSH and halo notify).
+  const runDirs = [...new Set(['/run', '/var/run', process.env.XDG_RUNTIME_DIR]
+    .filter((dir): dir is string => !!dir && path.isAbsolute(dir) && existsSync(dir))
+    .map((dir) => realpathSync(dir)))]
+  for (const dir of runDirs) args.push('--tmpfs', dir)
+  const resolv = realpathBounded('/etc/resolv.conf')
+  if (existsSync(resolv) && runDirs.some((dir) => isUnder(resolv, dir))) {
+    args.push('--ro-bind', resolv, resolv)
+  }
 
   // Clean environment
   args.push('--clearenv')

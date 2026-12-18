@@ -55,6 +55,14 @@ export interface GitCommitFile {
 
 export class GitManager {
   private git: SimpleGit;
+  private readGit: SimpleGit;
+
+  /** Revision arguments are data, never options or revision/path expressions.
+   *  Keep named refs (including Unicode) and the usual parent/ancestor suffixes. */
+  static isValidRevision(revision: string): boolean {
+    return /^(?![-/])(?!.*\.\.)(?!.*\/\/)(?!.*@\{)[^\s\x00-\x1f\x7f~^:?*\[\\]+(?:[~^][0-9]*)*$/.test(revision)
+      && !/[\r\n]/.test(revision);
+  }
 
   constructor(private workspace: Workspace) {
     // `-c credential.helper=store` per command, so HTTPS pushes read the
@@ -67,6 +75,17 @@ export class GitManager {
       config: ['credential.helper=store'],
       allowConfig: ['credential.helper'],
     });
+    // Disable fixed execution settings on passive reads. Explicit writes keep
+    // their existing hooks, signing, filters, credential store and SSH behavior.
+    // This is not complete isolation: status can still invoke clean filters;
+    // closing that requires an isolated runner, not a racy config-key scan.
+    this.readGit = simpleGit(workspace.projectRoot, {
+      config: ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'core.pager=cat',
+        'core.editor=false', 'core.askPass=', 'diff.external=', 'log.showSignature=false',
+        'maintenance.auto=false', 'gc.auto=0', 'submodule.recurse=false'],
+      allowConfig: ['core.fsmonitor', 'core.hooksPath', 'core.pager', 'core.editor',
+        'core.askPass', 'diff.external', 'log.showSignature', 'maintenance.auto', 'submodule.recurse'],
+    });
   }
 
   /** Whether the workspace root is itself a git work-tree root — not merely
@@ -78,7 +97,7 @@ export class GitManager {
    *  activates git when the opened folder is the work-tree root. */
   async isRepoRoot(): Promise<boolean> {
     try {
-      const top = (await this.git.revparse(['--show-toplevel'])).trim();
+      const top = (await this.readGit.revparse(['--show-toplevel'])).trim();
       if (!top) return false;
       const here = await fs.realpath(this.workspace.projectRoot);
       return path.resolve(top) === path.resolve(here);
@@ -154,7 +173,7 @@ export class GitManager {
    *  there are no commits yet. */
   async getLog(count = 50): Promise<GitLogEntry[]> {
     try {
-      const log = await this.git.log({ maxCount: count });
+      const log = await this.readGit.log({ maxCount: count, '--no-ext-diff': null, '--no-textconv': null, '--no-show-signature': null });
       const unpushed = await this.getUnpushedHashes();
       return log.all.map((entry) => ({
         hash: entry.hash,
@@ -187,7 +206,7 @@ export class GitManager {
    *  Any failure degrades to an empty set so getLog never throws over this. */
   private async getUnpushedHashes(): Promise<Set<string>> {
     try {
-      const hasUpstream = await this.git
+      const hasUpstream = await this.readGit
         .revparse(['--abbrev-ref', '--symbolic-full-name', '@{upstream}'])
         .then(() => true)
         .catch(() => false);
@@ -195,11 +214,11 @@ export class GitManager {
       if (hasUpstream) {
         args = ['rev-list', '@{upstream}..HEAD'];
       } else {
-        const remotes = await this.git.getRemotes(false);
+        const remotes = await this.readGit.getRemotes(false);
         if (remotes.length === 0) return new Set();
         args = ['rev-list', 'HEAD', '--not', '--remotes'];
       }
-      const raw = await this.git.raw(args);
+      const raw = await this.readGit.raw(args);
       return new Set(raw.split('\n').map((l) => l.trim()).filter(Boolean));
     } catch {
       return new Set();
@@ -214,12 +233,14 @@ export class GitManager {
    *  `--root` makes the first commit (which has no parent) diff against the
    *  empty tree instead of reporting nothing. */
   async getCommitFiles(hash: string): Promise<GitCommitFile[]> {
+    if (!GitManager.isValidRevision(hash)) throw new GitManagerError('Invalid git revision');
     try {
       // `-M` is required: diff-tree is plumbing, so rename detection is OFF by
       // default (it ignores diff.renames) — without it the R### branch below
       // never fires and every rename shows as D+A with no `from` side.
-      const raw = await this.git.raw([
-        'diff-tree', '--no-commit-id', '--name-status', '-r', '-m', '-M', '--root', hash,
+      const raw = await this.readGit.raw([
+        'diff-tree', '--no-ext-diff', '--no-textconv', '--no-commit-id', '--name-status',
+        '-r', '-m', '-M', '--root', '--end-of-options', hash, '--',
       ]);
       const seen = new Set<string>();
       const files: GitCommitFile[] = [];
@@ -253,7 +274,7 @@ export class GitManager {
    *  just maps it to our flat shape. */
   async getStatus(): Promise<GitStatus> {
     try {
-      const status = await this.git.status();
+      const status = await this.readGit.status();
       return {
         branch: status.current,
         tracking: status.tracking,
@@ -286,7 +307,7 @@ export class GitManager {
       // (e.g. a Chinese dir → `"\344\270\255..."`), which breaks the frontend's
       // startsWith prefix match against the real tree node paths so those dirs
       // never gray out. Disable it so paths come back literal (e.g. `中文目录/`).
-      const raw = await this.git.raw(['-c', 'core.quotepath=false', 'status', '--porcelain', '--ignored']);
+      const raw = await this.readGit.raw(['-c', 'core.quotepath=false', 'status', '--porcelain', '--ignored']);
       return raw
         .split('\n')
         .filter((line) => line.startsWith('!!'))
@@ -357,7 +378,7 @@ export class GitManager {
    *  the "no remote configured" state the SC panel guides the user through. */
   async getRemotes(): Promise<Array<{ name: string; url: string }>> {
     try {
-      const remotes = await this.git.getRemotes(true);
+      const remotes = await this.readGit.getRemotes(true);
       return remotes.map((r) => ({ name: r.name, url: r.refs.push || r.refs.fetch || '' }));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -407,17 +428,19 @@ export class GitManager {
     from?: string,
     commit?: string,
   ): Promise<{ original: string; modified: string }> {
+    if (commit !== undefined && !GitManager.isValidRevision(commit)) throw new GitManagerError('Invalid git revision');
+    const showOptions = ['--no-ext-diff', '--no-textconv', '--end-of-options'];
     if (commit) {
       const parentPath = from || path;
       let original = '';
       try {
-        original = await this.git.show([`${commit}^:${parentPath}`]);
+        original = await this.readGit.show([...showOptions, `${commit}^:${parentPath}`, '--']);
       } catch {
         original = ''; // added file, or commit is the root (no parent)
       }
       let modified = '';
       try {
-        modified = await this.git.show([`${commit}:${path}`]);
+        modified = await this.readGit.show([...showOptions, `${commit}:${path}`, '--']);
       } catch {
         modified = ''; // deleted in this commit
       }
@@ -427,7 +450,7 @@ export class GitManager {
     const headPath = from || path;
     let original = '';
     try {
-      original = await this.git.show([`HEAD:${headPath}`]);
+      original = await this.readGit.show([...showOptions, `HEAD:${headPath}`, '--']);
     } catch {
       original = '';
     }
@@ -435,7 +458,7 @@ export class GitManager {
     let modified = '';
     if (staged) {
       try {
-        modified = await this.git.show([`:${path}`]);
+        modified = await this.readGit.show([...showOptions, `:${path}`, '--']);
       } catch {
         modified = '';
       }
