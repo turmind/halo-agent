@@ -9,6 +9,8 @@
  */
 import path from 'node:path'
 import os from 'node:os'
+import { realpathSync } from 'node:fs'
+import { isHiddenHostPath, isHiddenWorkspacePath } from '../../tools/sandbox.js'
 import { IMAGE_EXTS } from '@turmind/halo-core'
 import type { AccountAccessLevel } from './accounts.js'
 import { t, getLang } from './i18n.js'
@@ -63,12 +65,26 @@ export function extractMediaMessage(text: string): { text: string; mediaPaths: s
  *  callers without one, e.g. cron) is limited to files under `workspacePath`
  *  or in the OS temp dir (agent-generated artifacts like screenshots).
  *  Segment-boundary match, not a raw prefix — a sibling dir like
- *  `<workspace>-other` must not pass as "inside the workspace". */
+ *  `<workspace>-other` must not pass as "inside the workspace". This is a
+ *  path policy, not an atomic open: concurrent path replacement would need
+ *  descriptor-based reads in the channel uploaders to close the race. */
 export function isMediaPathAllowed(filePath: string, workspacePath: string, accessLevel?: AccountAccessLevel): boolean {
   if (accessLevel === 'full') return true
   const resolved = path.resolve(filePath)
   const ws = path.resolve(workspacePath)
-  return resolved === ws || resolved.startsWith(ws + path.sep) || isInTempDir(resolved)
+  const under = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep)
+  if (!under(resolved, ws) && !isInTempDir(resolved)) return false
+  try {
+    const real = realpathSync(resolved)
+    const realWs = realpathSync(ws)
+    // The server uploads outside the tool sandbox: containment alone does not
+    // hide host credentials or the workspace's other users' runtime state.
+    return (under(real, realWs) || under(real, realpathSync(tempDir())))
+      && !isHiddenHostPath(resolved) && !isHiddenHostPath(real)
+      && !isHiddenWorkspacePath(resolved, ws) && !isHiddenWorkspacePath(real, realWs)
+  } catch {
+    return false
+  }
 }
 
 /** Throw when `filePath` fails `isMediaPathAllowed` for this account. Thrown

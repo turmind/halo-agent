@@ -12,7 +12,7 @@ import type { WebAccount } from '../channels/web/types.js'
 import { ACCOUNT_ACCESS_LEVELS } from '../channels/shared/accounts.js'
 import { accountBodyError, accountListFields, accountPatchFromBody, type AccountPatchBody } from './channel-accounts.js'
 import { resolveTokenAuth, tokenAuthJsonError } from '../middleware/web-token.js'
-import { isHiddenWorkspacePath } from '../tools/sandbox.js'
+import { isHiddenHostPath, isHiddenWorkspacePath } from '../tools/sandbox.js'
 import { isSafeIdSegment } from './workspace-path.js'
 
 /** A proxy in front of halo (CloudFront, nginx) cuts an SSE response that
@@ -307,7 +307,7 @@ export function createWebRoutes(deps: { db: ChannelDb; channel: WebChannel }) {
     // for EVERY access level — same table the tool sandbox enforces
     // (isHiddenWorkspacePath). Without it any token on this workspace could
     // read other users' transcripts via ?path=.halo/sessions/<agent>/<sid>.json.
-    if (isHiddenWorkspacePath(real, realRoot)) {
+    if (isHiddenWorkspacePath(real, realRoot) || isHiddenHostPath(real)) {
       return c.json({ error: 'path is not accessible' }, 403)
     }
 

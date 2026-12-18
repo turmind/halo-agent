@@ -10,7 +10,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { imageMimeFromExt } from '@turmind/halo-core'
 import { VISION_IMAGE_MIME_TYPES, saveInboundMedia, sniffImageMime } from '../channels/shared/media-store.js'
-import { extractMediaMessage, isMediaPathAllowed } from '../channels/shared/media.js'
+import { extractMediaMessage, isInTempDir, isMediaPathAllowed } from '../channels/shared/media.js'
+import { isHiddenHostPath, isHiddenWorkspacePath } from '../tools/sandbox.js'
 import type { AccountAccessLevel } from '../channels/shared/accounts.js'
 import { policyGetBuffer } from './http.js'
 import { RPC, RpcError, type WireFile } from './wire.js'
@@ -137,12 +138,17 @@ export function readImageFile(filePath: string, budget: number): { file: WireFil
 export function refusedPath(p: string, workspace: string, level: AccountAccessLevel): string | null {
   if (!path.isAbsolute(p)) return 'path is not absolute'
   if (level === 'full') return null
-  if (!isMediaPathAllowed(p, workspace, level)) return 'outside the workspace and the temp dir'
+  const resolved = path.resolve(p)
+  const ws = path.resolve(workspace)
+  if (resolved !== ws && !resolved.startsWith(ws.endsWith(path.sep) ? ws : ws + path.sep) && !isInTempDir(resolved)) {
+    return 'outside the workspace and the temp dir'
+  }
   let real: string
-  try { real = fs.realpathSync(p) } catch { return 'file not found' }
-  let realWs = workspace
-  try { realWs = fs.realpathSync(workspace) } catch { /* compare against the raw path */ }
-  return isMediaPathAllowed(real, realWs, level) ? null : 'links outside the workspace and the temp dir'
+  let realWs: string
+  try { real = fs.realpathSync(p); realWs = fs.realpathSync(ws) } catch { return 'file not found' }
+  if (isHiddenHostPath(resolved) || isHiddenHostPath(real)
+    || isHiddenWorkspacePath(resolved, ws) || isHiddenWorkspacePath(real, realWs)) return 'path is not accessible'
+  return isMediaPathAllowed(p, workspace, level) ? null : 'links outside the workspace and the temp dir'
 }
 
 /**

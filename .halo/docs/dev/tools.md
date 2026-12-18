@@ -114,7 +114,7 @@ Find files by glob.
 | pattern | string | yes | Glob, e.g. `**/*.ts`, `src/**/*.tsx` |
 | path | string | no | Starting dir (default: workspace root) |
 
-Returns paths relative to workspace root, alphabetically; stops collecting at 5,000 matches. Same skip list as grep.
+Returns paths relative to workspace root, alphabetically; stops collecting at 5,000 matches. Same skip list as grep. On sandboxed platforms, non-full sessions additionally prune directories and omit files in the effective host-hidden and workspace-runtime hidden lists before returning names. The walk does not recurse through symlinks; a symlinked starting directory is checked by its canonical target. Full (including Windows-normalized Full) retains the existing walk.
 
 ### web_fetch
 
@@ -160,7 +160,7 @@ Enforcement layers:
    - Tool execution uses `execFileAsync` / `spawn` (not shell) to prevent escape. Error messages are sanitized to strip sandbox internals — the agent never sees bwrap flags or mount details.
    - When a non-full `shell_exec` fails with a write-denial (`Read-only file system` / `Operation not permitted` / `Permission denied` / `EROFS` / `EPERM`), the tool result gets a `[Sandbox] This session runs at "<level>" access: …` hint telling the agent to ask the user to switch to Full in the chat input box, rather than retrying variations.
 2. **Tool filtering (no OS sandbox only)**: when `getSandboxBackend()` is `null`, `createWorkspaceTools()` returns a reduced 5-tool set for readonly (no file_write, file_edit, shell_exec, web_fetch). Workspace retains all tools.
-3. **In-process path validation**: `assertPathAllowed()` gates every file-tool path whenever the file tools don't run inside bwrap (macOS always; Linux without bwrap). Same rules as the OS sandbox: **read** anywhere except the hidden sets (global + workspace-relative), **write** only to the workspace (minus the hidden set) and `writable_dirs`, readonly never writes. Paths are realpath'd first, so a symlink is judged by its target. Without any OS sandbox, `shell_exec` is blocked entirely for non-full sessions.
+3. **In-process path validation**: `assertPathAllowed()` gates every file-tool path whenever the file tools don't run inside bwrap (macOS always; Linux without bwrap). Same rules as the OS sandbox: **read** anywhere except the hidden sets (global + workspace-relative), **write** only to the workspace (minus the hidden set) and `writable_dirs`, readonly never writes. Paths are realpath'd first, so a symlink is judged by its target. `lstat` distinguishes dangling links from missing leaves: link targets are resolved before validating a new write, and unresolved links fail closed. Hidden-path comparisons case-fold on macOS/Windows (Linux stays case-sensitive); Windows tools still normalize to Full as below. Without any OS sandbox, `shell_exec` is blocked entirely for non-full sessions.
 
 On Linux without bwrap only layers 2 + 3 are active.
 

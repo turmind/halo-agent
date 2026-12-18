@@ -55,6 +55,7 @@ Slash commands are intercepted before reaching the agent:
 
 - **Images** (jpeg/png/gif/webp): passed directly to LLM via multimodal content blocks
 - **Audio/other files**: saved to `<workspace>/.halo/assets/web/inbound/<accountId>/<yyyy-mm-dd>/` and path reported to agent in message text
+- **File downloads** (`/api/web/file`): lexical and canonical containment in the token's workspace; host-hidden paths and workspace runtime state are refused on the canonical target for every access level (including when the workspace contains `$HOME`). Ordinary workspace files remain served.
 
 ## Halo API — Public endpoints
 

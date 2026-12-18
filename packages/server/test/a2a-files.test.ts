@@ -12,7 +12,8 @@ import { stopPushSender } from '../src/a2a/push.js'
 import { createA2ARoutes } from '../src/a2a/routes.js'
 import { buildCard, type A2AStrategies } from '../src/a2a/exposure.js'
 import { taskJson } from '../src/a2a/wire.js'
-import { MAX_IMAGE_BYTES } from '../src/a2a/files.js'
+import { MAX_IMAGE_BYTES, attachResultFiles, refusedPath } from '../src/a2a/files.js'
+import { setSandboxHiddenPaths, DEFAULT_HIDDEN_DIRS, DEFAULT_HIDDEN_FILES } from '../src/tools/sandbox.js'
 import { buildA2ATools, createA2APushRoutes, setA2AOutboundRegistry, send as sendOut, isLeaseBusy } from '../src/a2a/outbound.js'
 import type { Remote } from '../src/a2a/remotes.js'
 import type { SessionManagerRegistry } from '../src/agents/session-manager-registry.js'
@@ -214,6 +215,26 @@ describe('inbound SendMessage with image parts', () => {
 
 describe('result MEDIA: lines → artifact file parts', () => {
   const task = () => createTask({ workspace: ws, contextId: 'a2a_acc_r', accountId: 'acc', messageId: null })
+
+  it.each(['workspace', 'readonly'] as const)('hides runtime state and host-hidden images from %s results and a2a_send', (level) => {
+    const hidden = join(ws, '.halo', 'sessions', 'private.png')
+    const hostHidden = join(ws, 'host-private.png')
+    mkdirSync(join(ws, '.halo', 'sessions'), { recursive: true })
+    writeFileSync(hidden, PNG)
+    writeFileSync(hostHidden, PNG)
+    const link = join(ws, 'alias.png')
+    symlinkSync(hidden, link)
+    setSandboxHiddenPaths(DEFAULT_HIDDEN_DIRS, [...DEFAULT_HIDDEN_FILES, hostHidden])
+    try {
+      const paths = [hidden, hostHidden, link]
+      for (const p of paths) expect(refusedPath(p, ws, level)).toBe('path is not accessible')
+      const text = paths.map((p) => `MEDIA:${p}`).join('\n')
+      expect(attachResultFiles(text, ws, level).files).toEqual([])
+      expect(attachResultFiles(text, ws, 'full').files).toHaveLength(3)
+    } finally {
+      setSandboxHiddenPaths(DEFAULT_HIDDEN_DIRS, DEFAULT_HIDDEN_FILES)
+    }
+  })
 
   it('attached as { raw, mediaType, filename }, marker stripped; a refused path gets a note', () => {
     mkdirSync(join(ws, 'out'), { recursive: true })
