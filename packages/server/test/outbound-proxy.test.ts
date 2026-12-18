@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs'
+import dns from 'node:dns'
 import http from 'node:http'
 import net, { type AddressInfo, type Socket } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
@@ -427,6 +428,20 @@ describe('through the proxy, for real', () => {
       expect(await tool('full', 'web_fetch')({ url: TARGET })).toContain('timed out')
       expect(Date.now() - t).toBeLessThan(2500)
     } finally { config.timeout.webFetch = saved }
+  }, 10_000)
+
+  // The proxied path checks the URL on our own resolution first: a resolver
+  // that never answers must not outlive timeoutMs either.
+  it('a DNS lookup that never answers (proxy on): A2A gives up at timeoutMs', async () => {
+    proxySettings({ enabled: true, url: `http://127.0.0.1:${proxyPort}` }, { a2a: { url_allowlist: '127.0.0.0/8' } })
+    const lookup = vi.spyOn(dns.promises, 'lookup').mockImplementation(() => new Promise(() => {}))
+    try {
+      const t = Date.now()
+      await expect(policyRequest('http://halo-dns-hang.test/card', { method: 'GET', timeoutMs: 300, viaProxy: true })).rejects.toThrow(/timeout after 300ms/)
+      expect(Date.now() - t).toBeLessThan(2000)
+      expect(lookup).toHaveBeenCalled()
+      expect(seen).toEqual([])
+    } finally { lookup.mockRestore() }
   }, 10_000)
 
   it('A2A: requests to a remote go via the proxy; the url_allowlist check still applies; push stays direct', async () => {

@@ -34,24 +34,26 @@ interface RequestOpts { method: 'GET' | 'POST'; headers?: Record<string, string>
  *  the name, so `lookup` can't guard the connect: the same allowlist check
  *  runs on our own resolution first (checkUrl) — a resolver answering the
  *  proxy differently isn't caught, the price of routing via a proxy.
- *  `timeoutMs` bounds the whole request, the proxy's CONNECT included. */
+ *  `timeoutMs` bounds the whole request — our own DNS check and the proxy's
+ *  CONNECT included, the same deadline as the direct path. */
 async function proxiedRequest(rawUrl: string, opts: RequestOpts & { maxBytes: number }, dispatcher: Dispatcher): Promise<HttpBufferResult> {
-  const verdict = await checkUrl(rawUrl)
-  if (verdict) throw Object.assign(new Error(verdict), { code: 'A2A_URL_REFUSED' })
   const signal = AbortSignal.timeout(opts.timeoutMs)
-  const { request } = await import('undici')
-  // undici 6's request() doesn't act on `signal` while it still waits for the
-  // proxy's CONNECT answer (it only records it, and aborts once the tunnel is
-  // up), so the race settles that phase; the CONNECT itself ends on its own
-  // (the proxy's answer, or undici's 300 s headers timeout). After it the
-  // signal aborts the headers / body wait.
-  const res = await new Promise<Dispatcher.ResponseData>((resolve, reject) => {
+  // Settles `p`'s wait at the deadline. A lookup that never answers, and
+  // undici 6's request() while it still waits for the proxy's CONNECT answer
+  // (it only records `signal` then, and aborts once the tunnel is up), would
+  // otherwise outlive it; the abandoned work ends on its own (the resolver /
+  // the proxy's answer, or undici's 300 s headers timeout).
+  const untilDeadline = <T>(p: Promise<T>) => new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(new Error(`timeout after ${opts.timeoutMs}ms`))
+    if (signal.aborted) { onAbort(); p.catch(() => {}); return }
     signal.addEventListener('abort', onAbort, { once: true })
-    request(rawUrl, { dispatcher, method: opts.method, headers: opts.headers, body: opts.body, signal })
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener('abort', onAbort))
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
   })
+  const verdict = await untilDeadline(checkUrl(rawUrl))
+  if (verdict) throw Object.assign(new Error(verdict), { code: 'A2A_URL_REFUSED' })
+  const { request } = await import('undici')
+  // After the CONNECT the signal itself aborts the headers / body wait.
+  const res = await untilDeadline(request(rawUrl, { dispatcher, method: opts.method, headers: opts.headers, body: opts.body, signal }))
   const chunks: Buffer[] = []
   let size = 0
   for await (const c of res.body as AsyncIterable<Buffer>) {
