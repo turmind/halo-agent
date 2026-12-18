@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const net = require('node:net')
 const os = require('node:os')
 const http = require('node:http')
+const { isLocalUrl, canOpenExternally, isLocalFrame } = require('./url-policy.cjs')
 
 // Override "Electron" branding in dev. In packaged builds, macOS reads the
 // app name from Info.plist (CFBundleName), populated from electron-builder's
@@ -215,7 +216,9 @@ function showSetupWindow() {
     win.loadFile(path.join(__dirname, 'setup-window.html'))
 
     let settled = false
-    const handler = async (_evt, password) => {
+    const handler = async (evt, password) => {
+      // Only the setup form itself may set the password.
+      if (evt.sender !== win.webContents) throw new Error('halo:set-password: sender is not the setup window')
       try {
         await runHelper(['set-password'], password)
         settled = true
@@ -434,13 +437,10 @@ function createWindow() {
     // about:blank = window.open('') from the renderer (e.g. the print helper,
     // which writes HTML into the popup) — must stay in-app, and openExternal
     // on it would fail anyway.
-    if (
-      url === 'about:blank' ||
-      url.startsWith(`http://127.0.0.1:${PORT}`) || url.startsWith(`http://localhost:${PORT}`)
-    ) {
+    if (url === 'about:blank' || isLocalUrl(url, PORT)) {
       return { action: 'allow' }
     }
-    shell.openExternal(url)
+    openExternalFromPage(url)
     return { action: 'deny' }
   })
   // Same-tab navigation to a non-local URL (e.g. a plain <a href> without
@@ -448,9 +448,9 @@ function createWindow() {
   // browser instead. Local navigations (workspace switch via location.href)
   // stay allowed.
   win.webContents.on('will-navigate', (event, url) => {
-    if (url.startsWith(`http://127.0.0.1:${PORT}`) || url.startsWith(`http://localhost:${PORT}`)) return
+    if (isLocalUrl(url, PORT)) return
     event.preventDefault()
-    shell.openExternal(url)
+    openExternalFromPage(url)
   })
   // Keyboard shortcuts bound at the webContents level (before-input-event
   // fires before page handlers AND menu accelerators — preventDefault stops
@@ -484,6 +484,44 @@ function createWindow() {
   return win
 }
 
+// A URL from page content (a clicked link, window.open) leaves the app only
+// through a scheme canOpenExternally allows (url-policy.cjs); other schemes can
+// start an arbitrary OS protocol handler, so they are dropped with a log line.
+// The app's own fixed deep links (macOS Settings panes) call shell directly.
+function externalAllowed(url) {
+  if (canOpenExternally(url)) return true
+  logDesktop(`refused to open externally (scheme not allowed): ${String(url).slice(0, 200)}`)
+  return false
+}
+function openExternalFromPage(url) {
+  if (externalAllowed(url)) shell.openExternal(url)
+}
+
+// Chromium's own external-protocol launch (a frame navigating to an unknown
+// scheme where will-navigate doesn't fire: sub-frames, popups) reaches the OS
+// through the 'openExternal' permission — same scheme rule. Every other
+// permission keeps Electron's default of granting.
+function installExternalProtocolGuard() {
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    callback(permission !== 'openExternal' || externalAllowed(details.externalURL))
+  })
+}
+
+// Privileged bridges (preload.cjs → window.halo*) answer only the local admin's
+// top frame. contextIsolation is off, so the IPC sender is the one place left
+// to tell our page from anything else the window might end up showing.
+function senderIsLocal(e, channel) {
+  if (isLocalFrame(e.senderFrame, PORT)) return true
+  logDesktop(`ipc ${channel} refused: sender ${e.senderFrame ? String(e.senderFrame.url).slice(0, 200) : '(gone)'} is not the local admin`)
+  return false
+}
+function handleLocal(channel, handler) {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (!senderIsLocal(e, channel)) throw new Error(`${channel}: sender is not the local admin`)
+    return handler(e, ...args)
+  })
+}
+
 // Always-on-top toggle, driven by the pin quick toggle in the admin UI (preload
 // exposes `window.haloPin`). Renderer can't call setAlwaysOnTop itself, so
 // we bridge over IPC. 'floating' level keeps the window above other apps'
@@ -491,11 +529,11 @@ function createWindow() {
 // state so the button can reflect it without a second round-trip.
 // Pin acts on the window that sent the IPC (each window pins independently),
 // falling back to the last-focused window if the sender is somehow gone.
-ipcMain.handle('halo:pin-get', (e) => {
+handleLocal('halo:pin-get', (e) => {
   const win = BrowserWindow.fromWebContents(e.sender) || mainWindow
   return win ? win.isAlwaysOnTop() : false
 })
-ipcMain.handle('halo:pin-toggle', (e) => {
+handleLocal('halo:pin-toggle', (e) => {
   const win = BrowserWindow.fromWebContents(e.sender) || mainWindow
   if (!win) return false
   const next = !win.isAlwaysOnTop()
@@ -524,11 +562,11 @@ function syncAwakeBlocker() {
     awakeBlockerId = null
   }
 }
-ipcMain.handle('halo:awake-get', (e) => {
+handleLocal('halo:awake-get', (e) => {
   const win = BrowserWindow.fromWebContents(e.sender) || mainWindow
   return win ? awakeWindows.has(win.id) : false
 })
-ipcMain.handle('halo:awake-toggle', (e) => {
+handleLocal('halo:awake-toggle', (e) => {
   const win = BrowserWindow.fromWebContents(e.sender) || mainWindow
   if (!win) return false
   const next = !awakeWindows.has(win.id)
@@ -541,7 +579,7 @@ ipcMain.handle('halo:awake-toggle', (e) => {
 // Cmd/Ctrl+W fallback: the renderer calls this when the shortcut fires with
 // no editor tab open — restoring the platform-standard "close window"
 // meaning (the before-input-event handler swallowed the menu accelerator).
-ipcMain.handle('halo:close-window', (e) => {
+handleLocal('halo:close-window', (e) => {
   const win = BrowserWindow.fromWebContents(e.sender)
   if (win) win.close()
 })
@@ -552,7 +590,7 @@ ipcMain.handle('halo:close-window', (e) => {
 // over IPC. A folder opens itself (openPath); a file is highlighted in its
 // parent dir (showItemInFolder). fullPath is absolute — the renderer joins it
 // from the workspace root before invoking.
-ipcMain.handle('halo:reveal', async (_e, fullPath, isDir) => {
+handleLocal('halo:reveal', async (_e, fullPath, isDir) => {
   if (!fullPath) return
   // The renderer joins the path with '/', so on Windows it arrives with mixed
   // separators (C:\proj/src). showItemInFolder's Win32 SHOpenFolderAndSelectItems
@@ -571,7 +609,7 @@ ipcMain.handle('halo:reveal', async (_e, fullPath, isDir) => {
 // menu, files only. A separate channel rather than a halo:reveal mode, because
 // this one answers: the error string ('' on success, e.g. macOS's "no
 // application" message) goes back so the renderer can tell the user.
-ipcMain.handle('halo:open-path', async (_e, fullPath) => {
+handleLocal('halo:open-path', async (_e, fullPath) => {
   if (!fullPath) return ''
   const err = await shell.openPath(path.normalize(fullPath)) // mixed separators on Windows, as above
   if (err) console.error(`[Reveal] openPath failed: ${err}`)
@@ -581,7 +619,7 @@ ipcMain.handle('halo:open-path', async (_e, fullPath) => {
 // Agent-finished desktop notification, driven by the admin (preload exposes
 // `window.haloNotify`) when streaming ends while its window is unfocused. Acts
 // on the window that sent the IPC so each window notifies for its own agent.
-ipcMain.handle('halo:notify', (e, payload) => {
+handleLocal('halo:notify', (e, payload) => {
   const win = BrowserWindow.fromWebContents(e.sender)
   // Belt-and-suspenders: the admin already checked document.hasFocus(), but the
   // IPC round-trip has latency and focus may have changed since — if the window
@@ -624,7 +662,7 @@ ipcMain.handle('halo:notify', (e, payload) => {
 const CAPTURE_SUPPORTED = process.platform === 'darwin' || process.platform === 'win32'
 
 // List screens + windows with small preview thumbnails for the source picker.
-ipcMain.handle('halo:capture-list', async () => {
+handleLocal('halo:capture-list', async () => {
   if (!CAPTURE_SUPPORTED) return []
   const sources = await desktopCapturer.getSources({
     types: ['screen', 'window'],
@@ -672,7 +710,7 @@ let displayPickSeq = 0
 
 ipcMain.on('halo:display-picked', (e, reply) => {
   const pending = pendingDisplayPicks.get(reply?.reqId)
-  if (pending && pending.sender === e.sender) pending.finish(reply)
+  if (pending && pending.sender === e.sender && senderIsLocal(e, 'halo:display-picked')) pending.finish(reply)
 })
 
 // A picker nobody answers (user walked away, overlay lost) must not hold the
@@ -742,6 +780,9 @@ function installDisplayMediaHandler() {
         || BrowserWindow.getFocusedWindow()?.webContents
         || mainWindow?.webContents
       if (!owner || owner.isDestroyed()) { logDesktop('display-media denied (no window)'); return deny() }
+      // Same rule as the IPC bridges: only a window showing the local admin
+      // gets the picker (its reply comes back over halo:display-picked).
+      if (!isLocalFrame(owner.mainFrame, PORT)) { logDesktop('display-media denied (not the local admin)'); return deny() }
       const sources = await desktopCapturer.getSources({
         types: ['screen', 'window'],
         thumbnailSize: { width: 320, height: 200 },
@@ -789,7 +830,7 @@ function isMostlyBlack(image) {
 // a screenshot is photographic enough that JPEG is far smaller than lossless
 // PNG, matching the camera path), or null if the window is gone (closed since
 // it was bound) or stays blank/black.
-ipcMain.handle('halo:capture-grab', async (_e, sourceId) => {
+handleLocal('halo:capture-grab', async (_e, sourceId) => {
   if (!CAPTURE_SUPPORTED || !sourceId) return null
   // macOS returns an unusable frame in two distinct ways: an EMPTY frame while
   // WindowServer hasn't finished rendering yet (after a Space switch/un-
@@ -819,7 +860,7 @@ ipcMain.handle('halo:capture-grab', async (_e, sourceId) => {
 // monitor: only that display. Base64 JPEG 92 (the crop cuts from it, so keep
 // it sharp); { error: 'permission' } on an empty thumbnail (macOS without
 // Screen Recording); null when unsupported or still black after retries.
-ipcMain.handle('halo:capture-screenshot', async (e) => {
+handleLocal('halo:capture-screenshot', async (e) => {
   if (!CAPTURE_SUPPORTED) return null
   const win = BrowserWindow.fromWebContents(e.sender)
   const display = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()
@@ -841,14 +882,14 @@ ipcMain.handle('halo:capture-screenshot', async (e) => {
 
 // macOS gates screen capture behind a "Screen Recording" permission; report it
 // so the UI can prompt. Other platforms have no equivalent gate → 'granted'.
-ipcMain.handle('halo:capture-permission', () => {
+handleLocal('halo:capture-permission', () => {
   if (process.platform !== 'darwin') return 'granted'
   return systemPreferences.getMediaAccessStatus('screen')
 })
 
 // Open the macOS Screen Recording settings pane (can't trigger the grant
 // dialog programmatically; the user toggles Halo on there).
-ipcMain.handle('halo:capture-open-settings', () => {
+handleLocal('halo:capture-open-settings', () => {
   if (process.platform === 'darwin') {
     shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
   }
@@ -861,13 +902,13 @@ ipcMain.handle('halo:capture-open-settings', () => {
 // renderer's getUserMedia would trigger the same prompt, but asking from main
 // first lets the UI show a clear "denied → open Settings" path. Non-mac has no
 // gate → granted.
-ipcMain.handle('halo:camera-request', async () => {
+handleLocal('halo:camera-request', async () => {
   if (process.platform !== 'darwin') return true
   return systemPreferences.askForMediaAccess('camera')
 })
 
 // Open the macOS Camera settings pane (for the re-enable-after-deny case).
-ipcMain.handle('halo:camera-open-settings', () => {
+handleLocal('halo:camera-open-settings', () => {
   if (process.platform === 'darwin') {
     shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera')
   }
@@ -1018,6 +1059,7 @@ app.on('ready', async () => {
   // chrome (title bar, traffic-light area) follows suit.
   nativeTheme.themeSource = 'dark'
   installDisplayMediaHandler()
+  installExternalProtocolGuard()
   setupAppMenu()
   setDockIconIfDev()
   showSplash()
