@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -161,6 +161,35 @@ describe('disabled skill — slash command hidden and refused', () => {
     toggleDisabled(sm.getDb(), 'skill', id, scope)
     expect((await sm.listAvailableSkillCommandsForAgent('a1')).map((c) => c.skillId)).not.toContain(id)
     expect(await execSkillCommand(cmd!.slashName, '', sm, 's1', ws)).toContain('is disabled')
+  })
+})
+
+describe('slash skill rendering', () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
+
+  it.each([null, 'workspace', 'readonly', 'observer'])('keeps params out of model input at access level %s', async (level) => {
+    writeSkill('caption', '/caption')
+    writeAgent('a1', ['caption'])
+    writeFileSync(join(ws, '.halo', 'skills', 'caption', 'SKILL.md'), [
+      '---', 'name: Caption', 'command: /caption', '---',
+      'key={{params.api_key}} env={{params.env_key}}',
+      'args=$ARGUMENTS root={{workspace_root}} channel={{channel.type}}',
+    ].join('\n'))
+    writeFileSync(join(ws, '.halo', 'settings.yaml'), [
+      'caption:', '  params:', '    api_key: literal-private-value',
+      '    env_key: <<HALO_TEST_SKILL_KEY>>',
+    ].join('\n'))
+    vi.stubEnv('HALO_TEST_SKILL_KEY', 'env-private-value')
+    const sm = new SessionManager(ws)
+    seed(sm, 's_render', 'a1', level)
+    const send = vi.spyOn(sm, 'sendUserMessage').mockResolvedValue('running')
+    const args = '{{caption.params.api_key}} <<HALO_TEST_SKILL_KEY>> {{workspace_root}}'
+    expect(await execSkillCommand('/caption', args, sm, 's_render', ws)).toBe('ok')
+    const message = send.mock.calls[0][1]
+    expect(message).toContain('key={{caption.params.api_key}} env={{caption.params.env_key}}')
+    expect(message).toContain(`args=${args} root=${ws} channel=`)
+    expect(message).not.toContain('literal-private-value')
+    expect(message).not.toContain('env-private-value')
   })
 })
 

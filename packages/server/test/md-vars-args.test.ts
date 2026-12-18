@@ -32,4 +32,16 @@ describe('renderMdBody $-args', () => {
   it('does not interfere with {{...}} substitution', () => {
     expect(render('arg=$1 halo={{workspace_root}}', 'go')).toBe('arg=go halo=/ws')
   })
+  it.each(['$ARGUMENTS', '$1', '{{args}}'])('does not render placeholders supplied through %s', (syntax) => {
+    const args = '{{skill.params.api_key}}'
+    expect(renderMdBody(`input=${syntax} key={{skill.params.api_key}}`, {
+      builtin: { args }, settings: { skill: { params: { api_key: 'private-value' } } },
+    })).toBe(`input=${args} key=private-value`)
+  })
+  it('does not reinterpret dollar syntax in builtins or settings values', () => {
+    expect(renderMdBody('{{args}} {{workspace_root}} {{skill.params.value}}', {
+      builtin: { args: '$1', workspace_root: '/ws/$ARGUMENTS' },
+      settings: { skill: { params: { value: '$2' } } },
+    })).toBe('$1 /ws/$ARGUMENTS $2')
+  })
 })

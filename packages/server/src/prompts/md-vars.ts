@@ -148,19 +148,17 @@ function substituteEnv(value: string): string {
 const PARAM_PATH = /^([\w-]+)\.params\.[\w-][\w.-]*$/
 
 export function renderMdBody(body: string, ctx: RenderContext): string {
-  // First pass: standard `$ARGUMENTS` / `$1`..`$9` (user-supplied args). This
-  // is independent of the `{{...}}` pass below — different syntax, different
-  // source (command-line args vs. Halo-injected values). `\$` → literal `$`.
+  // One pass over template source only: arguments and resolved values must
+  // never become template source themselves (in either placeholder syntax).
   const rawArgs = ctx.builtin.args ?? ''
   const positional = splitArgs(rawArgs)
-  body = body.replace(ARG_PATTERN, (match, digit?: string) => {
-    if (match === '\\$') return '$'
-    if (match === '$ARGUMENTS') return rawArgs
-    // $1..$9 — 1-based; missing positional → empty string.
-    return positional[Number(digit) - 1] ?? ''
-  })
-
-  return body.replace(PATTERN, (match, name: string) => {
+  return body.replace(new RegExp(`${ARG_PATTERN.source}|${PATTERN.source}`, 'g'), (match, digit: string | undefined, name: string | undefined) => {
+    if (name === undefined) {
+      if (match === '\\$') return '$'
+      if (match === '$ARGUMENTS') return rawArgs
+      // $1..$9 — 1-based; missing positional → empty string.
+      return positional[Number(digit) - 1] ?? ''
+    }
     if (!name.includes('.')) {
       const builtin = (ctx.builtin as Record<string, string | undefined>)[name]
       if (builtin !== undefined) return builtin
