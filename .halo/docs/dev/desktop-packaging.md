@@ -241,6 +241,18 @@ Still good practice: build server + admin **before** `pnpm dist:arm64`.
 
 ## Gotchas (learned the hard way)
 
+- **Each runtime's `node_modules` is its own `extraResources` entry — don't
+  fold them back.** Since electron-builder 26, the copy filter
+  (`app-builder-lib` `util/filter.ts`, `relative === "node_modules"`) drops a
+  `node_modules` directly under any entry's `from` root, and no pattern
+  re-includes it. With only `from: resources/server-runtime`, the build still
+  succeeds, but `server-runtime/` and `cli-runtime/` ship without dependencies
+  (win-unpacked went from ~9.3k files to 1.6k) and the app dies on first
+  launch. Hence the separate `resources/{server,cli}-runtime/node_modules`
+  entries in `electron-builder.yml`. Verify after any electron-builder bump:
+  `ls dist/win-unpacked/resources/server-runtime/node_modules | wc -l` should
+  match `resources/server-runtime/node_modules`.
+
 - **`pnpm deploy` (default isolated linker) leaves a dangling self-symlink that
   escapes the .app — use `node-linker=hoisted` on EVERY target.** The default
   isolated layout creates `server-runtime/node_modules/.pnpm/node_modules/@turmind/halo-server
@@ -615,6 +627,9 @@ grep -o "TEMPLATE_VERSION = [0-9]*" packages/desktop/resources/server-runtime/di
 # build version stamp is clean (<version>-<sha>, no -dirty) — surfaces as
 # "Halo v<version>" in the settings sidebar via GET /api/health
 cat packages/desktop/dist/win-unpacked/resources/halo-version   # or resources/halo-version pre-pack
+
+# both runtimes shipped their node_modules (counts match the staged trees)
+ls packages/desktop/dist/win-unpacked/resources/{server,cli}-runtime/node_modules | wc -l
 
 # the dmg exists
 ls -lh packages/desktop/dist/*.dmg
