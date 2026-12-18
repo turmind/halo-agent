@@ -36,9 +36,9 @@ function authenticate(id: string, headers: Headers, url: URL, method: string, ws
   if (ws || (origin && !['GET', 'HEAD', 'OPTIONS'].includes(method))) {
     const fetchSite = headers.get('sec-fetch-site')
     // Browsers omit Fetch Metadata on WS handshakes, and Host-rewriting proxies
-    // make Origin/Host comparison meaningless. Like Admin /ws (and 2.3.6), WS
-    // relies on the SameSite=Lax httpOnly cookie; explicit contrary metadata
-    // still denies the request. HTTP keeps its Origin/Host fallback.
+    // make Origin/Host comparison meaningless. Extension WS still relies on
+    // the SameSite=Lax httpOnly cookie; Admin /ws has an additional ticket.
+    // Contrary metadata denies either. HTTP keeps its Origin/Host fallback.
     let same = ws
     if (fetchSite !== null) same = fetchSite === 'same-origin'
     else if (!ws && origin) {

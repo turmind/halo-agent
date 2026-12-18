@@ -78,22 +78,42 @@ class WsClient {
   private missedProbes = 0
   private connectStartedAt = 0
   private livenessTimer: ReturnType<typeof setInterval> | null = null
+  private ticketRequest: AbortController | null = null
 
-  connect(url?: string): void {
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+  async connect(url?: string): Promise<void> {
+    if (this.ticketRequest || (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING))) {
       return
     }
 
     this.url = url ?? this.getDefaultUrl()
     this.intentionalClose = false
-    this.connectStartedAt = Date.now()
     this.startLiveness()
+    const request = new AbortController()
+    this.ticketRequest = request
+    const timeout = setTimeout(() => request.abort(), 10_000)
 
     try {
+      // The ticket proves we can read a cookie-authed same-origin response;
+      // no Origin/Host comparison, including behind Host-rewriting proxies.
+      const res = await fetch('/api/auth/ws-ticket', {
+        method: 'POST', credentials: 'include', cache: 'no-store', signal: request.signal,
+      })
+      if (this.ticketRequest !== request || this.intentionalClose) return
+      if (res.status === 401) {
+        this.stopLiveness()
+        this.emit('_auth_expired', {})
+        return
+      }
+      if (!res.ok) throw new Error(`WS ticket request failed: ${res.status}`)
+      const { ticket } = await res.json() as { ticket: string }
+      if (this.ticketRequest !== request || this.intentionalClose) return
+      const socketUrl = new URL(this.url)
+      socketUrl.searchParams.set('ticket', ticket)
+      this.connectStartedAt = Date.now()
       // Per-attempt flag: onclose distinguishes "was connected then dropped"
       // from "handshake never completed" (see auth probe below).
       let opened = false
-      this.ws = new WebSocket(this.url)
+      this.ws = new WebSocket(socketUrl.toString())
 
       this.ws.onopen = () => {
         console.log('[WsClient] Connected')
@@ -153,13 +173,19 @@ class WsClient {
         console.error('[WsClient] Error:', err)
       }
     } catch (err) {
+      if (this.ticketRequest !== request || this.intentionalClose) return
       console.error('[WsClient] Failed to connect:', err)
       this.reconnect()
+    } finally {
+      clearTimeout(timeout)
+      if (this.ticketRequest === request) this.ticketRequest = null
     }
   }
 
   disconnect(): void {
     this.intentionalClose = true
+    this.ticketRequest?.abort()
+    this.ticketRequest = null
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
