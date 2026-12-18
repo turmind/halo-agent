@@ -89,7 +89,7 @@ When triggered, the skill body is read from disk and sent to the agent session a
 {SKILL.md body}
 ```
 
-User args are filled via `$ARGUMENTS` / `$1`–`$9` placeholders (args are no longer appended verbatim to the body end); a verb reaches the body as `$1` for dispatch.
+User args are filled via `$ARGUMENTS` / `$1`–`$9` placeholders (args are no longer appended verbatim to the body end); a verb reaches the body as `$1` for dispatch. Args are data, never rescanned as template source. Like `activate_skill`, slash activation renders built-ins but leaves qualified `{{<skill-id>.params.<key>}}` placeholders for `shell_exec`; settings/env values never enter the model turn through skill rendering.
 
 Every `GET /api/commands` call that carries `sessionId` / `agentId` rescans skill directories.
 

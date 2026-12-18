@@ -17,6 +17,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { homedir } from 'node:os'
 import YAML from 'yaml'
+import { settingsEnvValue } from '../settings-file.js'
 
 const PATTERN = /\{\{\s*([\w-][\w.-]*)\s*\}\}/g
 const ENV_PATTERN = /<<([A-Z_][A-Z0-9_]*)>>/g
@@ -125,7 +126,7 @@ function extractValue(node: unknown): unknown {
 /** Replace <<ENV_NAME>> in a value. Missing env → literal + warn. */
 function substituteEnv(value: string): string {
   return value.replace(ENV_PATTERN, (match, name: string) => {
-    const envVal = process.env[name]
+    const envVal = settingsEnvValue(name)
     if (envVal === undefined) {
       console.log(`[MdVars] Env var "${name}" not set — keeping ${match} literal`)
       return match
@@ -148,19 +149,17 @@ function substituteEnv(value: string): string {
 const PARAM_PATH = /^([\w-]+)\.params\.[\w-][\w.-]*$/
 
 export function renderMdBody(body: string, ctx: RenderContext): string {
-  // First pass: standard `$ARGUMENTS` / `$1`..`$9` (user-supplied args). This
-  // is independent of the `{{...}}` pass below — different syntax, different
-  // source (command-line args vs. Halo-injected values). `\$` → literal `$`.
+  // One pass over template source only: arguments and resolved values must
+  // never become template source themselves (in either placeholder syntax).
   const rawArgs = ctx.builtin.args ?? ''
   const positional = splitArgs(rawArgs)
-  body = body.replace(ARG_PATTERN, (match, digit?: string) => {
-    if (match === '\\$') return '$'
-    if (match === '$ARGUMENTS') return rawArgs
-    // $1..$9 — 1-based; missing positional → empty string.
-    return positional[Number(digit) - 1] ?? ''
-  })
-
-  return body.replace(PATTERN, (match, name: string) => {
+  return body.replace(new RegExp(`${ARG_PATTERN.source}|${PATTERN.source}`, 'g'), (match, digit: string | undefined, name: string | undefined) => {
+    if (name === undefined) {
+      if (match === '\\$') return '$'
+      if (match === '$ARGUMENTS') return rawArgs
+      // $1..$9 — 1-based; missing positional → empty string.
+      return positional[Number(digit) - 1] ?? ''
+    }
     if (!name.includes('.')) {
       const builtin = (ctx.builtin as Record<string, string | undefined>)[name]
       if (builtin !== undefined) return builtin

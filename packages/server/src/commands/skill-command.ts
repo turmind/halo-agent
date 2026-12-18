@@ -236,6 +236,8 @@ export async function execSkillCommand(
     (_m, key: string) => `{{${entry.id}.params.${key}}}`,
   )
   const renderCtx = await buildRenderContext({ args, workspaceRoot, agentName: undefined, channel })
+  // Match activate_skill: params belong in shell_exec, never in model history.
+  renderCtx.settings = {}
   // Skills only see their own params — block any cross-namespace reach (e.g.
   // a skill body referencing another skill's api_key).
   renderCtx.allowedNamespace = entry.id

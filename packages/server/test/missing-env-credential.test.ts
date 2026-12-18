@@ -91,6 +91,23 @@ describe('api_key with an unset <<ENV>> placeholder', () => {
     expect(events.filter((e) => e.type === 'system' && /retrying/i.test(e.text ?? ''))).toHaveLength(0)
   })
 
+  it('treats a reserved Halo credential as missing even when set, without sending a request', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubEnv('HALO_JWT_SECRET', 'test-internal-jwt-key')
+    try {
+      const sm = setup(MINIMAX, 'minimax:\n  secrets:\n    api_key: <<HALO_JWT_SECRET>>\n')
+      const events = await runTurn(sm)
+      expect(fetchMock).not.toHaveBeenCalled()
+      const errors = events.filter((e) => e.type === 'error')
+      expect(errors).toHaveLength(1)
+      expect(errors[0].error).toContain('HALO_JWT_SECRET is not set')
+      expect(JSON.stringify(events)).not.toContain('test-internal-jwt-key')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('[SettingsFile] Env var "HALO_JWT_SECRET" is reserved'))
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('calls the model with the expanded key when the variable is set', async () => {
     process.env[KEY_VAR] = 'sk-test-value'
     const sm = setup(MINIMAX, `minimax:\n  secrets:\n    api_key: <<${KEY_VAR}>>\n`)

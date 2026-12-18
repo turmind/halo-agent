@@ -38,10 +38,27 @@ export function getSettings(): Record<string, unknown> {
 
 export const ENV_PATTERN = /<<([A-Z_][A-Z0-9_]*)>>/g
 
+// Settings are not a grant to reuse Halo's own authentication credentials.
+// Includes the session credentials stripped by child-env.ts and AgentCore's
+// worker-to-front token (a2a/agentcore-notify.ts); direct server reads are unchanged.
+const INTERNAL_CREDENTIAL_ENV = new Set([
+  'HALO_PASSWORD', 'HALO_JWT_SECRET', 'HALO_AGENTCORE_FRONT_TOKEN',
+  'HALO_NODE_TOKEN', 'HALO_NOTIFY_TOKEN', 'HALO_EXT_BACKENDS',
+])
+
+/** Settings env lookup shared by MD, shell, server consumers and envMissing. */
+export function settingsEnvValue(name: string): string | undefined {
+  if (INTERNAL_CREDENTIAL_ENV.has(name)) {
+    console.warn(`[SettingsFile] Env var "${name}" is reserved for Halo credentials — keeping <<${name}>> literal`)
+    return undefined
+  }
+  return process.env[name]
+}
+
 /**
  * Resolve `<<ENV_NAME>>` placeholders inside a settings.yaml string value.
  *
- * If the env var isn't set, **keep the literal placeholder** rather than
+ * If the env var isn't set or is reserved, **keep the literal placeholder** rather than
  * silently substituting an empty string, so the misconfiguration stays
  * detectable downstream (`missingEnvRefs`). An empty substitution would look
  * like "not configured" and silently fall back (e.g. AWS creds → the SDK
@@ -52,5 +69,5 @@ export const ENV_PATTERN = /<<([A-Z_][A-Z0-9_]*)>>/g
  */
 export function expandEnv(raw: string | undefined): string {
   if (!raw) return ''
-  return raw.replace(ENV_PATTERN, (m, name: string) => process.env[name] ?? m)
+  return raw.replace(ENV_PATTERN, (m, name: string) => settingsEnvValue(name) ?? m)
 }
