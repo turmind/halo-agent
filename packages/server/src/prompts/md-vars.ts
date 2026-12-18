@@ -17,6 +17,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { homedir } from 'node:os'
 import YAML from 'yaml'
+import { settingsEnvValue } from '../settings-file.js'
 
 const PATTERN = /\{\{\s*([\w-][\w.-]*)\s*\}\}/g
 const ENV_PATTERN = /<<([A-Z_][A-Z0-9_]*)>>/g
@@ -125,7 +126,7 @@ function extractValue(node: unknown): unknown {
 /** Replace <<ENV_NAME>> in a value. Missing env → literal + warn. */
 function substituteEnv(value: string): string {
   return value.replace(ENV_PATTERN, (match, name: string) => {
-    const envVal = process.env[name]
+    const envVal = settingsEnvValue(name)
     if (envVal === undefined) {
       console.log(`[MdVars] Env var "${name}" not set — keeping ${match} literal`)
       return match

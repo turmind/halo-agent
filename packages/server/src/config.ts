@@ -9,7 +9,7 @@ import { homedir } from 'node:os'
 import { loadSettingsSchema, DEFAULT_A2A_URL_ALLOWLIST } from './settings-schema.js'
 import { DEFAULT_HIDDEN_DIRS, DEFAULT_HIDDEN_FILES } from './tools/sandbox.js'
 import { loadProviders } from './models/registry.js'
-import { ENV_PATTERN, expandEnv, getSettings, loadYamlFile } from './settings-file.js'
+import { ENV_PATTERN, expandEnv, getSettings, loadYamlFile, settingsEnvValue } from './settings-file.js'
 
 export { DEFAULT_A2A_URL_ALLOWLIST }
 
@@ -203,10 +203,10 @@ function systemString(envKey: string, configPath: string, fallback: string | nul
   return fallback
 }
 
-/** Names of the `<<X>>` placeholders in `raw` whose env var is unset in this
- *  process, i.e. the ones expandEnv leaves literal. Names only, never values. */
+/** Names of the `<<X>>` placeholders in `raw` whose env var is unset or
+ *  reserved, i.e. the ones expandEnv leaves literal. Names only, never values. */
 export function missingEnvRefs(raw: string): string[] {
-  return [...new Set([...raw.matchAll(ENV_PATTERN)].map((m) => m[1]))].filter((name) => process.env[name] === undefined)
+  return [...new Set([...raw.matchAll(ENV_PATTERN)].map((m) => m[1]))].filter((name) => settingsEnvValue(name) === undefined)
 }
 
 /** Mtime-cached per-workspace settings (`<ws>/.halo/settings.yaml`) — same

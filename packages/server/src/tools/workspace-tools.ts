@@ -14,6 +14,7 @@ import { sandboxExec, sandboxReadFile, sandboxReadBinaryFile, sandboxWriteFile, 
 import type { AccessLevel, SandboxOptions } from './sandbox.js'
 import { loadMergedSettings } from '../prompts/md-vars.js'
 import { loadSettingsSchema } from '../settings-schema.js'
+import { settingsEnvValue } from '../settings-file.js'
 import { maskProxyCredential, outboundProxy, routedDispatcher } from '../outbound-proxy.js'
 import { outboundProxyEnv } from '../child-env.js'
 import { inferImageMime } from '../channels/shared/media-store.js'
@@ -288,7 +289,7 @@ async function substituteSecrets(
     // sensitive by definition).
     let envInjected = false
     const expanded = str.replace(ENV_PATTERN, (m, name: string) => {
-      const val = process.env[name]
+      const val = settingsEnvValue(name)
       if (val === undefined) return m
       secrets.push(val)
       envInjected = true
