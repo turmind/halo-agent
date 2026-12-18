@@ -14,6 +14,9 @@ func Supported(string) bool { return true }
 // WholePath preserves the original unconstrained Unix path behavior.
 func WholePath(base, p string) string { return Resolve(base, p) }
 
+// onRootVolume: Unix paths have no volumes — one namespace, no host in a path.
+func onRootVolume(string, []string) bool { return true }
+
 // Realpath resolves existing paths like Node's fs.realpathSync.native.
 func Realpath(p string) (string, error) { return filepath.EvalSymlinks(p) }
 

@@ -17,8 +17,14 @@ func ExpandHome(p string) string {
 
 // InRoot returns the absolute in-root path for p, or "" when p lands outside
 // root (already realpath'd): realpath of the longest existing prefix (lstat
-// walk-up, so a dangling symlink is refused) plus the missing tail.
-func InRoot(root, p string) string {
+// walk-up, so a dangling symlink is refused) plus the missing tail. given is
+// root as spelled before realpath (--root, made absolute): on Windows a path
+// on neither root's nor given's volume (another drive, a UNC share, a device
+// path) is refused lexically, before any filesystem call.
+func InRoot(root, p string, given ...string) string {
+	if !onRootVolume(Resolve(root, p), append([]string{root}, given...)) {
+		return ""
+	}
 	full := canonical(root, p)
 	if full == "" {
 		return ""
@@ -33,6 +39,10 @@ func InRoot(root, p string) string {
 	return ""
 }
 
+// lstat is canonical's first filesystem call; a var so tests can assert a
+// refused path never reaches the filesystem.
+var lstat = os.Lstat
+
 // canonical resolves the longest existing prefix without admitting spellings
 // that Windows would normalize differently when the checked path is opened.
 func canonical(base, p string) string {
@@ -45,7 +55,7 @@ func canonical(base, p string) string {
 	}
 	var tail []string
 	for {
-		if _, err := os.Lstat(prefix); err == nil {
+		if _, err := lstat(prefix); err == nil {
 			break
 		}
 		parent := filepath.Dir(prefix)

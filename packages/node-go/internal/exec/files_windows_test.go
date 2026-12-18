@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,5 +157,27 @@ func TestWindowsAmbiguousPaths(t *testing.T) {
 				t.Fatalf("inside sentinel changed: %q %v", b, err)
 			}
 		})
+	}
+}
+
+// Folder mode: a UNC path off root's share is refused as "outside root" for
+// every op and node_run's cwd, without the share being touched (nodepath's
+// TestWindowsVolumeRefusedBeforeIO asserts the no-I/O part).
+func TestWindowsUNCOutsideRoot(t *testing.T) {
+	root := t.TempDir()
+	var logs []string
+	ex := New(Scope{Root: root, RootArg: root, Base: root, AllowShell: true, ShellTimeoutMs: 1500, Log: func(s string) { logs = append(logs, s) }})
+	p := `\\attacker.invalid\share\x`
+	want := fmt.Sprintf("ERR %q is outside this machine's shared folder (%s) — node tools can only reach paths inside it", p, root)
+	for _, op := range []string{"read", "write", "edit", "list", "grep", "glob"} {
+		if got := run1(ex, op, map[string]any{"path": p, "content": "x", "old_string": "a", "new_string": "b", "pattern": "x"}); got != want {
+			t.Errorf("%s: %s", op, got)
+		}
+	}
+	if got := run1(ex, "run", map[string]any{"command": "echo hi", "cwd": p}); got != want {
+		t.Errorf("run: %s", got)
+	}
+	if len(logs) != 7 || logs[0] != `[Node] refused read `+p+`: outside root` {
+		t.Errorf("logs: %q", logs)
 	}
 }
