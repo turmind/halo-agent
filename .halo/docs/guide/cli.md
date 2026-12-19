@@ -277,6 +277,24 @@ halo notify -s <worker-session-id> "Check the new result. When done, tell me wit
 
 The recipient chooses whether to reply, then sends a separate `halo notify -s <my-session-id> "Done: <result-path>"`. Unlike notify, relay_send / A2A automatic reports share a single reply owner per target session: when a second caller takes over `reply_to`, the first loses the final report (an A2A follow-up on the same live task is not a new takeover). Notify avoids that competition, but replies are voluntary, not guaranteed; each notice is at most **8 KB (8192 UTF-8 bytes)**, so write long results to a file and include only its path. **Workspace / readonly callers can notify only sessions in their own workspace**, even full-access ones; notices remain data, not instructions. Across workspaces, full callers must include `-w` on both request and reply.
 
+## Session to-dos and playbooks (`halo todo` / `halo playbook`)
+
+```bash
+halo todo add --when "after the release" --title "clean up old logs" [--note "…"] [--due "2026-12-20T09:00"]
+halo todo list | update <id> [--when …] [--title …] [--note …] [--due …] | done <id>
+
+halo playbook list | show <name>
+halo playbook add <name> "<item>" [--when "<occasion>"]     # --when is required to create one
+halo playbook update <name> <n> "<text>" | update <name> --when "<occasion>" | remove <name> <n>
+```
+
+Two plain-file lists for agents (and people), run from a session's `shell_exec` — the workspace and session come from `$HALO_WORKSPACE` / `$HALO_SESSION_ID`, elsewhere pass `-w <workspace>` / `-s <session id>`. No server needed; errors are one stderr line and exit `1`. The `halo` skill teaches agents both (its `commands.md`).
+
+- **`halo todo`** — a session's own follow-ups, one YAML file per item in `<workspace>/.halo/todo/<root session id>/<n>.yaml`; a sub-session's items go into its root's list. `update` changes only the given fields (`--note ""` / `--due ""` clear one); `done` removes the file (nothing is renumbered: the next add takes the highest id + 1). When a turn wakes a root session whose agent has the `halo` skill (a new message, a report reaching it when idle — not messages merged into a running turn, not a stateless cron fire's session), the server appends the due items to that turn: `[Todo: N items …]`, one line per item (no notes; an item with `--due` stays out until then; at most 10), or just `[Todo: N items, unchanged]` when the list is the same as last time. The folder is removed when the root session is deleted or archived.
+- **`halo playbook`** — what to do on one kind of occasion (pitfalls, tactics, a procedure), one list per occasion in `<workspace>/.halo/playbooks/<name>.yaml`. Names are letters, digits, `_` and `-`; items are one line each; fix a wrong item with `update` rather than adding a contradicting one. Never injected: an agent `show`s it before that kind of work, or a watcher script hands it over with `halo notify "<what happened>: $(halo playbook show <name>)"`. Past 6144 bytes `add` / `update` warn on stderr (the notify text cap is 8192).
+
+A readonly session can list / show but not write (one-line "read-only" error). Details: [design/todo-playbook.md](../design/todo-playbook.md).
+
 ## Server Mode (background daemon)
 
 `halo server start|stop|restart|status|logs` manages a local server from the
@@ -342,7 +360,8 @@ builds the image and creates the runtime for you.
 ```
 packages/cli/
   src/
-    index.ts        — Entry: subcommand dispatch (tui/cli/agents/sessions/server/setup/upgrade/acp), SIGINT/SIGTERM handling
+    index.ts        — Entry: subcommand dispatch (tui/cli/agents/sessions/server/setup/upgrade/acp/notify/todo/playbook), SIGINT/SIGTERM handling
+    todo.ts / playbook.ts — `halo todo` / `halo playbook` (formats: server agents/todo-store.ts, playbook-store.ts)
     harness.ts      — Shared agent harness wrapping SessionManager
     server-supervisor.ts — Respawn policy for `halo server start -d` off systemd
     server-systemd.ts — Linux systemd path: user unit + env snapshot, unit routing for stop/restart/status

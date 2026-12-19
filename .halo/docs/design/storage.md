@@ -59,7 +59,9 @@ Defines the persisted-data format for every Halo surface. Format changes must re
 │   ├── all/                           # Overrides ~/.halo/global/prompts/all/ if present
 │   └── root/                          # Overrides ~/.halo/global/prompts/root/ if present
 ├── sessions/<agentId>/                # Session files: <seg>.ui.jsonl, <seg>.raw.jsonl, <seg>.ui.arch.<N>.<h>.jsonl.gz
-├── memory/                             # Project memory (dated entries)
+├── memory/                             # Project memory (dated entries: decisions and their reasons)
+├── todo/<root session id>/<n>.yaml    # `halo todo` items, one per file; folder removed with the root (delete / archive) — design/todo-playbook.md
+├── playbooks/<name>.yaml              # `halo playbook`: what to do on one kind of occasion (name / when / items) — design/todo-playbook.md
 ├── canvas/self.html                   # Agent's visual face — platform-owned, force-copied whenever ensureWorkspaceHalo runs (see below; design/express-self.md)
 ├── goal/<goalId>/                     # Retained legacy goal-mode artifacts (GOAL_SPEC.md + decision-<n>.md); existing goals unchanged
 ├── logs/

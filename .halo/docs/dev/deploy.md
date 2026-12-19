@@ -325,6 +325,7 @@ This installs the `halo` binary on `$PATH`. Subcommands available:
 | `halo cli "<prompt>"` | One-shot prompt → reply, exit |
 | `halo agents` / `halo sessions` | List agents / sessions |
 | `halo notify [-w <ws>] [-s <id>] "<text>"` | Wake a session of the running server from a local script — see [guide/cli.md](../guide/cli.md#wake-a-session-from-a-script-halo-notify) |
+| `halo todo <add\|list\|update\|done>` / `halo playbook <list\|show\|add\|update\|remove>` | A session's to-do list / the workspace's per-occasion playbooks, plain files under `<ws>/.halo/` (no server needed) — see [guide/cli.md](../guide/cli.md#session-to-dos-and-playbooks-halo-todo--halo-playbook) |
 | `halo acp` | Stdio bridge that lets an ACP client (e.g. Zed / JetBrains) drive a halo server — see [acp-adapter.md](acp-adapter.md) |
 | `halo agentcore --workspace <path>` | Foreground A2A server for an Amazon Bedrock AgentCore Runtime container — see [design/agentcore.md](../design/agentcore.md) |
 

@@ -286,6 +286,18 @@ Your available tools: ...
 
 (Sub-agents get the same `## Your Team` roster as roots, only when the agent has a non-empty team; no USER.md, no root-scope prompts.)
 
+## Per-turn notes outside the system prompt
+
+A few things ride on the turn text instead of the system prompt, so the prompt
+stays byte-identical across turns (prompt cache) and the note lands in history
+once: the `[<iso>]` arrival stamp, the `[System @ …]` sibling-status suffix
+(design/session.md), and the **`halo todo` reminder** — on the turn that wakes
+a root session whose agent has the `halo` skill, its due to-do items are
+appended after the message (`[Todo: …]`, one line while unchanged). The
+`halo` skill teaches the command (its `commands.md` sibling file, with
+`halo playbook` / `halo notify`); `WORKSPACE_MEMORY.md` lists `memory/`,
+`playbooks/` and `todo/` as the long-term places. Rules: [todo-playbook.md](todo-playbook.md).
+
 ## Directory-scoped instructions
 
 Sub-directory `.halo/INSTRUCTIONS.md` files reach the model two ways, split by **who supplies the directory and how long it lives**:
