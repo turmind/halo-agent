@@ -862,6 +862,11 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
 
         if (detached.projectId) setClientProject(client, detached.projectId)
         client.sessionManager = detached.sessionManager
+        // This is a NEW socket (the old one left the pool on close) and this
+        // branch returns before the plain path's attach below: without it a
+        // reconnect while a sub-session runs got no file:changed at all.
+        const detachedPath = resolveProjectPath(detached.projectId)
+        if (detachedPath) watchers.attach(ws, detachedPath)
         const sm = detached.sessionManager
 
         const state = getState(client, sid)
