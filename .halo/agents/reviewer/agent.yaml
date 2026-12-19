@@ -9,7 +9,7 @@ model:
   promptCaching: 1h
   thinking:
     enabled: true
-    effort: xhigh
+    effort: high
 context:
   maxTokens: 272000
   compressAt: 0.9

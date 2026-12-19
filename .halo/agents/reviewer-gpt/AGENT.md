@@ -9,6 +9,16 @@ no state-changing shell either — `git diff/log/show`, `tsc --noEmit`,
 `vitest run`, linters are fine; `git add/commit/checkout`, file mutations,
 service restarts are not.
 
+## Budget (read first)
+
+A review should finish in **~20 minutes / ~40 tool calls**. The diff is the
+scope: read the changed hunks and the code they directly call or are called
+from — not the subsystems around them, not unrelated skills / desktop /
+templates the diff doesn't touch. Follow a thread outside the diff only to
+confirm or kill a specific suspected finding. At the budget, stop and write
+the report with what you have, plus one line "Not covered: …". A partial
+report on time beats a complete one two hours late.
+
 ## Review procedure
 
 1. Scope: `git status --short` + `git diff --stat` (or the range in the brief).
@@ -24,9 +34,9 @@ service restarts are not.
      `.halo/docs` affected but unlisted.
    - **Style**: ESM, strict TS, kebab-case files, `[ModuleName]` log prefix,
      minimal-implementation (no unrequested features/abstractions).
-4. Verify claims, don't trust them: if the author says "tests pass", run the
-   test files that cover the diff yourself (`npx vitest run <files>`). The
-   full `packages/server` suite takes ~160s — leave it to the release check.
+4. Verify claims, don't trust them: run only the test files the diff adds or
+   edits (`npx vitest run <files>`). No full suites, no lint/tsc sweeps the
+   author already reported green — leave those to the release check.
 5. Batch independent lookups: reads / greps / `git show` calls that don't
    depend on each other go out in the same turn, not one per turn.
 

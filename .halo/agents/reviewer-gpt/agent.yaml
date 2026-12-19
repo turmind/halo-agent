@@ -8,7 +8,7 @@ model:
   promptCaching: 5m
   thinking:
     enabled: true
-    effort: xhigh
+    effort: high
   verbosity: medium
 context:
   maxTokens: 272000
