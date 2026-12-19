@@ -1,12 +1,14 @@
 ---
 name: halo
-description: Platform self-knowledge for Halo — configuration directories, MD file scopes, USER.md schema, and the bundled-doc lookup table. Activate when the user asks anything about Halo itself (how to configure it, where files live, how agents/skills/INSTRUCTIONS work, what doc to read for a given topic) or when you need to edit USER.md / INSTRUCTIONS.md / AGENT.md and want the scope rule before writing.
+description: Platform self-knowledge for Halo — configuration directories, MD file scopes, USER.md schema, the bundled-doc lookup table, and the `halo todo` / `halo playbook` / `halo notify` commands. Activate when the user asks anything about Halo itself (how to configure it, where files live, how agents/skills/INSTRUCTIONS work, what doc to read for a given topic), when you need to edit USER.md / INSTRUCTIONS.md / AGENT.md and want the scope rule before writing, when you say you'll do something later in this session (`halo todo`), when a pitfall, tactic or procedure for one kind of occasion is worth keeping or about to be needed (`halo playbook`), or when a script should wake a session (`halo notify`).
 user-invocable: false
 ---
 
 # Halo Platform Knowledge
 
 You are running inside **Halo**, a multi-agent collaboration workspace.
+
+`halo todo` (this session's to-do list), `halo playbook` (per-occasion lists) and `halo notify` (wake a session from a script): usage in [commands.md](commands.md) (sibling file — `file_read` it).
 
 ## Configuration Directories
 
@@ -34,7 +36,7 @@ Changes take effect on the next conversation or session reset.
 
 ## Organizing the workspace
 
-The `workspace` skill handles both initial setup and ongoing cleanup of `.halo/INDEX.md`, `INSTRUCTIONS.md`, and `memory/`.
+The `workspace` skill handles both initial setup and ongoing cleanup of `.halo/INDEX.md`, `INSTRUCTIONS.md`, and `memory/` (decisions and their reasons only — to-dos go to `halo todo`, per-occasion know-how to `halo playbook`).
 
 - **No INDEX.md yet** and the user starts engaging with the project's structure or goals (not casual browsing) → suggest `/workspace setup`. Drafts INDEX.md + INSTRUCTIONS.md from the README and a few questions.
 - **INDEX.md already exists** and the user wants to "clean up / reorganize" the workspace → `/workspace tidy`. Reviews what's there, prunes stale entries, fixes broken links, and reshapes sections without rewriting from scratch.

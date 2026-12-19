@@ -80,7 +80,7 @@ Skeleton:
 
 ## Memory
 
-Important items (architecture decisions, pitfalls, non-obvious trade-offs) are logged in [memory/](memory/) by date, filename `YYYY-MM-DD-topic.md`. Not auto-injected — `file_read` on demand. Threshold for writing: things that will affect future decisions; skip trivial bug fixes.
+Decisions and their reasons (architecture choices, non-obvious trade-offs) are logged in [memory/](memory/) by date, filename `YYYY-MM-DD-topic.md`. Not auto-injected — `file_read` on demand. Threshold for writing: things that will affect future decisions; skip trivial bug fixes. Pitfalls and procedures for one kind of occasion go to `halo playbook`, to-dos to `halo todo`.
 ```
 
 **About the docs/ layout**: imposing the template structure on a project that
@@ -146,7 +146,7 @@ revise without disk churn. Typical feedback:
 
 ### 6. Seed memory/ (optional)
 
-If the interview surfaced any "legacy gotchas" or "key decisions", offer to store them as individual memory entries:
+If the interview surfaced any "key decisions", offer to store them as individual memory entries (a "legacy gotcha" tied to one kind of work — deploys, migrations — fits better as a `halo playbook` item):
 
 ```markdown
 # <topic>
@@ -198,7 +198,7 @@ Skim the INDEX. For every `[text](docs/...)` link that points into the workspace
 Common things to surface:
 
 - **Broken links**: INDEX entries pointing to docs that no longer exist or are now empty.
-- **Stale memory/**: entries older than ~3 months whose topic is no longer relevant (a decision that's been superseded, a pitfall that was fixed). Auto-detecting staleness over-reaches — the dates and titles are evidence, but the call belongs to the user.
+- **Stale memory/**: entries older than ~3 months whose topic is no longer relevant (a decision that's been superseded, a pitfall that was fixed). Auto-detecting staleness over-reaches — the dates and titles are evidence, but the call belongs to the user. An entry that is really a to-do or a per-occasion checklist rather than a decision: suggest moving it to `halo todo` / `halo playbook`.
 - **Missing index entries**: docs that exist on disk but aren't linked from INDEX.md. List them and ask whether they belong.
 - **Section bloat**: an INSTRUCTIONS.md section that's grown into a wall of mixed-priority bullets. Suggest splitting or distilling.
 - **INDEX bloat**: INDEX.md is injected into every agent's prompt on every turn, so each section should stay a short paragraph (2–4 sentences + key state / code / doc links). Flag sections that carry protocol details, field lists or edge cases, and suggest moving that detail into the linked doc (create one under `docs/` if none exists) — check the detail is really there before cutting it from INDEX.
