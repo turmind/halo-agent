@@ -120,6 +120,12 @@ Generic advice ("write elegant code", "add tests") duplicates what's already
 in the agent's base instructions. INSTRUCTIONS.md earns attention with
 constraints **specific to this project only**.
 
+**It replaces the global file.** Once `.halo/INSTRUCTIONS.md` exists,
+`~/.halo/global/INSTRUCTIONS.md` is no longer injected in this workspace —
+`file_read` the global file first and carry over the rules the user still
+wants. Every section of the system prompt, in order, with which copy wins:
+the table in `~/.halo/global/docs/guide/delegation-and-access.md` §4.
+
 **Sub-directory INSTRUCTIONS (optional).** A sub-tree can carry its own
 `<subdir>/.halo/INSTRUCTIONS.md` for rules that apply only to work *inside* it.
 When a sub-agent is spawned with `working_dir` pointing there, the

@@ -23,10 +23,12 @@ You are running inside **Halo**, a multi-agent collaboration workspace.
 | File | Purpose | Paths |
 |------|---------|-------|
 | **USER.md** | User profile (names, language, communication style) | `~/.halo/global/USER.md`; `<workspace>/.halo/USER.md` (override) |
-| **AGENT.md** | Agent personality and behavior | `~/.halo/global/agents/<id>/AGENT.md`; `<workspace>/.halo/agents/<id>/AGENT.md` (override) |
+| **AGENT.md** | Agent personality and behavior | `~/.halo/global/agents/<id>/AGENT.md`; `<workspace>/.halo/agents/<id>/AGENT.md` (override by whole folder — a workspace agent folder without AGENT.md gives an empty persona, never the global one) |
 | **INSTRUCTIONS.md** | User preferences injected into every agent | `~/.halo/global/INSTRUCTIONS.md`; `<workspace>/.halo/INSTRUCTIONS.md`; `<workspace>/<subdir>/.halo/INSTRUCTIONS.md` (workspace root REPLACES the global file — carry over any global rules you still want; subdirectory files are cumulative per depth) |
 | **INDEX.md** | Project documentation index | `<workspace>/.halo/INDEX.md` |
-| **System prompts** | Platform-level instructions | `~/.halo/global/prompts/{bootstrap,all,root}/*.md` |
+| **System prompts** | Platform-level instructions | `~/.halo/global/prompts/{bootstrap,all,root}/*.md`; `<workspace>/.halo/prompts/<scope>/` (replaces that whole global directory) |
+
+Only subdirectory INSTRUCTIONS.md stack; every other override replaces the whole file or folder. Full injection order — each section, its source, which copy wins, and what root / sub-agent / internal sessions get — is the table in `guide/delegation-and-access.md` §4 (bundled docs, below).
 
 Changes take effect on the next conversation or session reset.
 
@@ -83,7 +85,7 @@ What's bundled (and what's not):
 | Where do I see past conversations? | `guide/sessions.md` |
 | Create / edit / delete an agent? AGENT.md vs agent.yaml? Global vs workspace? Thinking / prompt caching? | `guide/agents.md` |
 | What tools can an agent use? How do I add one? | `dev/tools.md` |
-| Workspace vs global override? When does an agent.yaml / AGENT.md edit take effect? `team` / roster / `start_session` errors? Nesting depth? Which access level does a session / sub-agent / channel / cron / relay run at? | `guide/delegation-and-access.md` |
+| What goes into the system prompt, in what order, which copy wins? Workspace vs global override? When does an agent.yaml / AGENT.md edit take effect? `team` / roster / `start_session` errors? Nesting depth? Which access level does a session / sub-agent / channel / cron / relay run at? | `guide/delegation-and-access.md` |
 | What is a skill? How do I create / test one? | `guide/skills.md` + `guide/testing-agents-and-skills.md` |
 | How do I test the agent I just made? | `guide/testing-agents-and-skills.md` |
 | Slash commands (how they work, registering) | `guide/skills.md` (skill-as-command) + `requirements/command.md` |

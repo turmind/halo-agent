@@ -72,19 +72,31 @@ On success the child is created at the **parent's access level** (§5) and runs 
 
 **Delegating further.** A sub-agent delegates only if its own `agent.yaml` has a non-empty `team`. It gets its own roster. Depth is the only other limit.
 
-## 4. What a sub-agent's system prompt contains
+## 4. What goes into the system prompt — order and overrides
 
-| Layer | Root session | Sub-agent | Internal agent |
-|---|---|---|---|
-| USER.md | ✓ | — | — |
-| AGENT.md (+ roster if `team`) | ✓ | ✓ | AGENT.md only |
-| INSTRUCTIONS.md (workspace, else global) | ✓ | ✓ | — |
-| INSTRUCTIONS.md along the `working_dir` path (stacked, general → specific) | if `working_dir` set | if `working_dir` set | if `working_dir` set |
-| INDEX.md | ✓ | ✓ | — |
-| `prompts/root` | ✓ | — | — |
-| `prompts/all` | ✓ | ✓ | — |
-| Skill metadata (`skills:` minus disabled minus `requiresAccess` above the session level) | ✓ | ✓ | ✓ |
-| Trailing "Your available tools: …" line | ✓ | ✓ | ✓ |
+The system prompt is these sections joined top to bottom, in this order. "Override" says which copy is used when both the workspace and global scope have one.
+
+| # | Section | Source | Override | Root | Sub-agent | Internal |
+|---|---|---|---|---|---|---|
+| 1 | First-run bootstrap | `prompts/bootstrap/` | Per directory: a workspace `prompts/bootstrap/` replaces the global one. Only shown while no USER.md exists in either scope | ✓ | — | — |
+| 2 | User profile (`## User Profile`, plus a "Reply language" line from `lang`) | `USER.md` | Per file: workspace, else global | ✓ | — | — |
+| 3 | Agent persona and rules | `AGENT.md` | Per agent folder: if `<ws>/.halo/agents/<id>/` exists the agent is read only from there, and a missing `AGENT.md` inside it is empty — never the global one (§1) | ✓ | ✓ | ✓ |
+| 4 | Team roster (`## Your Team`) | `team` in `agent.yaml` | Follows the agent folder (row 3). Absent when `team` is empty (§3) | ✓ | ✓ | — |
+| 5 | Project rules (`## User Instructions`) | `INSTRUCTIONS.md` | Per file: the workspace-root file **replaces** the global one entirely — not stacked | ✓ | ✓ | — |
+| 6 | Directory rules (`## User Instructions`) | `<dir>/.halo/INSTRUCTIONS.md` in each sub-directory on the way down to `working_dir` | **Stacked** after row 5, general → specific | if `working_dir` set | if `working_dir` set | if `working_dir` set |
+| 7 | Project index (`## Project Knowledge`) | `<ws>/.halo/INDEX.md` | Workspace root only; sub-directory INDEX.md files are not loaded | ✓ | ✓ | — |
+| 8 | Paths | Runtime: the workspace root, plus `Working directory:` when one is set | — | ✓ | ✓ | ✓ |
+| 9 | Orchestrator guidance (delegation, workspace memory) | `prompts/root/*.md` | Per directory, as row 1 | ✓ | — | — |
+| 10 | Shared rules (timestamps, channels, boundaries, tool usage) | `prompts/all/*.md` | Per directory, as row 1. On Windows `<name>.windows.md` replaces `<name>.md` | ✓ | ✓ | — |
+| 11 | Skill list (`## Your Skills`: name + description only; the body loads via `activate_skill`) | `skills` in `agent.yaml` | Per skill folder: workspace > global > extension, the first one found is used whole. Skills disabled in the workspace, or whose `requiresAccess` is above the session's level, are left out | ✓ | ✓ | ✓ |
+| 12 | Tool list (`Your available tools: …`) | `tools` in `agent.yaml` | Follows the agent folder (row 3) | ✓ | ✓ | ✓ |
+
+- **Only row 6 stacks.** Every other override is a whole replacement — files are never merged.
+- **Three granularities:** per file (`USER.md`, `INSTRUCTIONS.md`), per directory (`prompts/<scope>/`), per folder (an agent, a skill).
+- **`working_dir`** comes from `start_session` for a sub-agent, and from `halo cli` / `halo tui --dir` or a cron job's folder for a root session.
+- **Most common pitfall:** a workspace agent folder holding only `agent.yaml` gives the agent an empty persona (row 3).
+- **Not in the system prompt:** the message timestamp, the channel tag and a user's `@scope <dir>` ride with each message instead.
+- **Fallback:** if rows 2–7 are all empty, `system_prompt` from `agent.yaml` replaces rows 2–10; without it, a built-in one-liner plus rows 8–10 is used.
 
 So a sub-agent knows nothing about the user except what the parent puts in the `start_session` message / `system_prompt_context`.
 
