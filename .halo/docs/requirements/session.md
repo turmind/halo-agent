@@ -36,7 +36,7 @@ The Prompt button (FileText icon, shown only when the session has a prompt; open
 - Created on the first `chat` WS message (with a new sessionId)
 - Auto-saved after every `complete` event
 - Sessions restore from disk on refresh / WS reconnect (loaded at subscribe time; running sessions reattach from the detached pool)
-- Deleting a session removes the JSON file (plus any archived history segments) and cascade-deletes all descendants (their files and SQLite rows)
+- Deleting a session removes the JSON file (plus any archived history segments) and cascade-deletes all descendants (their files and SQLite rows); deleting a root also removes its `halo todo` folder (`.halo/todo/<root id>/`)
 - Assistant messages persist their `contentBlocks` (text / thinking / tool calls, in the order they happened) so tool-call cards survive a refresh in the right places. Sessions written before content blocks existed carry a flat `toolCalls` array instead and still render, as a fallback
 
 ### Non-destructive /session new

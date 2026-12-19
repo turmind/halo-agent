@@ -37,7 +37,10 @@ root's folder — a sub-session is short-lived, and its root is what the user
 talks to. On Windows a `:` in the id (Slack / Feishu roots) becomes `+` in the
 folder name. A file that doesn't parse — bad YAML, missing `when` / `title`, a
 non-text field, a `due` `Date.parse` rejects, a `.yaml` not named `<n>.yaml` —
-is skipped and reported as unreadable, never fatal.
+is skipped and reported as unreadable, never fatal. `add` / `update` hold
+`due` to more: a plain date (`2026-12-20`, UTC midnight) or an ISO time with
+its offset (`2026-12-20T09:00+08:00`, `…Z`); a zone-less time would be read in
+whatever zone parses it, so it is refused.
 
 **Playbook** — `name` / `when` / `items` (list of one-line strings) /
 `updated`. Names: Unicode letters, digits, `_`, `-`. Creating needs `--when`;
@@ -45,9 +48,10 @@ is skipped and reported as unreadable, never fatal.
 contradicted by a new one). `add` / `update` warn on stderr past 6144 bytes
 (`PLAYBOOK_WARN_BYTES`) but still write: `halo notify` caps a text at 8192.
 
-Both commands default to `$HALO_WORKSPACE` / `$HALO_SESSION_ID` (set in server
-`shell_exec`), take `-w` / `-s` otherwise, print one stderr line + exit 1 on any
-error. A readonly session's workspace is mounted read-only: writes fail with a
+Both commands default to `$HALO_WORKSPACE` / `$HALO_SESSION_ID` (set in every
+session's `shell_exec` — server, CLI / TUI, AgentCore), take `-w` / `-s`
+otherwise, refuse a directory without `.halo/` ("not a halo workspace"), print
+one stderr line + exit 1 on any error. A readonly session's workspace is mounted read-only: writes fail with a
 one-line "read-only" error, reads work.
 
 ## Turn reminder
@@ -77,7 +81,7 @@ the `[stamp]`ed message and after the sibling-status suffix:
 ```
 [Todo: 2 items in this session's list — `halo todo list` for notes, `halo todo done <id>` once done]
 - #1 clean up old logs — when: after the release
-- #4 rerun the flaky test — when: next wake (due 2026-12-20T09:00)
+- #4 rerun the flaky test — when: next wake (due 2026-12-20T09:00+08:00)
 ```
 
 Only due items (no `due`, or `due` reached); each on one line (whitespace
@@ -88,12 +92,16 @@ folded), notes left out; at most 10, then `- … N more`; then
 text last attached) turns an identical list into `[Todo: N items, unchanged]`.
 The entry is dropped whenever the model may no longer see the full one: any
 compaction that rebuilds history (LLM, local fallback, context-overflow local
-compact), `deleteExchange`, `deleteSession`. Memory only — a restart just sends
-the full list once more.
+compact), `deleteExchange`, `deleteSession`, and a history re-read after
+another process (TUI, `halo cli -s`) wrote the session (`forgetExternalWrite`,
+`refreshStaleHistory`) — not a plain release → restore of this process's own
+history. Memory only — a restart just sends the full list once more.
 
 The note is part of the turn text, so it lands in history once and is never
-rewritten (prompt cache). `normalizeTurnText` strips `\n\n[Todo: …` to the
-end, so deleteExchange's text fallback still matches such a turn.
+rewritten (prompt cache). `normalizeTurnText` strips from the reminder's header
+(`\n\n[Todo: <N> item(s)` followed by a space or comma) to the end, so
+deleteExchange's text fallback still matches such a turn, while a message that
+merely quotes `[Todo: …` keeps its text.
 
 ## Cleanup
 
@@ -103,10 +111,15 @@ By path, never from memory:
   `todo/<root>/` folder; every delete path (WS `session:delete`, REST, cron
   run prune) goes through it, with or without a live manager. A sub-session
   delete leaves the root's folder.
-- **Archive** — `archiveSessionTree` on a root removes the folder; a sub-tree
-  archive leaves it.
+- **Archive** — doesn't clear it. The only archive path, the `archive_session`
+  tool (`archiveSessionTree`), refuses the caller's own root (self-or-ancestor),
+  so a sub-tree archive leaves the root's folder; `archiveSessionTree` would
+  remove it for a root, but nothing archives one today. A root's to-dos go
+  only when it is deleted.
 
-Both are best-effort (`removeTodoDir` logs `[Todo] …` and carries on): a
-failure never blocks the delete / archive.
+Best-effort (`removeTodoDir` logs `[Todo] …` and carries on): a failure never
+blocks the delete. `.halo/todo/` is gitignored (repo `.gitignore` and the
+default `.gitignore` `GitManager` writes on init); `.halo/playbooks/` is
+workspace content and stays tracked.
 
 Playbooks are workspace content: nothing removes them but the CLI or a person.

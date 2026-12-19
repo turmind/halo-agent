@@ -74,6 +74,7 @@ Refreshing the browser or a network blip:
 Hover a session and click its trash icon (Sessions page or a chat tab), then confirm:
 - Cascade delete in SQLite (parent + all descendants)
 - The session's files under `.halo/sessions/{agentId}/` removed (`{sid}.ui.jsonl`, `.raw.jsonl`, archive segments)
+- A root session's `halo todo` list (`.halo/todo/<session id>/`) removed with it
 - Sidebar entry removed
 
 **Not recoverable** — be careful.
