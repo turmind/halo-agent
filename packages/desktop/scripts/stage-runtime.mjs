@@ -173,7 +173,9 @@ function writeVersionFile() {
   try {
     const sha = execSync('git rev-parse --short HEAD', { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
     const dirty = execSync('git status --porcelain', { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().length > 0
-    version = `${base}-${sha}${dirty ? '-dirty' : ''}`
+    // A clean build of the release tag itself (HEAD = v<base>) is stamped bare: the version is the identifier.
+    const tags = execSync('git tag --points-at HEAD', { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n')
+    version = !dirty && tags.includes(`v${base}`) ? base : `${base}-${sha}${dirty ? '-dirty' : ''}`
   } catch { /* no git (e.g. building from a tarball) — fall back to bare version */ }
   fs.mkdirSync(RES_DIR, { recursive: true })
   fs.writeFileSync(path.join(RES_DIR, 'halo-version'), version)
