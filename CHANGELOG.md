@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-19
+
+### Added
+
+- `halo todo` and `halo playbook` (CLI): a root session with the `halo` skill keeps its own follow-ups with `halo todo`, and the turn that wakes it ends with its items; `halo playbook` keeps per-occasion know-how for the whole workspace, never injected — an agent `show`s one, or a script passes it into `halo notify`. Both are plain files that work with the server down and are taught by the `halo` skill.
+
+### Changed
+
+- Memory is narrowed to decisions and the reasons for them; pitfalls and procedures go to a playbook. The workspace-memory table in the system prompt now has five rows.
+- A desktop exe or CLI bundle built from a clean checkout of the release tag is stamped with the bare `<version>` (no `-<sha>`), so the exe, `halo --version` and the npm package agree.
+
+### Fixed
+
+- After a WebSocket reconnect, a session tree that was still running left the new socket off the workspace file watcher, so session details, the Explorer and git marks stopped refreshing.
+
 ## [2.5.0] - 2026-12-19
 
 Security hardening from an AWS Continuum code scan (about 38 findings, fixed in groups):
@@ -1415,7 +1430,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/turmind/halo-agent/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/turmind/halo-agent/compare/v2.4.9...v2.5.0
 [2.4.9]: https://github.com/turmind/halo-agent/compare/v2.4.8...v2.4.9
 [2.4.8]: https://github.com/turmind/halo-agent/compare/v2.4.7...v2.4.8
