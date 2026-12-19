@@ -363,7 +363,9 @@ function gitVersion() {
   try {
     const sha = execSync('git rev-parse --short HEAD', { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
     const dirty = execSync('git status --porcelain', { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().length > 0
-    return `${BASE_VERSION}-${sha}${dirty ? '-dirty' : ''}`
+    // Same rule as desktop stage-runtime.mjs writeVersionFile: a clean build of the v<base> tag is bare.
+    const tags = execSync('git tag --points-at HEAD', { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n')
+    return !dirty && tags.includes(`v${BASE_VERSION}`) ? BASE_VERSION : `${BASE_VERSION}-${sha}${dirty ? '-dirty' : ''}`
   } catch {
     return BASE_VERSION
   }
