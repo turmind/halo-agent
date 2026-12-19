@@ -58,6 +58,9 @@ export interface BuiltAgent {
   systemPrompt: string
   thinkingEffort: string
   meta: AgentMeta
+  /** Ids of the skills this build's `activate_skill` offers (disabled,
+   *  access-gated and user-only skills already out). */
+  skillIds: string[]
 }
 
 /**
@@ -123,9 +126,10 @@ export class SessionAgentBuilder {
     // Compose the system prompt + matching skill tools + the MD-file
     // manifest used by /context. All MD/prompt loading is encapsulated
     // here so the orchestrator just consumes the result.
+    const skillMeta = credentialSkills.filter((skill) => !skill.disableModelInvocation)
     const promptResult = await this.composeSystemPrompt({
       agentId, sessionId, isRoot, workingDir, yamlConfig, accessLevel,
-      skillMeta: credentialSkills.filter((skill) => !skill.disableModelInvocation),
+      skillMeta,
       workspaceToolNames: workspaceTools.map((t) => t.name),
       sessionToolNames: sessionTools.map((t) => t.name),
     })
@@ -147,7 +151,7 @@ export class SessionAgentBuilder {
       agentId, isRoot, yamlConfig, mdContents, systemPrompts, allToolNames,
     })
 
-    return { agent, yamlConfig, contextConfig, modelId, systemPrompt, thinkingEffort, meta }
+    return { agent, yamlConfig, contextConfig, modelId, systemPrompt, thinkingEffort, meta, skillIds: skillMeta.map((s) => s.id) }
   }
 
   /** Throw with a clear message if agent.yaml is missing the model triple.

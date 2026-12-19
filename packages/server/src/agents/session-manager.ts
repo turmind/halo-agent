@@ -49,6 +49,8 @@ import { SessionQueryStore } from './session-query-store.js'
 import { SessionAgentBuilder, type AgentMeta, type BuiltAgent } from './session-agent-builder.js'
 import { SessionSkillCommands } from './session-skill-commands.js'
 import { SessionStateStore } from './session-state-store.js'
+import { readTodos, renderTodoReminder, removeTodoDir } from './todo-store.js'
+import { isPerRunSessionId } from '../cron/session-ids.js'
 import { beginTurn, onAgentEvent, endTurn, recordRetry } from '../observability/genai-spans.js'
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -164,8 +166,18 @@ function normalizeTurnText(s: string): string {
     .replace(/^\(from: session [^)\n]*\)\n/, '')
     .replace(/\n\n\[注意：[^\]]*\]/g, '')
     .split(KICK_RESET_NOTE).join('')
+    // The to-do reminder (todoNote) closes a turn that woke the session.
+    .replace(/\n\n\[Todo: [\s\S]*$/, '')
     .replace(/\n\n\[System @ \d{4}-\d{2}-\d{2}T[^\]]*\] [\s\S]*$/, '')
   return stripImageMarkers(s)
+}
+
+/** Remind a session of its `halo todo` list at each turn that wakes it: a
+ *  root whose agent has the `halo` skill (which teaches the command) — in the
+ *  build's activate_skill list, so a disabled / access-gated one is out — and
+ *  not a stateless cron fire's one-off session. */
+function todoReminderFor(sessionId: string, parentId: string | null, createdAt: number, skillIds: string[]): boolean {
+  return parentId === null && skillIds.includes('halo') && !isPerRunSessionId(sessionId, createdAt)
 }
 
 /** The user text a raw turn-start message carries for deleteExchange, or null
@@ -328,6 +340,9 @@ interface AgentSession {
   supportsImage: boolean
   /** Last reported context token count (totalTokens + cacheRead + cacheWrite), used for auto-compact threshold */
   lastContextTokens: number
+  /** todoReminderFor at build time: a turn that wakes this session reads its
+   *  `.halo/todo/` folder (todoNote). False = the folder is never read. */
+  todoReminder: boolean
 }
 
 export interface SessionInfo {
@@ -495,6 +510,11 @@ export class SessionManager implements SessionManagerInternals {
   private deletedSessionIds: Set<string> = new Set()
   /** landForShutdown's marked copy of each session's half-streamed reply. */
   private shutdownPartials = new WeakMap<AgentSession, { text: string; msg: AnthropicMessage }>()
+  /** Per root: the full to-do list todoNote last attached, so an unchanged one
+   *  shrinks to a line. Dropped when the model may no longer see it — a
+   *  compaction replaced the history, the exchange was deleted. Memory only: a
+   *  restart sends the full list again. */
+  private todoReminders = new Map<string, string>()
   /** How long a tombstone guards against a racing background save before it's
    *  swept. Must exceed the persist debounce (500ms) with comfortable margin. */
   private static readonly TOMBSTONE_TTL_MS = 60_000
@@ -836,6 +856,7 @@ export class SessionManager implements SessionManagerInternals {
       supportsImage: modelSupportsImage(modelId, imageOverride),
       lastContextTokens: 0,
       meta: meta ?? { toolNames: [], skillNames: [], mdFiles: [] },
+      todoReminder: false,
     }
   }
 
@@ -888,7 +909,7 @@ export class SessionManager implements SessionManagerInternals {
 
       const restoredAccessLevel = meta.accessLevel === 'readonly' ? 'readonly' : meta.accessLevel === 'workspace' ? 'workspace' : null
       const restoredWorkingDir = meta.workingDir ? path.resolve(this.workspaceRoot, meta.workingDir) : undefined
-      const { agent, yamlConfig: resumedYaml, contextConfig, modelId, systemPrompt, thinkingEffort, meta: agentMeta } = await this.buildAgentInstance(meta.agentId, sessionId, meta.parentId, restoredWorkingDir, restoredAccessLevel)
+      const { agent, yamlConfig: resumedYaml, contextConfig, modelId, systemPrompt, thinkingEffort, meta: agentMeta, skillIds } = await this.buildAgentInstance(meta.agentId, sessionId, meta.parentId, restoredWorkingDir, restoredAccessLevel)
 
       // Raw is read from disk below; a cached root UIState must not be older
       // (reloadIfWrittenElsewhere — the UI half: the root isn't in memory).
@@ -910,6 +931,7 @@ export class SessionManager implements SessionManagerInternals {
         agentMeta,
         resumedImageOverride,
       )
+      session.todoReminder = todoReminderFor(sessionId, meta.parentId, rows[0]?.createdAt ?? 0, skillIds)
       this.sessions.set(sessionId, session)
 
       // Re-emit context if the on-disk log lost it (old sessions before the
@@ -999,7 +1021,7 @@ export class SessionManager implements SessionManagerInternals {
     const sessionId = explicitId ?? (parentId ? `${parentId}>${segment}` : segment)
     const now = Date.now()
 
-    const { agent, yamlConfig: createdYaml, contextConfig, modelId, systemPrompt, thinkingEffort, meta } = await this.buildAgentInstance(agentId, sessionId, parentId, workingDir ?? undefined, accessLevel)
+    const { agent, yamlConfig: createdYaml, contextConfig, modelId, systemPrompt, thinkingEffort, meta, skillIds } = await this.buildAgentInstance(agentId, sessionId, parentId, workingDir ?? undefined, accessLevel)
 
     // Resolve the display name once: an explicit caller-provided name wins
     // (sub-agents pass the yaml name already), else the agent.yaml `name`
@@ -1038,6 +1060,7 @@ export class SessionManager implements SessionManagerInternals {
       meta,
       createdImageOverride,
     )
+    session.todoReminder = todoReminderFor(sessionId, parentId, now, skillIds)
     this.sessions.set(sessionId, session)
 
     // Emit context event on creation (system prompt for debug viewing)
@@ -1665,7 +1688,7 @@ export class SessionManager implements SessionManagerInternals {
   private async runAgentTurn(
     session: AgentSession,
     message: string | ContentBlock[],
-    opts?: { stamp?: string; stamped?: boolean },
+    opts?: { stamp?: string; stamped?: boolean; wake?: boolean },
   ): Promise<string> {
     let resultText = ''
     const maxRetries = config.agent.maxRetries
@@ -1691,16 +1714,19 @@ export class SessionManager implements SessionManagerInternals {
     // arrival time: the one its UI row carries (`stamp`, the turn key
     // deleteExchange locates the raw block by) when the caller passes it,
     // else now. A drained batch arrives pre-stamped (`stamped`), one block
-    // per message (batchInput) — left as is.
+    // per message (batchInput) — left as is. `wake`: this message woke the
+    // session (runSession's opening turn) — the to-do reminder closes it,
+    // landing in history with it and never rewritten (prompt cache).
     if (!opts?.stamped) {
       const tag = `[${opts?.stamp ?? nextTurnStamp()}]`
-      const stamped = (text: string): string => (text ? `${tag} ${text}` : tag)
+      const note = opts?.wake ? this.todoNote(session) : ''
+      const stamped = (text: string): string => (text ? `${tag} ${text}` : tag) + note
       if (typeof message === 'string') {
         message = stamped(message)
       } else {
         const i = message.findIndex((b) => b.type === 'text')
         message = i === -1
-          ? [{ type: 'text', text: tag }, ...message]
+          ? [{ type: 'text', text: stamped('') }, ...message]
           : message.map((b, j): ContentBlock => (j === i && b.type === 'text' ? { type: 'text', text: stamped(b.text) } : b))
       }
     }
@@ -1854,6 +1880,7 @@ export class SessionManager implements SessionManagerInternals {
           this.emitEvent(session.id, { type: 'system', text: `Session ${session.agentId} context overflow, compacting locally...` })
           if (result.compacted) {
             session.agent.messages = result.messages
+            this.todoReminders.delete(session.id)
             this.saveAgentState(session)  // as selfCompactSession: land it now
             this.emitEvent(session.id, { type: 'system', text: `Session ${session.agentId} context compacted (${result.messages.length} messages remaining, local fallback)` })
             if (attempt + 1 < maxRetries) {
@@ -2055,7 +2082,7 @@ export class SessionManager implements SessionManagerInternals {
         // relay send has when it is queued instead (sendUserMessage's busy branch).
         lastTurn.batch = [{ text: rawMessageText({ role: 'user', content: message }) }]
         lastTurn.waitingOnChildren = interimDoor(session.parentId, lastTurn.batch) !== null && listActiveChildren(this.db, session.id).length > 0
-        result = await this.runAgentTurn(session, message, { stamp })
+        result = await this.runAgentTurn(session, message, { stamp, wake: true })
         console.debug(`[SessionManager] runSession ${sessionId} first turn done — result: ${result.slice(0, 150)}`)
         // A follow-up already queued: the drain's next turn resets output, so
         // this turn's wrap-up (a natural end_turn → finalOutput set) would
@@ -2066,9 +2093,11 @@ export class SessionManager implements SessionManagerInternals {
       }
       // Fold every queued message (user or agent) into merged follow-up turns
       // until the queue is empty. drainQueue re-checks after each merged turn,
-      // so messages arriving mid-drain are picked up too.
+      // so messages arriving mid-drain are picked up too. Without an opening
+      // message the first batch is what woke the session (a report reaching
+      // an idle root, messages queued during a /compact).
       if (session.messageQueue.length > 0) {
-        await this.drainQueue(session, lastTurn)
+        await this.drainQueue(session, lastTurn, !hasFirst)
         result = session.output || result
       }
       return result
@@ -2257,9 +2286,13 @@ export class SessionManager implements SessionManagerInternals {
    *  entries were traced by the channel before sendUserMessage — so drain does
    *  NOT re-emit a `user` event. It DOES emit one `queued_message` per merged
    *  batch (root only) to split the assistant bubble for the new turn. */
-  private async drainQueue(session: AgentSession, lastTurn: RunLastTurn): Promise<void> {
+  private async drainQueue(session: AgentSession, lastTurn: RunLastTurn, wake: boolean): Promise<void> {
     while (session.messageQueue.length > 0) {
       const batch = session.messageQueue.splice(0)
+      // Only the first batch can have woken the session (runSession's call
+      // without an opening turn); every later one merged into a running run.
+      const todoNote = wake ? this.todoNote(session) : ''
+      wake = false
       // continue_task bookkeeping: remember whether this batch follows an interrupt
       // (gates the tool), and reset the one-turn flag. If we're dropping a `true`,
       // the model armed it and then got interrupted again before the kick fired —
@@ -2300,7 +2333,7 @@ export class SessionManager implements SessionManagerInternals {
         this.emitEvent(session.id, { type: 'system', text: suffix.ui, agentName: session.agentName })
       }
       const kickNote = kickFlagReset ? KICK_RESET_NOTE : ''
-      const input = this.batchInput(session, batch, suffix.llm + kickNote)
+      const input = this.batchInput(session, batch, suffix.llm + kickNote + todoNote)
 
       lastTurn.batch = batch
       lastTurn.waitingOnChildren = interimDoor(session.parentId, batch) !== null && listActiveChildren(this.db, session.id).length > 0
@@ -2844,11 +2877,14 @@ export class SessionManager implements SessionManagerInternals {
       // full tool closure may still run while model construction awaits I/O.
       this.db.update(agentSessions).set({ accessLevel }).where(eq(agentSessions.id, sessionId)).run()
       const savedMessages = session.agent.messages
-      const { agent, modelId, systemPrompt } = await this.buildAgentInstance(session.agentId, sessionId, session.parentId, session.workingDir ?? undefined, accessLevel)
+      const { agent, modelId, systemPrompt, skillIds } = await this.buildAgentInstance(session.agentId, sessionId, session.parentId, session.workingDir ?? undefined, accessLevel)
       session.agent = agent
       session.agent.messages = savedMessages
       session.currentModelId = modelId
       session.systemPrompt = systemPrompt
+      // The access level gates skills (requiresAccess): the halo skill may have come or gone.
+      const createdAt = this.db.select({ createdAt: agentSessions.createdAt }).from(agentSessions).where(eq(agentSessions.id, sessionId)).get()?.createdAt ?? 0
+      session.todoReminder = todoReminderFor(sessionId, session.parentId, createdAt, skillIds)
     }
 
     // Resume a stopped session when the user sends a new message
@@ -2940,6 +2976,28 @@ export class SessionManager implements SessionManagerInternals {
       const built = this.buildInput(text, q.images, session.supportsImage)
       return typeof built === 'string' ? [{ type: 'text', text: built }] : built
     })
+  }
+
+  /** The to-do reminder closing a turn that woke `session` (todoReminderFor):
+   *  the full list, or one line while it equals the last one attached. '' when
+   *  the session doesn't qualify or nothing is due — the folder is only read
+   *  for a qualifying session. */
+  private todoNote(session: AgentSession): string {
+    if (!session.todoReminder) return ''
+    let reminder: ReturnType<typeof renderTodoReminder>
+    try {
+      reminder = renderTodoReminder(readTodos(this.workspaceRoot, session.id))
+    } catch (err) {
+      console.warn(`[SessionManager] todo reminder skipped for ${session.id}: ${err instanceof Error ? err.message : String(err)}`)
+      return ''
+    }
+    if (!reminder) {
+      this.todoReminders.delete(session.id)
+      return ''
+    }
+    if (this.todoReminders.get(session.id) === reminder.full) return `\n\n${reminder.unchanged}`
+    this.todoReminders.set(session.id, reminder.full)
+    return `\n\n${reminder.full}`
   }
 
   /** Build multimodal input from text + optional images */
@@ -3115,6 +3173,7 @@ export class SessionManager implements SessionManagerInternals {
       const [summaryMsg, ...tail] = local.messages
       const tailMicro = microCompactMessages(tail, 1)
       session.agent.messages = [summaryMsg, ...(tailMicro.compacted ? tailMicro.messages : tail)]
+      this.todoReminders.delete(session.id)
       this.saveAgentState(session)  // as selfCompactSession: land it now
     }
     session.lastContextTokens = estimateMessageTokens(session.agent.messages) + estimateMessageTokens([{ role: 'user', content: session.systemPrompt }])
@@ -3335,6 +3394,8 @@ export class SessionManager implements SessionManagerInternals {
       const tailMicro = microCompactMessages(cleanRecent, 1)
       const finalTail = tailMicro.compacted ? tailMicro.messages : cleanRecent
       session.agent.messages = [summaryMsg, ...finalTail]
+      // The list the model saw may be in the summarized part: send it in full.
+      this.todoReminders.delete(session.id)
       rebuilt = true
       // Land the compacted history now (a full rewrite the next save would
       // make anyway): until then a hard kill restores the pre-compact raw
@@ -3615,6 +3676,8 @@ export class SessionManager implements SessionManagerInternals {
     // Raw and UI are separate files; each write here is a full atomic rewrite
     // (the raw array shrank, the UI rows were replaced).
     const repaired = repairConversationMessages(newRaw, `[Session:${rootId}]`)
+    // The deleted turn may have carried the to-do list the next wake would call unchanged.
+    this.todoReminders.delete(rootId)
     if (live) {
       live.agent.messages = repaired
       this.saveAgentState(live)
@@ -3788,6 +3851,8 @@ export class SessionManager implements SessionManagerInternals {
     for (const id of allIds) {
       this.db.delete(agentSessions).where(eq(agentSessions.id, id)).run()
     }
+    // The folder itself goes with the files (findAndDeleteSessionFile).
+    for (const id of allIds) this.todoReminders.delete(id)
 
     // Drop any in-memory UI state, pending debounced writes, and event
     // listeners for the deleted tree. Mark the ids as tombstoned so that a
@@ -3824,6 +3889,11 @@ export class SessionManager implements SessionManagerInternals {
       this.db.update(agentSessions).set({ archivedAt: now })
         .where(eq(agentSessions.id, id)).run()
       await this.archiveSession(id)
+    }
+    // An archived root's to-do list goes (by path); a sub-tree leaves its root's.
+    if (!sessionId.includes('>')) {
+      this.todoReminders.delete(sessionId)
+      removeTodoDir(this.workspaceRoot, sessionId)
     }
     return allIds.length
   }

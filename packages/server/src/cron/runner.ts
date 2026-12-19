@@ -48,6 +48,7 @@ import { nudgesSettled } from '../agents/run-ledger.js'
 import type { AgentSessionEvent } from '../agents/agent-events.js'
 import type { ModelErrorKind } from '../agents/model-error.js'
 import { claimPendingEvents, countPendingEvents, eventText, failPendingEvents, jobsWithPendingEvents, requeueEvents, runEvents, settleRunEvents, stampEvents, type CronEvent } from './events.js'
+import { effectiveSessionId, perRunSessionId } from './session-ids.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -177,21 +178,9 @@ function isCronCliProcess(pid: number, sessionId: string): boolean {
   }
 }
 
-/** The session a job runs in: the picked root session, else its own —
- *  the job id itself (generated ids are already `cron-<ts>-<rand>`), or
- *  `cron-<id>` for a custom id without the prefix. Jobs that ran under the
- *  old always-prefix rule were pinned to their `cron-cron-…` session by
- *  CRON_MIGRATIONS v4, so their history continues. The one copy of this
- *  rule: the REST list returns it as `effectiveSessionId` for the admin. */
-export function effectiveSessionId(job: { id: string; sessionId: string | null }): string {
-  return job.sessionId ?? (job.id.startsWith('cron-') ? job.id : `cron-${job.id}`)
-}
-
-/** A stateless job's session for one fire: the job's own id (same no-double-
- *  prefix rule) plus a base36 ms suffix — a fresh root session every run. */
-export function perRunSessionId(job: { id: string }, now = Date.now()): string {
-  return `${effectiveSessionId({ id: job.id, sessionId: null })}-${now.toString(36)}`
-}
+// The session-id rules live in session-ids.ts (SessionManager reads them
+// without loading this module); re-exported for the routes and tests.
+export { effectiveSessionId, perRunSessionId }
 
 /** The agent of a stateful job's effective session when that session already
  *  exists, else null (stateless job, or the session isn't created yet). The

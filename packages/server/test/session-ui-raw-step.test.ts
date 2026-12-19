@@ -797,7 +797,7 @@ describe('7. a foreign write on either log rewrites both from memory', () => {
   function scriptBuilds(target: SessionManager, builds: Array<() => AgentLoop>): void {
     vi.spyOn(target as unknown as { buildAgentInstance: () => Promise<unknown> }, 'buildAgentInstance').mockImplementation(async () => ({
       agent: builds.shift()!(), yamlConfig: null, contextConfig: { maxTokens: 100000, compressAt: 0.8 },
-      modelId: 'test-model', systemPrompt: '', thinkingEffort: 'off', meta: { toolNames: [], skillNames: [], mdFiles: [] },
+      modelId: 'test-model', systemPrompt: '', thinkingEffort: 'off', meta: { toolNames: [], skillNames: [], mdFiles: [] }, skillIds: [],
     }))
   }
   const replying = (text: string) => () => new StepLoop([endTurn(text)])

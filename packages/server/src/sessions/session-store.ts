@@ -23,6 +23,7 @@ import {
 import { internalSessionsDb, type HaloDb } from '../db/index.js'
 import { agentSessions } from '../db/schema.js'
 import { globalInternalSessionsDir } from '../paths.js'
+import { removeTodoDir } from '../agents/todo-store.js'
 
 /**
  * Internal agents (`__evo_agent__`, `__score__`, `__apply_agent__`) are
@@ -214,6 +215,9 @@ async function subdirs(base: string): Promise<string[]> {
  * here; a 1.x internal file without a row is found by scanning the dirs.
  */
 export async function findAndDeleteSessionFile(sessionId: string, projectPath?: string | null): Promise<void> {
+  // A root's `halo todo` folder (its subs' items included) — every delete
+  // path (WS, REST, cron prune) lands here, with or without a live manager.
+  if (projectPath && !sessionId.includes('>')) removeTodoDir(projectPath, sessionId)
   const seg = fileSegment(sessionId)
   for (const dir of await subdirs(getSessionsBaseDir(projectPath))) {
     if (await deleteSessionFilesIn(dir, seg)) return

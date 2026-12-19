@@ -11,6 +11,8 @@ import {
   unitCtl, unitEnabled, type OwnedUnit, type ServerUnit,
 } from './server-systemd.js'
 import { HELP_NOTIFY, cmdNotify } from './notify.js'
+import { HELP_TODO, cmdTodo } from './todo.js'
+import { HELP_PLAYBOOK, cmdPlaybook } from './playbook.js'
 
 // harness.js / cli.js / tui.js statically import the whole @turmind/halo-server
 // world (SessionManager, db, sandbox, file-watching, logger). Keeping them as
@@ -39,6 +41,8 @@ Commands:
   models               Install / list hub model provider configs
   acp                  Bridge a halo server to an ACP client (stdio)
   notify "<text>"      Wake a session of the running server from a script
+  todo                 The session's to-do list (add / list / update / done)
+  playbook             The workspace's per-occasion checklists (list / show / add / update / remove)
   --help, -h           Show this help
   --version            Show version
 
@@ -324,6 +328,8 @@ const HELP_BY_CMD: Record<string, string> = {
   acp: HELP_ACP,
   models: HELP_MODELS,
   notify: HELP_NOTIFY,
+  todo: HELP_TODO,
+  playbook: HELP_PLAYBOOK,
 }
 
 /** Parse common harness-related flags shared by tui / cli / agents / sessions. */
@@ -1605,6 +1611,16 @@ async function main(): Promise<void> {
   // Talks to the running server over loopback; reads only its token file.
   if (cmd === 'notify') {
     process.exitCode = await cmdNotify(subArgs)
+    return
+  }
+
+  // Plain file work in the workspace's .halo/ — no server, no ~/.halo/global/.
+  if (cmd === 'todo') {
+    process.exitCode = cmdTodo(subArgs)
+    return
+  }
+  if (cmd === 'playbook') {
+    process.exitCode = cmdPlaybook(subArgs)
     return
   }
 

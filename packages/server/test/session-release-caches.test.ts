@@ -61,7 +61,7 @@ function seedRow(id: string, parentId: string | null = null, agentId = 'default'
 function scriptBuilds(builds: Array<() => AgentLoop>): void {
   vi.spyOn(sm as unknown as { buildAgentInstance: () => Promise<unknown> }, 'buildAgentInstance').mockImplementation(async () => ({
     agent: builds.shift()!(), yamlConfig: null, contextConfig: { maxTokens: 100000, compressAt: 0.8 },
-    modelId: 'test-model', systemPrompt: '', thinkingEffort: 'off', meta: { toolNames: [], skillNames: [], mdFiles: [] },
+    modelId: 'test-model', systemPrompt: '', thinkingEffort: 'off', meta: { toolNames: [], skillNames: [], mdFiles: [] }, skillIds: [],
   }))
 }
 
