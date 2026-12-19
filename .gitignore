@@ -39,6 +39,7 @@ data/
 **/.halo/canvas/
 **/.halo/assets/
 **/.halo/tmp/
+**/.halo/todo/
 **/.halo/evo/
 **/.halo/USER.md
 **/.halo/workspace.json

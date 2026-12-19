@@ -7,7 +7,7 @@ import { agentSessions } from '../src/db/schema.js'
 import { toggleDisabled } from '../src/db/index.js'
 import { loadRawMessages, findAndDeleteSessionFile } from '../src/sessions/session-store.js'
 import { addTodo } from '../src/agents/todo-store.js'
-import { replaceUILog, replaceRawLog, uiLogPath, rawLogPath } from '../src/sessions/session-log.js'
+import { replaceUILog, replaceRawLog, uiLogPath, rawLogPath, forgetRawLogCache } from '../src/sessions/session-log.js'
 
 /**
  * `halo todo` reminder: a turn that WAKES a qualifying session (a root whose
@@ -203,6 +203,50 @@ describe('todo reminder at the turn that wakes a session', () => {
     ])
     expect(await sm.deleteExchange('r8', 0, 0)).toBe('deleted')
     expect(loadRawMessages('r8', 'default', ws)).toHaveLength(0)
+  })
+
+  it('the text fallback strips only the reminder — a turn quoting `[Todo: …` is not taken for a shorter row', async () => {
+    seedRow('r9')
+    const dir = join(ws, '.halo', 'sessions', 'default')
+    replaceUILog(uiLogPath(dir, 'r9'), [
+      { id: 'u1', role: 'user', type: 'user', content: 'see this', timestamp: 1000 },
+      { id: 'a1', role: 'assistant', type: 'assistant', content: 'ok', timestamp: 1000 },
+    ])
+    // A different message: its text goes on past the quote, not a reminder header.
+    replaceRawLog(rawLogPath(dir, 'r9'), [
+      { role: 'user', content: [{ type: 'text', text: 'see this\n\n[Todo: rename it]' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+    ])
+    expect(await sm.deleteExchange('r9', 0, 0)).toBe('raw_unmatched')
+    expect(loadRawMessages('r9', 'default', ws)).toHaveLength(2)
+  })
+
+  it('history re-read after another process wrote it → the full list again; a plain release → restore keeps the one-liner', async () => {
+    seedRow('r10')
+    addTodo(ws, 'r10', { when: 'next wake', title: 'check the build' })
+    const agent = new FakeAgent()
+    fakeSession('r10', agent)
+    await sm.runSession('r10', 'one')
+    fakeSession('r10', agent)
+    await sm.runSession('r10', 'two')
+    expect(lastUserText(agent)).toMatch(/\[Todo: 1 item, unchanged\]$/)
+
+    // Another process's write: the cached copies are dropped and re-read.
+    fakeSession('r10', agent)
+    expect(sm.forgetExternalWrite('r10')).toBe(true)
+    fakeSession('r10', agent)
+    await sm.runSession('r10', 'three')
+    expect(lastUserText(agent).endsWith(FULL)).toBe(true)
+
+    // In-place reload (refreshStaleHistory) when the raw log has no baseline.
+    fakeSession('r10', agent)
+    await sm.runSession('r10', 'four')
+    expect(lastUserText(agent)).toMatch(/unchanged\]$/)
+    fakeSession('r10', agent)
+    forgetRawLogCache(rawLogPath(join(ws, '.halo', 'sessions', 'default'), 'r10'))  // no baseline = written elsewhere
+    sm.refreshStaleHistory('r10')
+    await sm.runSession('r10', 'five')
+    expect(lastUserText(agent).endsWith(FULL)).toBe(true)
   })
 })
 

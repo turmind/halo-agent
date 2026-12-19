@@ -69,6 +69,9 @@ describe('GitManager', () => {
       const gitignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf-8')
       expect(gitignore).toContain('.halo/sessions/')
       expect(gitignore).toContain('.halo/halo.db')
+      // Per-session `halo todo` items are runtime state; playbooks are workspace content.
+      expect(gitignore).toContain('.halo/todo/')
+      expect(gitignore).not.toContain('.halo/playbooks')
       expect(git(root, 'log', '--oneline').trim().split('\n')).toHaveLength(1)
     })
 

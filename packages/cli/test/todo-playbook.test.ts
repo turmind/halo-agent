@@ -29,6 +29,7 @@ function runHalo(args: string[], env: Record<string, string> = {}): Promise<{ co
 beforeAll(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-cli-todo-home-'))
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-cli-todo-ws-'))
+  fs.mkdirSync(path.join(ws, '.halo'))
 })
 afterAll(() => {
   fs.rmSync(home, { recursive: true, force: true })
@@ -62,6 +63,9 @@ describe('halo todo', () => {
       [['todo', 'add', '--title', 'x'], /add needs --when/, env],
       [['todo', 'done', '7'], /no todo #7/, env],
       [['todo', 'frob'], /usage: halo todo/, env],
+      [['todo', 'list', '-w', home, '-s', 'x'], /not a halo workspace/, {}],
+      [['playbook', 'list', '-w', home], /not a halo workspace/, {}],
+      [['todo', 'add', '--when', 'w', '--title', 't', '--due', '2026-12-20T09:00'], /with its offset/, env],
     ] as const) {
       const r = await runHalo([...args], e)
       expect(r.code).toBe(1)

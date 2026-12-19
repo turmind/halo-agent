@@ -166,8 +166,8 @@ function normalizeTurnText(s: string): string {
     .replace(/^\(from: session [^)\n]*\)\n/, '')
     .replace(/\n\n\[注意：[^\]]*\]/g, '')
     .split(KICK_RESET_NOTE).join('')
-    // The to-do reminder (todoNote) closes a turn that woke the session.
-    .replace(/\n\n\[Todo: [\s\S]*$/, '')
+    // The to-do reminder (todoNote, renderTodoReminder's header) closes a turn that woke the session.
+    .replace(/\n\n\[Todo: \d+ items?[ ,][\s\S]*$/, '')
     .replace(/\n\n\[System @ \d{4}-\d{2}-\d{2}T[^\]]*\] [\s\S]*$/, '')
   return stripImageMarkers(s)
 }
@@ -1460,6 +1460,8 @@ export class SessionManager implements SessionManagerInternals {
       }
     }
     this.dropStaleUIState(rootId)
+    // The re-read history is another writer's: whether it holds the list todoNote last attached is unknown.
+    this.todoReminders.delete(rootId)
     return true
   }
 
@@ -1499,6 +1501,7 @@ export class SessionManager implements SessionManagerInternals {
       const fresh = readRawLog(file, { prime: true })
       if (!fresh) return
       session.agent.messages = fresh as typeof session.agent.messages
+      this.todoReminders.delete(rootId)  // as forgetExternalWrite
       console.debug(`[SessionManager] ${rootId} raw written by another process since loaded — history reloaded (${fresh.length} messages)`)
     } catch (err) {
       console.error(`[SessionManager] refreshStaleHistory failed for ${rootId}: ${err instanceof Error ? err.message : String(err)}`)

@@ -62,6 +62,7 @@ export function cmdPlaybook(argv: string[]): number {
   if (!workspace) return fail(`no workspace — pass --workspace or set $${NOTIFY_WORKSPACE_ENV}`)
   const ws = path.resolve(workspace)
   if (!fs.existsSync(ws)) return fail(`workspace not found: ${ws}`)
+  if (!fs.existsSync(path.join(ws, '.halo'))) return fail(`not a halo workspace (no .halo/): ${ws}`)
   if (verb !== 'list' && !name) return fail(`usage: halo playbook ${verb} <name> … — \`halo playbook --help\` for details`)
   const index = (s: string | undefined): number | null => (s && /^\d+$/.test(s) ? Number(s) : null)
   const warnIfLarge = (bytes: number): void => {

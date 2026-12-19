@@ -204,7 +204,9 @@ export class SessionAgentBuilder {
     const allowedNamespaces = new Set<string>([agentId, ...credentialSkills])
 
     const imageOverride = (yamlConfig?.model as Record<string, unknown> | undefined)?.image as boolean | undefined
-    // No token outside a full server boot (CLI/TUI loop, AgentCore): no env, no hint.
+    // No token outside a full server boot (CLI/TUI loop, AgentCore): no notify
+    // credentials, no hint. The workspace / session ids are always set —
+    // `halo todo` / `halo playbook` read them in every runtime.
     const full = accessLevel === null
     const notifyEnv = localNotifyToken() !== null
     const scopedToken = notifyEnv && !full ? localNotifyWorkspaceToken(this.host.workspaceRoot) : null
@@ -214,11 +216,10 @@ export class SessionAgentBuilder {
       supportsVision: modelSupportsImage(modelId, imageOverride),
       shellContext: async () => {
         const context = full ? await extensionSessionAccess.shellContext(this.host.workspaceRoot, sessionId) : { env: {}, secrets: [] }
-        if (!notifyEnv) return context
         // Non-full shells cannot read notify.json: give only this workspace's
         // HMAC, never the boot token or extension credentials.
         // A boot-recovered session may be built before the listener is ready.
-        const url = localNotifyUrl()
+        const url = notifyEnv ? localNotifyUrl() : null
         return {
           env: { ...context.env, [NOTIFY_WORKSPACE_ENV]: this.host.workspaceRoot, [NOTIFY_SESSION_ENV]: sessionId,
             ...(scopedToken && url ? { [NOTIFY_TOKEN_ENV]: scopedToken, [NOTIFY_URL_ENV]: url } : {}) },

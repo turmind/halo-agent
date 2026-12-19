@@ -59,7 +59,21 @@ describe('read / write', () => {
   it('add rejects a missing when / title and an unparseable due', () => {
     expect(() => addTodo(ws, 'r', { when: ' ', title: 't' })).toThrow(/missing when/)
     expect(() => addTodo(ws, 'r', { when: 'w', title: '' })).toThrow(/missing title/)
-    expect(() => addTodo(ws, 'r', { when: 'w', title: 't', due: 'soonish' })).toThrow(/due is not a date/)
+    expect(() => addTodo(ws, 'r', { when: 'w', title: 't', due: 'soonish' })).toThrow(/due must be a date/)
+  })
+
+  it('a written due is a plain date or an ISO time with its offset — never a zone-less time', () => {
+    for (const ok of ['2026-12-20', '2026-12-20T09:00+08:00', '2026-12-20T09:00:30Z', '2026-12-20T09:00:30.5-0500']) {
+      expect(() => addTodo(ws, 'r', { when: 'w', title: 't', due: ok })).not.toThrow()
+    }
+    for (const bad of ['2026-12-20T09:00', '2026-12-20 09:00+08:00', 'Dec 20 2026']) {
+      expect(() => addTodo(ws, 'r', { when: 'w', title: 't', due: bad })).toThrow(/with its offset/)
+    }
+    addTodo(ws, 'r2', { when: 'w', title: 't' })
+    expect(() => updateTodo(ws, 'r2', 1, { due: '2026-12-20T09:00' })).toThrow(/with its offset/)
+    // A hand-edited file is only held to Date.parse: still read.
+    writeFileSync(join(dirOf('r2'), '2.yaml'), 'when: w\ntitle: hand\ndue: 2026-12-20T09:00\n')
+    expect(readTodos(ws, 'r2').items.map((i) => i.title)).toEqual(['t', 'hand'])
   })
 
   it('update changes only the given fields, clears note / due on "", keeps created, stamps updated', () => {

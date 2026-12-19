@@ -1,9 +1,10 @@
 /**
  * Per-session to-do files — `<ws>/.halo/todo/<root session id>/<n>.yaml`, one
  * item per file, the one place that knows the format. Written by the `halo
- * todo` CLI (packages/cli/src/todo.ts), read by SessionManager to remind the
- * root at the start of each new turn (renderTodoReminder). Plain sync file
- * I/O, no server state: the CLI runs it with no server up.
+ * todo` CLI (packages/cli/src/todo.ts), read by SessionManager for the
+ * reminder closing a turn that wakes a root whose agent has the `halo` skill
+ * — due items only (renderTodoReminder). Plain sync file I/O, no server
+ * state: the CLI runs it with no server up.
  *
  * A sub-session's items belong to its root (`<root>><sub>` → `<root>`); `by`
  * keeps the full id of whoever wrote it. The file number is the item's id:
@@ -71,6 +72,16 @@ function invalidReason(raw: unknown): string | null {
   return null
 }
 
+/** A plain date (read as UTC midnight), or a date-time carrying its offset —
+ *  a bare `2026-12-20T09:00` would be read in whatever zone parses it. */
+const DUE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2}))?$/
+
+/** The write-side check on `due` (add / update): hand-edited files are only held to Date.parse. */
+function checkDue(due: string | undefined): void {
+  if (due === undefined || DUE_RE.test(due)) return
+  throw new Error(`due must be a date (2026-12-20) or an ISO time with its offset (2026-12-20T09:00+08:00, …Z): ${due}`)
+}
+
 function serialize(item: TodoItem): string {
   const { id: _id, ...fields } = item
   void _id
@@ -115,6 +126,7 @@ export function readTodos(workspace: string, sessionId: string): TodoList {
 export function addTodo(workspace: string, sessionId: string, fields: TodoFields, now = new Date()): TodoItem {
   const dir = todoDir(workspace, sessionId)
   const item: TodoItem = { ...fields, id: 0, created: now.toISOString(), by: sessionId }
+  checkDue(fields.due)
   const reason = invalidReason(item)
   if (reason) throw new Error(reason)
   fs.mkdirSync(dir, { recursive: true })
@@ -146,6 +158,7 @@ export function updateTodo(workspace: string, sessionId: string, id: number, pat
     else item[key] = v
   }
   item.updated = now.toISOString()
+  if (patch.due) checkDue(patch.due)
   const reason = invalidReason(item)
   if (reason) throw new Error(reason)
   fs.writeFileSync(file, serialize(item))

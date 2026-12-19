@@ -366,11 +366,12 @@ describe('shell_exec env + hint', () => {
     expect(profile).not.toMatch(/deny (network|process)/)
   })
 
-  it.each([null, ...bwrap ? ['workspace', 'readonly'] as const : []])('no token (CLI / TUI / AgentCore), %s: neither, the poll recipe', async (accessLevel) => {
+  it.each([null, ...bwrap ? ['workspace', 'readonly'] as const : []])('no token (CLI / TUI / AgentCore), %s: the session / workspace ids (halo todo) but no notify credentials, the poll recipe', async (accessLevel) => {
     _setLocalNotifyToken(null)
     const shell = shellOf('s1', accessLevel)
     expectPollRecipe(shell.description)
-    expect(await shell.callback({ command: PRINT })).toBe('unset|unset')
+    expect(await shell.callback({ command: PRINT })).toBe(`s1|${ws}`)
+    expect(await shell.callback({ command: 'printf "%s|%s" "${HALO_NOTIFY_TOKEN-unset}" "${HALO_NOTIFY_URL-unset}"' })).toBe('unset|unset')
   })
 
   it('createWorkspaceTools without notifyHint (preview / CLI callers): the poll paragraph, unchanged', () => {

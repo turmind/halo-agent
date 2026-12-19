@@ -1,10 +1,11 @@
 /**
  * `halo todo add|list|update|done` — a session's to-do list, one YAML file
  * per item under `<workspace>/.halo/todo/<root session id>/` (format and
- * paths: server agents/todo-store.ts, which the server also reads to remind
- * the session each new turn). Plain file work, no server needed. Target
- * defaults to `$HALO_WORKSPACE` / `$HALO_SESSION_ID` (set in server
- * shell_exec); a sub-session's items land in its root's list.
+ * paths: server agents/todo-store.ts, which the server also reads for the
+ * reminder on a turn that wakes a root whose agent has the `halo` skill —
+ * due items only). Plain file work, no server needed. Target defaults to
+ * `$HALO_WORKSPACE` / `$HALO_SESSION_ID` (set in every session's shell_exec);
+ * a sub-session's items land in its root's list.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,8 +17,9 @@ export const HELP_TODO = `Usage: halo todo <add|list|update|done> [options]
 
 The session's to-do list: things said to be done later ("I'll look at that
 after the release"). One YAML file per item under
-<workspace>/.halo/todo/<session>/ — readable and editable by hand. The
-server shows the list to the session at the start of each new turn.
+<workspace>/.halo/todo/<session>/ — readable and editable by hand. When a
+turn wakes a root session whose agent has the halo skill, the server appends
+the items that are due to that turn.
 
   add --when "<when / on what>" --title "<what>" [--note "<text>"] [--due "<time>"]
                      Add an item; prints its id
@@ -31,8 +33,9 @@ server shows the list to the session at the start of each new turn.
                           its root's list (default: $${NOTIFY_SESSION_ENV})
   -h, --help              Show this help
 
---due takes a date / time ("2026-12-20", "2026-12-20T09:00"); an item with a
-due time stays out of the turn reminder until then.
+--due takes a date ("2026-12-20") or an ISO time with its offset
+("2026-12-20T09:00+08:00", "…Z"); an item with a due time stays out of the
+turn reminder until then.
 
 Exit codes: 0 = done, 1 = error (the reason on stderr).
 `
@@ -66,6 +69,7 @@ export function cmdTodo(argv: string[]): number {
   if (!session) return fail(`no session — pass --session or set $${NOTIFY_SESSION_ENV}`)
   const ws = path.resolve(workspace)
   if (!fs.existsSync(ws)) return fail(`workspace not found: ${ws}`)
+  if (!fs.existsSync(path.join(ws, '.halo'))) return fail(`not a halo workspace (no .halo/): ${ws}`)
   const id = (): number | null => (idArg && /^\d+$/.test(idArg) ? Number(idArg) : null)
   const fields: Partial<TodoFields> = {}
   for (const key of ['when', 'title', 'note', 'due'] as const) {

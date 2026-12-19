@@ -339,7 +339,7 @@ export interface WorkspaceToolsOptions {
   supportsVision?: boolean
   /** Resolved only for an actual shell invocation; sandboxExec allowlists non-full env. */
   shellContext?: () => Promise<{ env: Record<string, string>; secrets: string[] }>
-  /** shellContext sets `$HALO_SESSION_ID` / `$HALO_WORKSPACE` (`halo notify`): say so in shell_exec's description. */
+  /** `halo notify` is set up for this shell (shellContext passes its credentials): say so in shell_exec's description. */
   notifyHint?: boolean
 }
 

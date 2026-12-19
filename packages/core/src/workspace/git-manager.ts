@@ -118,7 +118,8 @@ export class GitManager {
         console.log(`[GitManager] Initialized git repo at ${this.workspace.projectRoot}`);
 
         // Create initial .gitignore
-        // Mirrors WORKSPACE_HIDDEN_{DIRS,FILES} in server/src/tools/sandbox.ts + tmp/USER.md
+        // Mirrors WORKSPACE_HIDDEN_{DIRS,FILES} in server/src/tools/sandbox.ts + tmp/todo/USER.md
+        // (todo/: per-session `halo todo` items; playbooks/ stays tracked)
         const gitignoreContent = [
           'node_modules/',
           'dist/',
@@ -131,6 +132,7 @@ export class GitManager {
           '.halo/sessions/',
           '.halo/logs/',
           '.halo/tmp/',
+          '.halo/todo/',
           '.halo/evo/',
           '.halo/halo.db',
           '.halo/halo.db-shm',
