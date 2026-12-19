@@ -7,14 +7,14 @@ Each workspace has a `.halo/` directory whose persistent files outlive any singl
 | `.halo/INSTRUCTIONS.md` | Project conventions | When writing normative rules |
 | `.halo/INDEX.md` | Project documentation index | After project changes — remind the user to sync |
 | `.halo/memory/YYYY-MM-DD-<topic>.md` | Decisions and why they were made | When a choice will matter to a future decision |
-| `.halo/playbooks/<name>.yaml` | What to do on one kind of occasion — pitfalls, tactics, procedures | `halo playbook add` when you learn one; `show` before that kind of work |
-| `.halo/todo/<session>/` | This session's to-dos | `halo todo add` when you say you'll do something later; `done` when finished |
+| `.halo/playbooks/<name>.yaml` | What to do on one kind of occasion — pitfalls, tactics, procedures | `halo playbook add` when you learn one; `show` before that kind of work (via `shell_exec`, if you have the `halo` skill and a writable workspace) |
+| `.halo/todo/<session>/` | This session's to-dos | `halo todo add` when you say you'll do something later; `done` when finished (via `shell_exec`, if you have the `halo` skill and a writable workspace) |
 
-Long-term content goes only in these places — not in ad-hoc notes files. `halo todo` / `halo playbook` usage: the `halo` skill's commands.md.
+Long-term content goes only in these places — not in ad-hoc notes files. With the `halo` skill, `halo todo` / `halo playbook` usage is in its commands.md; without it (or in a read-only session), skip those two rows.
 
 Creating `.halo/INSTRUCTIONS.md` **replaces** the global INSTRUCTIONS.md in prompts (override, not additive) — when first creating it, carry over any global rules that should keep applying.
 
 **New workspace has no INDEX.md**: If the user starts discussing this project's goals/structure and it looks like real work, proactively offer to draft one. Don't ask for casual browsing.
 
-- Name memory files `YYYY-MM-DD-<topic>.md`; record only decisions and their reasons (architecture choices, trade-offs) — routine fixes don't belong, pitfalls and procedures go to a playbook, follow-ups to `halo todo`.
+- Name memory files `YYYY-MM-DD-<topic>.md`; record only decisions and their reasons (architecture choices, trade-offs) — routine fixes don't belong; with the `halo` skill, pitfalls and procedures go to a playbook, follow-ups to `halo todo`.
 - After changing behavior, name the `.halo/docs/` files it affects and ask the user whether to update them now — don't edit docs unasked.

@@ -14,18 +14,20 @@ When you say you'll do something later ("after the release I'll clean up the
 logs"), write it down instead of keeping it in mind:
 
 ```bash
-halo todo add --when "after the release" --title "clean up old logs" [--note "<details>"] [--due "2026-12-20T09:00"]
+halo todo add --when "after the release" --title "clean up old logs" [--note "<details>"] [--due "2026-12-20T09:00+08:00"]
 halo todo list                 # every item, notes and not-yet-due ones included
 halo todo update 3 --note ""   # change only the given fields; "" clears note / due
 halo todo done 3               # finished: the item is removed
 ```
 
-The list belongs to the root session (a sub-session's items land there). At
-the start of each turn that wakes the session, the server appends the due
-items — `[Todo: N items …]` — after the incoming message; an unchanged list
-shows as one line. An item with `--due` stays out until then. When an item is
-done, run `halo todo done <id>`; when it no longer applies, remove it the same
-way. Files: `.halo/todo/<session>/<n>.yaml`, plain YAML.
+The list belongs to the root session (a sub-session's items land there). On
+each turn that wakes the session, the server appends the due items —
+`[Todo: N items …]` — after the incoming message; an unchanged list shows as
+one line. `--due` takes a date (`2026-12-20`) or an ISO time with its offset
+(`2026-12-20T09:00+08:00`, `…Z`) — a time without one is refused; the item
+stays out of the reminder until then. When an item is done, run
+`halo todo done <id>`; when it no longer applies, remove it the same way.
+Files: `.halo/todo/<session>/<n>.yaml`, plain YAML.
 
 ## `halo playbook` — what to do on one kind of occasion
 
@@ -62,3 +64,6 @@ something happens and then sends the matching playbook along:
 ```bash
 halo notify "<what happened>: $(halo playbook show <name>)"
 ```
+
+`$(…)` is sh / bash; Windows cmd doesn't expand it — run the watcher under a
+POSIX shell, or read `halo playbook show` into a variable first.
