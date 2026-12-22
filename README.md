@@ -61,6 +61,8 @@ Bring any one model key — Anthropic, OpenAI (or any OpenAI-compatible endpoint
 > **First message fails with `Could not load credentials from any providers`?** The built-in agents ship pointing at AWS Bedrock, and the *"Bind the default agent to a provider you just configured?"* step in `halo setup` was skipped. Re-run `halo setup` — it rebinds every built-in agent, the internal `/evo` ones included — or switch the model provider under **Agents → default**.
 >
 > **On EC2 / ECS with an instance role there is no error**: an unbound install quietly uses Bedrock Claude on that AWS account instead. Check which model answers in the footer of `halo cli -v "hi"`, or under **Agents → default**.
+>
+> **On Bedrock, `The provided request is not valid`?** The default agent uses Claude Opus 5.6, which needs the account's data retention mode set to `aws_review` in the Region you call: `aws bedrock put-account-data-retention --mode aws_review --region us-east-1`. Or switch **Agents → default** to Claude Sonnet 5.6, which doesn't need it.
 
 ## Why Halo
 

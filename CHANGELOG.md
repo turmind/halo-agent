@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Models: Claude Opus 5.6 / Sonnet 5.6 (`global.anthropic.claude-{opus,sonnet}-5-6`) on the Bedrock Invoke provider — 1M context, adaptive thinking low / medium / high / xhigh / max, image input. Sonnet 5.6 becomes the provider's default model. Opus 5.6 requires the Bedrock data retention mode `aws_review` in the Region you call (`aws bedrock put-account-data-retention --mode aws_review --region <region>`); without it every request fails with `The provided request is not valid`.
+- Models: GPT-6.3 Astra on bedrock-runtime and Mantle (specs from the model card, not live-verified), GPT-6.2 Sol / Astra on Mantle (us-east-1 only); Gemini 4 Hydrogen, Hunyuan Hy4 / Hy4 Flash and Qwen4 synced from halo-hub.
+
+### Changed
+
+- Built-in agents (default, executor, goal, deep-executor and the evolution agents) move from Claude Opus / Sonnet 5.5 to 5.6 on fresh installs; an existing install keeps its `model:` block. Template v141.
+
 ## [2.5.1] - 2026-12-19
 
 ### Added

@@ -1,6 +1,6 @@
 id: aws-bedrock-claude-invoke
 runtime: bedrock-invoke
-revision: 2026122201
+revision: 2026122202
 displayName: AWS Bedrock Claude (Invoke API)
 displayName_zh: AWS Bedrock Claude（Invoke API）
 description: Invokes Bedrock via InvokeModelWithResponseStream (streaming), sends raw Anthropic Messages API format
@@ -252,9 +252,9 @@ models:
   # Claude Sonnet 5.6 (launch 2026-12-21; global. / us. / in. profiles only, no
   # in-Region id; the card lists bedrock-runtime only, and Mantle /anthropic
   # 404s on anthropic.claude-sonnet-5-6 in us-east-1 / us-west-2, 2026-12-22).
-  # DATA RETENTION: unlike Opus 5.6, the card has no data-retention section;
-  # every Region probed here is already `aws_review`, so whether other modes
-  # work is untested — treat it like Opus 5.6 and set `aws_review` per Region.
+  # DATA RETENTION: unlike Opus 5.6, no opt-in needed — the card has no
+  # data-retention section, and it answers under mode `inherit` (ca-central-1 /
+  # ap-southeast-1 / eu-central-1 / us-west-1, 2026-12-22).
   # Live-probed 2026-12-22 via InvokeModel (global.*): an invalid
   # output_config.effort lists low/medium/high/xhigh/max (none / minimal 400),
   # all five 200; adaptive only — thinking.type enabled (budget_tokens) and
@@ -438,6 +438,8 @@ models:
   # approval). Every Region probed here (us-east-1 / us-east-2 / us-west-2 /
   # eu-west-1 / ap-northeast-1) is `aws_review`; set it per Region
   # (put-account-data-retention) before pointing an endpoint preset at one.
+  # Under `inherit` (ca-central-1 / ap-southeast-1 / eu-central-1 / us-west-1)
+  # it fails with only "The provided request is not valid".
   # Live-probed 2026-12-22 via InvokeModel (global.*): an invalid
   # output_config.effort lists low/medium/high/xhigh/max (none / minimal 400),
   # all five 200; adaptive only — thinking.type enabled (budget_tokens) and
