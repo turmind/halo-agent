@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.5.2] - 2026-12-22
+
 ### Added
 
 - Models: Claude Opus 5.6 / Sonnet 5.6 (`global.anthropic.claude-{opus,sonnet}-5-6`) on the Bedrock Invoke provider — 1M context, adaptive thinking low / medium / high / xhigh / max, image input. Sonnet 5.6 becomes the provider's default model. Opus 5.6 requires the Bedrock data retention mode `aws_review` in the Region you call (`aws bedrock put-account-data-retention --mode aws_review --region <region>`); without it every request fails with `The provided request is not valid`.
@@ -1439,7 +1441,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.1...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.2...HEAD
+[2.5.2]: https://github.com/turmind/halo-agent/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/turmind/halo-agent/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/turmind/halo-agent/compare/v2.4.9...v2.5.0
 [2.4.9]: https://github.com/turmind/halo-agent/compare/v2.4.8...v2.4.9
