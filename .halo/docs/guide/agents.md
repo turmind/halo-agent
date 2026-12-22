@@ -141,7 +141,7 @@ priority: 0
 
 model:
   provider: aws-bedrock-claude-invoke       # required, matches ~/.halo/global/models/<provider>.yaml
-  id: global.anthropic.claude-opus-5-5     # any model id the provider lists (or a custom one)
+  id: global.anthropic.claude-opus-5-6     # any model id the provider lists (or a custom one)
   endpoint: https://bedrock-runtime.us-east-1.amazonaws.com  # full endpoint URL; supports custom proxy
   maxTokens: 16384                   # optional, max output tokens (default from provider yaml)
 
@@ -191,7 +191,7 @@ team:
 **Full tool list**: see [dev/tools.md](../dev/tools.md).
 
 **Common edits**:
-- Agent handling long tasks → raise `context.maxTokens` up to the model's max (the form shows it, e.g. 1M for Opus 5.5) + `context.compressAt: 0.85` — on most 1M-class models input past 272K bills at long-context rates
+- Agent handling long tasks → raise `context.maxTokens` up to the model's max (the form shows it, e.g. 1M for Opus 5.6) + `context.compressAt: 0.85` — on most 1M-class models input past 272K bills at long-context rates
 - Save cost → `model.promptCaching: '1h'`
 - Complex reasoning → `thinking.enabled: true` + `thinking.effort: high`
 - Read-only agent → keep only `file_read` / `file_list` / `grep` / `glob` in `tools`
