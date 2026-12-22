@@ -1,6 +1,6 @@
 id: aws-bedrock-claude-invoke
 runtime: bedrock-invoke
-revision: 2026111001
+revision: 2026122201
 displayName: AWS Bedrock Claude (Invoke API)
 displayName_zh: AWS Bedrock Claude（Invoke API）
 description: Invokes Bedrock via InvokeModelWithResponseStream (streaming), sends raw Anthropic Messages API format
@@ -13,9 +13,9 @@ endpointPresets:
   - https://bedrock-runtime.ap-northeast-1.amazonaws.com
 
 # When the user switches to this provider, the form lands on this model id
-# (falls back to models[0].id if missing). Sonnet 4.6 is the daily-driver pick:
-# Opus 4.6/4.7 cost 5–10x more, Haiku 4.5 is best for narrow agents.
-defaultModelId: global.anthropic.claude-sonnet-4-6
+# (falls back to models[0].id if missing). Sonnet 5.6 is the daily-driver pick:
+# Opus costs more, Haiku is best for narrow agents.
+defaultModelId: global.anthropic.claude-sonnet-5-6
 
 # Server-side credentials. Stored at <provider-id>.secrets.<key> in
 # settings.yaml; never injected into agent prompts or shell_exec.
@@ -249,6 +249,49 @@ models:
           - { value: xhigh, label: XHigh }
           - { value: max, label: Max }
 
+  # Claude Sonnet 5.6 (launch 2026-12-21; global. / us. / in. profiles only, no
+  # in-Region id; the card lists bedrock-runtime only, and Mantle /anthropic
+  # 404s on anthropic.claude-sonnet-5-6 in us-east-1 / us-west-2, 2026-12-22).
+  # DATA RETENTION: unlike Opus 5.6, the card has no data-retention section;
+  # every Region probed here is already `aws_review`, so whether other modes
+  # work is untested — treat it like Opus 5.6 and set `aws_review` per Region.
+  # Live-probed 2026-12-22 via InvokeModel (global.*): an invalid
+  # output_config.effort lists low/medium/high/xhigh/max (none / minimal 400),
+  # all five 200; adaptive only — thinking.type enabled (budget_tokens) and
+  # disabled both 400, an omitted field still answers (card default effort
+  # medium). Image OK (64×64 red → "Red", blue → "Blue"); tool_use auto OK
+  # ({"city":"Paris"}), tool_choice any / tool 400. Prompt caching 5m and 1h
+  # both honoured (10525-token system: write in the matching bucket, then
+  # 10525 read). max_tokens 128000 → 200, 128001 → 400; maxOutputTokens kept at
+  # Sonnet 5.5's 64000. global.* answers from us-east-1 / us-east-2 / us-west-2
+  # / eu-west-1 / ap-northeast-1; us.* only from the three US Regions. 1M
+  # context per the card (not probed — cost).
+  - id: global.anthropic.claude-sonnet-5-6
+    displayName: Claude Sonnet 5.6
+    maxOutputTokens: 64000
+    contextWindow: 272000
+    maxContextWindow: 1000000
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 1h
+        ttlPresets:
+          - { value: 5m, label: 5min }
+          - { value: 1h, label: 1hour }
+      thinking:
+        mode: adaptive
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
+
   - id: global.anthropic.claude-opus-4-6-v1
     displayName: Claude Opus 4.6
     maxOutputTokens: 128000
@@ -378,6 +421,50 @@ models:
         # max_tokens ceiling 128000; smoke call (xhigh) returned normally.
         # Model card: 1M context, adaptive thinking always-on (can't be
         # disabled), image input.
+        mode: adaptive
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
+
+  # Claude Opus 5.6 (launch 2026-12-21; global. / us. profiles only, no
+  # in-Region id; the card lists bedrock-runtime only, and Mantle /anthropic
+  # 404s on anthropic.claude-opus-5-6 in us-east-1 / us-west-2, 2026-12-22).
+  # DATA RETENTION: the card requires data retention mode `aws_review` (or ZDR
+  # approval). Every Region probed here (us-east-1 / us-east-2 / us-west-2 /
+  # eu-west-1 / ap-northeast-1) is `aws_review`; set it per Region
+  # (put-account-data-retention) before pointing an endpoint preset at one.
+  # Live-probed 2026-12-22 via InvokeModel (global.*): an invalid
+  # output_config.effort lists low/medium/high/xhigh/max (none / minimal 400),
+  # all five 200; adaptive only — thinking.type enabled (budget_tokens) and
+  # disabled both 400, an omitted field still answers (card default effort
+  # medium; xhigh stays our pick). Image OK (64×64 red → "Red", blue →
+  # "Blue"); tool_use auto OK ({"city":"Paris"}), tool_choice any / tool 400 —
+  # Halo sends auto. Prompt caching 5m and 1h both honoured (10525-token
+  # system: write in the matching bucket, then 10525 read). max_tokens 128000
+  # → 200, 128001 → 400. global.* answers from all four endpoint presets plus
+  # us-east-2; us.* only from the three US Regions. 1M context per the card
+  # (not probed — cost).
+  - id: global.anthropic.claude-opus-5-6
+    displayName: Claude Opus 5.6
+    maxOutputTokens: 128000
+    contextWindow: 272000
+    maxContextWindow: 1000000
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 1h
+        ttlPresets:
+          - { value: 5m, label: 5min }
+          - { value: 1h, label: 1hour }
+      thinking:
         mode: adaptive
         defaultEnabled: true
         default: xhigh
