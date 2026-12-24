@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.5.3] - 2026-12-24
+
 ### Added
 
 - Playbooks are announced to the agents that can use them: any session with `shell_exec` — sub-sessions and stateless cron runs included, whatever its skills — gets the workspace's playbook names and when each applies attached to its first message, and again only when the list changed or its history was compacted. The items stay out until the agent runs `halo playbook show <name>`.
@@ -1453,7 +1455,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.2...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.3...HEAD
+[2.5.3]: https://github.com/turmind/halo-agent/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/turmind/halo-agent/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/turmind/halo-agent/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/turmind/halo-agent/compare/v2.4.9...v2.5.0
