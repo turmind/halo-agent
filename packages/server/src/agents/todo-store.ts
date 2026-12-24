@@ -37,6 +37,8 @@ export interface TodoList {
 const ITEM_FILE_RE = /^(\d+)\.yaml$/
 /** Items the turn reminder lists in full; the rest are counted. */
 const REMINDER_MAX_ITEMS = 10
+/** Of the rest, how many of the longest-untouched it lists to be settled. */
+const REMINDER_STALE_ITEMS = 3
 
 /** The root of a session id — the part before the first `>`. */
 export function rootSessionId(sessionId: string): string {
@@ -190,22 +192,39 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
 /**
- * The turn reminder for a list: `full` lists up to 10 items that are due (no
- * `due`, or `due` reached — later ones stay out until then) plus unreadable
- * files; `unchanged` is the one line sent instead while `full` is what the
- * session saw last. Null when there is nothing to show. Both start with
- * `[Todo: ` — session-manager.ts normalizeTurnText strips from there.
+ * The turn reminder for a list. `full` covers the items that are due (no
+ * `due`, or `due` reached — later ones stay out until then): up to 10, the
+ * ones with a reached `due` first (earliest first), then the most recently
+ * touched; the rest are counted; plus unreadable files. `unchanged` is the
+ * one line sent instead while `full` is what the session saw last. `stale`
+ * goes after either, at most once a day (todoNote): of the items `full` only
+ * counts, the 3 untouched the longest, to be settled; null when it lists them
+ * all. Null when there is nothing to show. Both start with `[Todo: ` —
+ * session-manager.ts normalizeTurnText strips from there.
  */
-export function renderTodoReminder(list: TodoList, now = Date.now()): { full: string; unchanged: string } | null {
+export function renderTodoReminder(list: TodoList, now = Date.now()): { full: string; unchanged: string; stale: string | null } | null {
   const due = list.items.filter((it) => it.due === undefined || Date.parse(it.due) <= now)
   if (due.length === 0 && list.unreadable.length === 0) return null
-  const lines = [`[Todo: ${plural(due.length, 'item')} in this session's list — \`halo todo list\` for notes, \`halo todo done <id>\` once done]`]
-  for (const it of due.slice(0, REMINDER_MAX_ITEMS)) {
-    lines.push(`- #${it.id} ${oneLine(it.title)} — when: ${oneLine(it.when)}${it.due ? ` (due ${it.due})` : ''}`)
-  }
-  if (due.length > REMINDER_MAX_ITEMS) lines.push(`- … ${due.length - REMINDER_MAX_ITEMS} more`)
+  // A hand-written item may have neither time: it counts as the oldest.
+  const touched = (it: TodoItem): number => Date.parse(it.updated ?? it.created ?? '') || 0
+  const dueAt = (it: TodoItem): number => (it.due === undefined ? Infinity : Date.parse(it.due))
+  const sorted = [...due].sort((a, b) => {
+    const [da, db] = [dueAt(a), dueAt(b)]
+    return da === db ? touched(b) - touched(a) || b.id - a.id : da - db
+  })
+  const line = (it: TodoItem): string => `- #${it.id} ${oneLine(it.title)} — when: ${oneLine(it.when)}${it.due ? ` (due ${it.due})` : ''}`
+  const rest = sorted.slice(REMINDER_MAX_ITEMS).sort((a, b) => touched(a) - touched(b) || a.id - b.id)
+  const lines = [
+    `[Todo: ${plural(due.length, 'item')} in this session's list — \`halo todo list\` for notes, \`halo todo done <id>\` once done or no longer relevant]`,
+    ...sorted.slice(0, REMINDER_MAX_ITEMS).map(line),
+  ]
+  if (rest.length > 0) lines.push(`- … ${rest.length} more`)
+  const stale = rest.length === 0 ? null : [
+    'Also on the list, untouched the longest. First finish what this message asks for — don\'t interrupt it for these. Then settle each: do it if it is small, otherwise move it (`halo todo update <id> --due "<time>"`) or leave it; `halo todo done <id>` if it no longer applies:',
+    ...rest.slice(0, REMINDER_STALE_ITEMS).map(line),
+  ].join('\n')
   if (list.unreadable.length > 0) {
     lines.push(`${plural(list.unreadable.length, 'file')} unreadable: ${list.unreadable.map((u) => u.file).join(', ')}`)
   }
-  return { full: lines.join('\n'), unchanged: `[Todo: ${plural(due.length, 'item')}, unchanged]` }
+  return { full: lines.join('\n'), unchanged: `[Todo: ${plural(due.length, 'item')}, unchanged]`, stale }
 }

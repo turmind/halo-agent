@@ -126,9 +126,9 @@ describe('renderTodoReminder', () => {
     addTodo(ws, 'r', { when: 'later', title: 'future', due: '2026-03-02' })
     const r = renderTodoReminder(readTodos(ws, 'r'), now)!
     expect(r.full).toBe([
-      "[Todo: 2 items in this session's list — `halo todo list` for notes, `halo todo done <id>` once done]",
-      '- #1 no due — when: any wake',
+      "[Todo: 2 items in this session's list — `halo todo list` for notes, `halo todo done <id>` once done or no longer relevant]",
       '- #2 past due — when: after lunch (due 2026-03-01T11:00:00Z)',
+      '- #1 no due — when: any wake',
     ].join('\n'))
     expect(r.unchanged).toBe('[Todo: 2 items, unchanged]')
   })
@@ -138,15 +138,36 @@ describe('renderTodoReminder', () => {
     expect(renderTodoReminder(readTodos(ws, 'r'), now)).toBeNull()
   })
 
-  it('caps at 10 listed, counts the rest, names unreadable files', () => {
-    for (let i = 1; i <= 12; i++) addTodo(ws, 'r', { when: 'w', title: `t${i}` })
+  it('caps at 10 listed, counts the rest, names unreadable files; the longest-untouched 3 of the rest apart', () => {
+    const at = (h: number) => new Date(Date.parse('2026-02-01T00:00:00Z') + h * 3_600_000)
+    for (let i = 1; i <= 15; i++) addTodo(ws, 'r', { when: 'w', title: `t${i}` }, at(i))
     writeFileSync(join(dirOf('r'), '99.yaml'), '- a list')
     const r = renderTodoReminder(readTodos(ws, 'r'), now)!
+    const ids = (s: string) => [...s.matchAll(/^- #(\d+) /gm)].map((m) => Number(m[1]))
     const lines = r.full.split('\n')
-    expect(lines[0]).toMatch(/^\[Todo: 12 items /)
-    expect(lines.filter((l) => l.startsWith('- #'))).toHaveLength(10)
-    expect(lines).toContain('- … 2 more')
+    expect(lines[0]).toMatch(/^\[Todo: 15 items /)
+    expect(ids(r.full)).toEqual([15, 14, 13, 12, 11, 10, 9, 8, 7, 6])
+    expect(lines).toContain('- … 5 more')
     expect(lines[lines.length - 1]).toBe('1 file unreadable: 99.yaml')
+    expect(ids(r.stale!)).toEqual([1, 2, 3])
+    expect(r.stale).toMatch(/^Also on the list, untouched the longest\. First finish what this message asks for/)
+
+    // At 10 or fewer every item is in the main list: nothing apart.
+    for (let i = 1; i <= 5; i++) removeTodo(ws, 'r', i)
+    const ten = renderTodoReminder(readTodos(ws, 'r'), now)!
+    expect(ten.stale).toBeNull()
+    expect(ten.full).not.toContain('more')
+  })
+
+  it('a reached due comes first, then the most recently touched (an update counts)', () => {
+    const at = (h: number) => new Date(Date.parse('2026-02-01T00:00:00Z') + h * 3_600_000)
+    addTodo(ws, 'r', { when: 'w', title: 'old' }, at(1))
+    addTodo(ws, 'r', { when: 'w', title: 'due later', due: '2026-02-20' }, at(2))
+    addTodo(ws, 'r', { when: 'w', title: 'due first', due: '2026-02-10' }, at(3))
+    addTodo(ws, 'r', { when: 'w', title: 'new' }, at(4))
+    updateTodo(ws, 'r', 1, { note: 'touched' }, at(5))
+    const order = [...renderTodoReminder(readTodos(ws, 'r'), now)!.full.matchAll(/^- #(\d+) /gm)].map((m) => Number(m[1]))
+    expect(order).toEqual([3, 2, 1, 4])
   })
 
   it('unreadable files alone still produce a reminder', () => {
@@ -154,7 +175,7 @@ describe('renderTodoReminder', () => {
     writeFileSync(join(dirOf('r'), '1.yaml'), 'when: [')
     const r = renderTodoReminder(readTodos(ws, 'r'), now)!
     expect(r.full.split('\n')).toEqual([
-      "[Todo: 0 items in this session's list — `halo todo list` for notes, `halo todo done <id>` once done]",
+      "[Todo: 0 items in this session's list — `halo todo list` for notes, `halo todo done <id>` once done or no longer relevant]",
       '1 file unreadable: 1.yaml',
     ])
     expect(readdirSync(dirOf('r'))).toEqual(['1.yaml'])

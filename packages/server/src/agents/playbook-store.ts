@@ -2,10 +2,11 @@
  * Workspace playbooks — `<ws>/.halo/playbooks/<name>.yaml`: what to do on one
  * kind of occasion (pitfalls, tactics, a checklist), as `name` / `when` /
  * `items` (one line each) / `updated`. The format's one home, used by the
- * `halo playbook` CLI (packages/cli/src/playbook.ts). Nothing injects a
- * playbook: an agent reads one with `halo playbook show`, or a script puts it
- * into `halo notify` — which caps a notice at 8192 bytes, hence
- * PLAYBOOK_WARN_BYTES.
+ * `halo playbook` CLI (packages/cli/src/playbook.ts). A session that can run
+ * the CLI gets the list — names and `when`, never the items — attached to a
+ * message (renderPlaybookIndex, SessionManager.playbookNote); it reads one
+ * with `halo playbook show`, or a script puts it into `halo notify` — which
+ * caps a notice at 8192 bytes, hence PLAYBOOK_WARN_BYTES.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,6 +21,10 @@ export interface Playbook {
 
 /** Past this a playbook no longer fits comfortably in one `halo notify` (8192 bytes). */
 export const PLAYBOOK_WARN_BYTES = 6144
+
+/** The list attached to a message: its size cap, and one `when`'s (characters). */
+const INDEX_MAX_BYTES = 4096
+const INDEX_MAX_WHEN = 200
 
 /** A name is one file name: letters, digits, `_`, `-`. */
 const NAME_RE = /^[\p{L}\p{N}_-]{1,100}$/u
@@ -132,4 +137,28 @@ export function removePlaybookItem(workspace: string, name: string, n: number, n
 /** Plain text for `halo playbook show` — fits inside `halo notify "…$(…)"`. */
 export function formatPlaybook(pb: Playbook): string {
   return [`Playbook: ${pb.name}`, `When: ${pb.when}`, ...pb.items.map((item, i) => `${i + 1}. ${item}`)].join('\n')
+}
+
+/**
+ * The workspace's playbooks as the note SessionManager attaches to a message:
+ * a header, then `- <name> — when: <when>` each, within INDEX_MAX_BYTES (the
+ * rest are counted). Null when there are none. Starts with `[Playbooks: ` —
+ * session-manager.ts normalizeTurnText strips from there.
+ */
+export function renderPlaybookIndex(playbooks: Playbook[]): string | null {
+  if (playbooks.length === 0) return null
+  const lines = [`[Playbooks: ${playbooks.length} in this workspace, each a checklist for one kind of work. Before you start work that matches a "when" below, run \`halo playbook show <name>\` and follow it. If something goes wrong that a playbook should have prevented, add or fix an item (\`halo playbook add\` / \`update\`).]`]
+  let bytes = Buffer.byteLength(lines[0])
+  for (const [i, pb] of playbooks.entries()) {
+    const when = pb.when.replace(/\s+/g, ' ').trim()
+    const line = `- ${pb.name} — when: ${when.length > INDEX_MAX_WHEN ? `${when.slice(0, INDEX_MAX_WHEN)}…` : when}`
+    bytes += Buffer.byteLength(line) + 1
+    // 50: room for the closing line.
+    if (bytes > INDEX_MAX_BYTES - 50) {
+      lines.push(`… ${playbooks.length - i} more — \`halo playbook list\``)
+      break
+    }
+    lines.push(line)
+  }
+  return lines.join('\n')
 }

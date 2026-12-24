@@ -2,8 +2,9 @@
  * `halo playbook list|show|add|update|remove` — the workspace's "on this kind
  * of occasion, do this" lists, `<workspace>/.halo/playbooks/<name>.yaml`
  * (format: server agents/playbook-store.ts). Plain file work, no server
- * needed; never injected anywhere — an agent lists / shows them itself, or a
- * script passes one into `halo notify "…$(halo playbook show <name>)"`.
+ * needed. The server attaches only the names and `when`s to a message
+ * (renderPlaybookIndex); an agent shows the one it needs, or a script passes
+ * one into `halo notify "…$(halo playbook show <name>)"`.
  */
 import fs from 'node:fs'
 import path from 'node:path'

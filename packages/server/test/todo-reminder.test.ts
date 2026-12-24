@@ -7,6 +7,7 @@ import { agentSessions } from '../src/db/schema.js'
 import { toggleDisabled } from '../src/db/index.js'
 import { loadRawMessages, findAndDeleteSessionFile } from '../src/sessions/session-store.js'
 import { addTodo } from '../src/agents/todo-store.js'
+import { addPlaybookItem } from '../src/agents/playbook-store.js'
 import { replaceUILog, replaceRawLog, uiLogPath, rawLogPath, forgetRawLogCache } from '../src/sessions/session-log.js'
 
 /**
@@ -14,7 +15,9 @@ import { replaceUILog, replaceRawLog, uiLogPath, rawLogPath, forgetRawLogCache }
  * agent has the `halo` skill, not a stateless cron fire) ends with the list
  * of due items — once per wake, a one-liner while unchanged, the full list
  * again once a compaction / exchange delete may have taken it out of view.
- * Messages merged into a running run get nothing. Harness: turn-timestamp.test.ts
+ * Messages merged into a running run get nothing. The workspace's playbook
+ * list goes with any message of a session with `shell_exec` that hasn't seen
+ * the current one. Harness: turn-timestamp.test.ts
  * (real SessionManager, fake session in the private map, coalescing FakeAgent).
  */
 
@@ -35,7 +38,7 @@ class FakeAgent {
   }
 }
 
-const HEADER = "[Todo: 1 item in this session's list — `halo todo list` for notes, `halo todo done <id>` once done]"
+const HEADER = "[Todo: 1 item in this session's list — `halo todo list` for notes, `halo todo done <id>` once done or no longer relevant]"
 const FULL = `\n\n${HEADER}\n- #1 check the build — when: next wake`
 
 let ws: string
@@ -49,9 +52,9 @@ function seedRow(id: string, parentId: string | null = null, createdAt = 1000): 
   }).run()
 }
 
-function fakeSession(id: string, agent: FakeAgent, todoReminder = true) {
+function fakeSession(id: string, agent: FakeAgent, todoReminder = true, playbookIndex = false) {
   const session = {
-    id, parentId: null, agentId: 'default', agentName: 'Default', agent,
+    id, parentId: id.includes('>') ? id.slice(0, id.lastIndexOf('>')) : null, agentId: 'default', agentName: 'Default', agent,
     description: '', output: '', lastActivityAt: null as string | null, finalOutput: '', turnError: null as string | null,
     promise: null as Promise<string> | null, abortController: null,
     messageQueue: [] as Array<{ text: string; sourceSessionId?: string; stamp?: string }>,
@@ -62,6 +65,7 @@ function fakeSession(id: string, agent: FakeAgent, todoReminder = true) {
     supportsImage: false, lastContextTokens: 0,
     meta: { toolNames: [], skillNames: [], mdFiles: [] },
     todoReminder,
+    playbookIndex,
   }
   ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set(id, session)
   return session
@@ -250,6 +254,168 @@ describe('todo reminder at the turn that wakes a session', () => {
   })
 })
 
+describe('the longest-untouched items: at most once a day', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const STALE = 'untouched the longest'
+  let clock: number
+  beforeEach(() => {
+    clock = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+  })
+  const seedTodos = (id: string, n: number) => {
+    for (let i = 1; i <= n; i++) addTodo(ws, id, { when: 'w', title: `t${i}` }, new Date(clock - (n - i + 1) * 60_000))
+  }
+  const wake = async (id: string, agent: FakeAgent, text: string) => {
+    fakeSession(id, agent)
+    await sm.runSession(id, text)
+    return lastUserText(agent)
+  }
+
+  it('a changed list within 24 h goes without them; past 24 h they come again', async () => {
+    seedRow('s1')
+    seedTodos('s1', 14)
+    const agent = new FakeAgent()
+    expect(await wake('s1', agent, 'one')).toContain(STALE)
+    clock += DAY - 1000
+    addTodo(ws, 's1', { when: 'w', title: 'new one' }, new Date(clock))
+    const changed = await wake('s1', agent, 'two')
+    expect(changed).toContain('[Todo: 15 items in')
+    expect(changed).not.toContain(STALE)
+    clock += 2000
+    addTodo(ws, 's1', { when: 'w', title: 'newer one' }, new Date(clock))
+    const again = await wake('s1', agent, 'three')
+    expect(again).toContain('[Todo: 16 items in')
+    expect(again).toContain(STALE)
+  })
+
+  it('main list unchanged: the one-liner alone, with them once 24 h have passed', async () => {
+    seedRow('s2')
+    seedTodos('s2', 14)
+    const agent = new FakeAgent()
+    await wake('s2', agent, 'one')
+    expect(await wake('s2', agent, 'two')).toMatch(/\[Todo: 14 items, unchanged\]$/)
+    clock += DAY
+    const later = await wake('s2', agent, 'three')
+    expect(later).toMatch(/\[Todo: 14 items, unchanged\]\nAlso on the list, untouched the longest\./)
+    expect([...later.matchAll(/^- #(\d+) /gm)].map((m) => Number(m[1]))).toEqual([1, 2, 3])
+    expect(await wake('s2', agent, 'four')).toMatch(/unchanged\]$/)
+  })
+
+  it('a rebuilt history resends the list but not them', async () => {
+    seedRow('s3')
+    seedTodos('s3', 14)
+    const agent = new FakeAgent()
+    await wake('s3', agent, 'one')
+    fakeSession('s3', agent)
+    expect(sm.forgetExternalWrite('s3')).toBe(true)
+    const text = await wake('s3', agent, 'two')
+    expect(text).toContain('[Todo: 14 items in')
+    expect(text).not.toContain(STALE)
+  })
+})
+
+describe('playbook list attached to a message', () => {
+  const NOTE = '[Playbooks: '
+  const wake = async (id: string, agent: FakeAgent, text: string) => {
+    fakeSession(id, agent, false, true)
+    await sm.runSession(id, text)
+    return lastUserText(agent)
+  }
+
+  it('first message: the list; unchanged: nothing; changed: the list again; no playbook: nothing', async () => {
+    seedRow('p1')
+    const agent = new FakeAgent()
+    expect(await wake('p1', agent, 'zero')).toMatch(/\] zero$/)
+    addPlaybookItem(ws, 'deploy', 'check disk', 'before a deploy')
+    expect(await wake('p1', agent, 'one')).toMatch(/\] one\n\n\[Playbooks: 1 in this workspace, .*\]\n- deploy — when: before a deploy$/)
+    expect(await wake('p1', agent, 'two')).toMatch(/\] two$/)
+    addPlaybookItem(ws, 'deploy', 'another item')  // items aren't in the list
+    expect(await wake('p1', agent, 'three')).toMatch(/\] three$/)
+    addPlaybookItem(ws, 'review', 'read the diff', 'reviewing')
+    expect(await wake('p1', agent, 'four')).toContain('[Playbooks: 2 in this workspace')
+  })
+
+  it('a sub-session gets it on its first message, on its own count', async () => {
+    seedRow('p2')
+    seedRow('p2>kid', 'p2')
+    addPlaybookItem(ws, 'deploy', 'check disk', 'before a deploy')
+    const [root, kid] = [new FakeAgent(), new FakeAgent()]
+    await wake('p2', root, 'one')
+    expect(await wake('p2>kid', kid, 'task')).toContain(NOTE)
+    expect(await wake('p2>kid', kid, 'more')).not.toContain(NOTE)
+  })
+
+  it('a list that changed mid-run goes with the merged batch', async () => {
+    seedRow('p3')
+    const agent = new FakeAgent()
+    const session = fakeSession('p3', agent, false, true)
+    session.messageQueue.push({ text: 'follow-up', stamp: sm.appendUserMessage('p3', 'follow-up') })
+    const run = agent.run.bind(agent)
+    agent.run = async function* (input) {
+      if (agent.inputs.length === 0) addPlaybookItem(ws, 'deploy', 'check disk', 'before a deploy')
+      yield* run(input)
+    }
+    await sm.runSession('p3', 'opening')
+    expect(agent.inputs).toHaveLength(2)
+    expect(JSON.stringify(agent.inputs[0])).not.toContain(NOTE)
+    expect(JSON.stringify(agent.inputs[1])).toContain(NOTE)
+  })
+
+  it('sent again after a compaction and after another process wrote the history (the sub’s too)', async () => {
+    seedRow('p4')
+    seedRow('p4>kid', 'p4')
+    addPlaybookItem(ws, 'deploy', 'check disk', 'before a deploy')
+    const [agent, kid] = [new FakeAgent(), new FakeAgent()]
+    for (let i = 0; i < 6; i++) {
+      agent.messages.push({ role: 'user', content: [{ type: 'text', text: `u${i}` }] })
+      agent.messages.push({ role: 'assistant', content: [{ type: 'text', text: `a${i}` }] })
+    }
+    await wake('p4', agent, 'one')
+    fakeSession('p4', agent, false, true)
+    expect(await sm.selfCompactSession('p4')).not.toBeNull()
+    expect(await wake('p4', agent, 'two')).toContain(NOTE)
+    expect(await wake('p4', agent, 'three')).not.toContain(NOTE)
+
+    await wake('p4>kid', kid, 'task')
+    expect(sm.forgetExternalWrite('p4')).toBe(true)
+    expect(await wake('p4', agent, 'four')).toContain(NOTE)
+    expect(await wake('p4>kid', kid, 'more')).toContain(NOTE)
+  })
+
+  it('deleteExchange matches a turn that carried both notes, by stamp and by text; the next turn gets both again', async () => {
+    seedRow('p5')
+    addPlaybookItem(ws, 'deploy', 'check disk', 'before a deploy')
+    addTodo(ws, 'p5', { when: 'next wake', title: 'check the build' })
+    const agent = new FakeAgent()
+    fakeSession('p5', agent, true, true)
+    const stamp = sm.appendUserMessage('p5', 'first')
+    await sm.runSession('p5', 'first', stamp)
+    agent.messages = loadRawMessages('p5', 'default', ws, { prime: true }) as typeof agent.messages
+    const sent = agent.messages[0].content[0].text!
+    expect(sent.indexOf(NOTE)).toBeGreaterThan(0)
+    expect(sent.indexOf('[Todo: 1 item in')).toBeGreaterThan(sent.indexOf(NOTE))
+    fakeSession('p5', agent, true, true)
+    expect(await sm.deleteExchange('p5', 0, 0)).toBe('deleted')
+    fakeSession('p5', agent, true, true)
+    await sm.runSession('p5', 'second')
+    expect(lastUserText(agent)).toContain(NOTE)
+    expect(lastUserText(agent).endsWith(FULL)).toBe(true)
+
+    // An unstamped UI row: the text fallback has to see past both.
+    seedRow('p6')
+    const dir = join(ws, '.halo', 'sessions', 'default')
+    replaceUILog(uiLogPath(dir, 'p6'), [
+      { id: 'u1', role: 'user', type: 'user', content: 'first', timestamp: 1000 },
+      { id: 'a1', role: 'assistant', type: 'assistant', content: 'ok', timestamp: 1000 },
+    ])
+    replaceRawLog(rawLogPath(dir, 'p6'), [
+      { role: 'user', content: [{ type: 'text', text: sent }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+    ])
+    expect(await sm.deleteExchange('p6', 0, 0)).toBe('deleted')
+  })
+})
+
 describe('which sessions qualify (built from agent.yaml)', () => {
   const ANTHROPIC_MODEL = ['model:', '  provider: anthropic', '  id: claude-opus-4-8', '  endpoint: https://api.anthropic.com']
 
@@ -278,6 +444,21 @@ describe('which sessions qualify (built from agent.yaml)', () => {
     expect(await sm.getSessionContext('root>sub')).not.toBeNull()
     expect(flag('root')).toBe(true)
     expect(flag('root>sub')).toBe(false)
+  })
+
+  it('playbook list: any session with shell_exec, sub-session and no halo skill included; not without shell_exec', async () => {
+    const index = (id: string) => (sm.sessions.get(id) as unknown as { playbookIndex: boolean }).playbookIndex
+    writeFileSync(join(ws, '.halo', 'agents', 'helper', 'agent.yaml'), ['name: Helper', ...ANTHROPIC_MODEL, 'tools: [shell_exec]'].join('\n'))
+    seed('root', null, 1000)
+    seed('root>sub', 'root', 1000)
+    await sm.getSessionContext('root')
+    await sm.getSessionContext('root>sub')
+    expect(index('root')).toBe(true)
+    expect(index('root>sub')).toBe(true)
+    writeFileSync(join(ws, '.halo', 'agents', 'helper', 'agent.yaml'), ['name: Helper', ...ANTHROPIC_MODEL, 'tools: [file_read]'].join('\n'))
+    seed('reader', null, 1000)
+    await sm.getSessionContext('reader')
+    expect(index('reader')).toBe(false)
   })
 
   it('halo skill disabled in the workspace → no', async () => {

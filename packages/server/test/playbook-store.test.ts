@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import YAML from 'yaml'
 import {
-  addPlaybookItem, updatePlaybook, removePlaybookItem, readPlaybook, listPlaybooks, formatPlaybook, PLAYBOOK_WARN_BYTES,
+  addPlaybookItem, updatePlaybook, removePlaybookItem, readPlaybook, listPlaybooks, formatPlaybook, renderPlaybookIndex, PLAYBOOK_WARN_BYTES,
 } from '../src/agents/playbook-store.js'
 
 /** `<ws>/.halo/playbooks/<name>.yaml` — the format behind `halo playbook`. */
@@ -68,5 +68,24 @@ describe('playbook-store', () => {
 
   it('the size threshold stays under halo notify’s 8192-byte cap', () => {
     expect(PLAYBOOK_WARN_BYTES).toBeLessThan(8192)
+  })
+
+  it('the index is a header plus `name — when` per playbook, when on one line and capped; null without any', () => {
+    expect(renderPlaybookIndex([])).toBeNull()
+    addPlaybookItem(ws, 'a', 'secret item', 'on\ncall')
+    addPlaybookItem(ws, 'b', 'x', 'w'.repeat(300))
+    const lines = renderPlaybookIndex(listPlaybooks(ws).playbooks)!.split('\n')
+    expect(lines[0]).toMatch(/^\[Playbooks: 2 in this workspace, .*halo playbook show <name>.*\]$/)
+    expect(lines.slice(1)).toEqual(['- a — when: on call', `- b — when: ${'w'.repeat(200)}…`])
+  })
+
+  it('the index stays within 4 KB and counts what it leaves out', () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ name: `book-${i}`, when: '场合'.repeat(40), items: [] }))
+    const text = renderPlaybookIndex(many)!
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(4096)
+    const lines = text.split('\n')
+    const listed = lines.filter((l) => l.startsWith('- ')).length
+    expect(listed).toBeGreaterThan(5)
+    expect(lines[lines.length - 1]).toBe(`… ${60 - listed} more — \`halo playbook list\``)
   })
 })

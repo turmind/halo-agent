@@ -26,7 +26,7 @@ the items that are due to that turn.
   list               Every item, with notes and not-yet-due ones
   update <id> [--when …] [--title …] [--note …] [--due …]
                      Change only the given fields (--note "" / --due "" clears)
-  done <id>          Finished: the item is removed
+  done <id>          Finished or no longer relevant: the item is removed
 
   -w, --workspace <path>  Workspace (default: $${NOTIFY_WORKSPACE_ENV})
   -s, --session <id>      Session id; a sub-session's <root>><sub> files into
