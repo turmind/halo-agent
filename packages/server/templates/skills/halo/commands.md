@@ -17,23 +17,31 @@ logs"), write it down instead of keeping it in mind:
 halo todo add --when "after the release" --title "clean up old logs" [--note "<details>"] [--due "2026-12-20T09:00+08:00"]
 halo todo list                 # every item, notes and not-yet-due ones included
 halo todo update 3 --note ""   # change only the given fields; "" clears note / due
-halo todo done 3               # finished: the item is removed
+halo todo done 3               # finished or no longer relevant: the item is removed
 ```
 
 The list belongs to the root session (a sub-session's items land there). On
 each turn that wakes the session, the server appends the due items —
 `[Todo: N items …]` — after the incoming message; an unchanged list shows as
-one line. `--due` takes a date (`2026-12-20`) or an ISO time with its offset
+one line. It shows up to 10: the ones whose `--due` has passed first, then the
+most recently touched. At most once a day it adds the 3 untouched the longest
+among the rest: finish what the message asks for first, then settle each — do
+it if it is small, otherwise move it with `update --due` or leave it; `done`
+if it no longer applies. `--due` takes a date (`2026-12-20`) or an ISO time with its offset
 (`2026-12-20T09:00+08:00`, `…Z`) — a time without one is refused; the item
-stays out of the reminder until then. When an item is done, run
-`halo todo done <id>`; when it no longer applies, remove it the same way.
+stays out of the reminder until then. When an item is done or no longer
+relevant, run `halo todo done <id>`.
 Files: `.halo/todo/<session>/<n>.yaml`, plain YAML.
 
 ## `halo playbook` — what to do on one kind of occasion
 
 A workspace-wide list per occasion: pitfalls hit, tactics that worked, a
-procedure, the must-checks of a review. Read one before you start that kind of
-work; add to it when you learn something it should have told you.
+procedure, the must-checks of a review. The server attaches the list —
+`[Playbooks: N in this workspace …]`, each name and when it applies — to the
+first message of any session with `shell_exec` (sub-sessions too), and again
+only when the list changed or a compaction dropped it; the items are never
+attached. `show` the matching one before you start that kind of work; add to
+it when you learn something it should have told you.
 
 ```bash
 halo playbook list                                   # names + when each applies
