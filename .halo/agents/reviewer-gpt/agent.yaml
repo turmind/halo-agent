@@ -1,9 +1,9 @@
 name: Halo Reviewer (GPT)
-description: Same role as reviewer (read-only Halo reviewer, same AGENT.md) on GPT-6 Astra via Bedrock Mantle.
-  Use for diffs touching process control / path confinement / command execution that Claude's classifier declines.
+description: Same role as reviewer (read-only Halo reviewer, same AGENT.md) on GPT-6.3 Astra via Bedrock Mantle. Use for
+  diffs touching process control / path confinement / command execution that Claude's classifier declines.
 model:
   provider: aws-bedrock-mantle
-  id: openai.gpt-6-astra
+  id: openai.gpt-6.3-astra
   endpoint: https://bedrock-mantle.us-east-1.api.aws/openai/v1
   promptCaching: 5m
   thinking:

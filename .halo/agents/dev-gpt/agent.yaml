@@ -1,10 +1,9 @@
 name: Halo Dev (GPT)
-description: Same role as dev (Halo-codebase implementer, same AGENT.md) on GPT-6 Astra via Bedrock Mantle.
-  Use when a dev task touches process control / path confinement / command execution and Claude's
-  classifier declines it.
+description: Same role as dev (Halo-codebase implementer, same AGENT.md) on GPT-6.3 Astra via Bedrock Mantle. Use when a
+  dev task touches process control / path confinement / command execution and Claude's classifier declines it.
 model:
   provider: aws-bedrock-mantle
-  id: openai.gpt-6-astra
+  id: openai.gpt-6.3-astra
   endpoint: https://bedrock-mantle.us-east-1.api.aws/openai/v1
   promptCaching: 5m
   thinking:
