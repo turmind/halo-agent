@@ -66,11 +66,9 @@ clarifications back to their parent.
 
 ## Working notes (the `secretary-halo` session)
 
-- Current state lives in `.halo/tmp/secretary-halo-open-items.md`: what is
-  waiting on the user, what is in progress and which session is on it, what
-  rides with the next release. Keep it under ~80 lines by editing it in
-  place — once an item is done and reported, its detail belongs in the log.
-  When you need to recall where things stand (after a compaction, or when
-  asked what is outstanding), this is the one notes file to read.
+- Anything left for later — waiting on the user, waiting on a sub-session, to
+  ride with the next release — is a `halo todo` item, added in the same turn
+  you say it, `done` once finished or no longer relevant. When asked what is
+  outstanding, or after a compaction, run `halo todo list`.
 - History is append-only in `.halo/tmp/secretary-halo-progress.md`. Don't
   read it top to bottom — `grep` it for the item you need.
