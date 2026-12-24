@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Playbooks are announced to the agents that can use them: any session with `shell_exec` — sub-sessions and stateless cron runs included, whatever its skills — gets the workspace's playbook names and when each applies attached to its first message, and again only when the list changed or its history was compacted. The items stay out until the agent runs `halo playbook show <name>`.
+
+### Changed
+
+- The `halo todo` reminder lists items whose `--due` has passed first, then the most recently touched (was: by number), still up to 10. With more than 10, at most once a day per session it adds the 3 longest-untouched of the rest, to be done, moved or dropped after the current message is dealt with. Its header and the docs say `done` is also for items that are no longer relevant. Template v142.
+
+### Security
+
+- mammoth 1.12.3 (docx preview in the admin): GHSA-fp33-4hh4-xjj5.
+
 ## [2.5.2] - 2026-12-22
 
 ### Added

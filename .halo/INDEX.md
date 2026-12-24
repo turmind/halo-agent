@@ -100,10 +100,10 @@ A2A v1.0 (JSON-RPC only). **Inbound**: a workspace with `.halo/agent-card.json` 
 
 ## Todo & playbooks (`halo todo` / `halo playbook`)
 
-Two plain-file lists agents keep through the CLI from `shell_exec` (`$HALO_WORKSPACE` / `$HALO_SESSION_ID`, set in every runtime; no server needed). `halo todo` is a root session's follow-ups; the turn that wakes a root with the `halo` skill ends with its due items (`[Todo: …]`, one line while unchanged; not stateless cron fires). `halo playbook` is per-occasion know-how per workspace, never injected — `show` it, or pass it into `halo notify`. Taught by the `halo` skill's `commands.md`; memory is narrowed to decisions and reasons.
+Two plain-file lists agents keep through the CLI from `shell_exec` (`$HALO_WORKSPACE` / `$HALO_SESSION_ID`, set in every runtime; no server needed). `halo todo` is a root session's follow-ups; the turn that wakes a root with the `halo` skill ends with its due items (`[Todo: …]`, one line while unchanged; not stateless cron fires). `halo playbook` is per-occasion know-how per workspace: any session with `shell_exec` (subs too) gets the names and `when`s attached to a message when it hasn't seen the current list (`[Playbooks: …]`), and `show`s the one it needs — or a script passes it into `halo notify`. Taught by the `halo` skill's `commands.md`; memory is narrowed to decisions and reasons.
 
 - Key state: `<workspace>/.halo/todo/<root id>/<n>.yaml`, `<workspace>/.halo/playbooks/<name>.yaml`
-- Code: `packages/server/src/agents/{todo-store,playbook-store}.ts` + `session-manager.ts` (`todoNote`) + `packages/cli/src/{todo,playbook}.ts` · Doc: [design/todo-playbook.md](docs/design/todo-playbook.md), [guide/cli.md](docs/guide/cli.md#session-to-dos-and-playbooks-halo-todo--halo-playbook)
+- Code: `packages/server/src/agents/{todo-store,playbook-store}.ts` + `session-manager.ts` (`todoNote`, `playbookNote`) + `packages/cli/src/{todo,playbook}.ts` · Doc: [design/todo-playbook.md](docs/design/todo-playbook.md), [guide/cli.md](docs/guide/cli.md#session-to-dos-and-playbooks-halo-todo--halo-playbook)
 
 ## Observability (OpenTelemetry)
 

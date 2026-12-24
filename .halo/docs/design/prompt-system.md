@@ -291,9 +291,12 @@ Your available tools: ...
 A few things ride on the turn text instead of the system prompt, so the prompt
 stays byte-identical across turns (prompt cache) and the note lands in history
 once: the `[<iso>]` arrival stamp, the `[System @ …]` sibling-status suffix
-(design/session.md), and the **`halo todo` reminder** — on the turn that wakes
-a root session whose agent has the `halo` skill, its due to-do items are
-appended after the message (`[Todo: …]`, one line while unchanged). The
+(design/session.md), the **playbook list** — `[Playbooks: …]`, the names and
+`when`s of the workspace's playbooks, for any session with `shell_exec` (subs
+too) that hasn't seen the current list — and the **`halo todo` reminder** — on
+the turn that wakes a root session whose agent has the `halo` skill, its due
+to-do items are appended after the message (`[Todo: …]`, one line while
+unchanged; at most once a day also the 3 longest-untouched ones). The
 `halo` skill teaches the command (its `commands.md` sibling file, with
 `halo playbook` / `halo notify`); `WORKSPACE_MEMORY.md` lists `memory/`,
 `playbooks/` and `todo/` as the long-term places. Rules: [todo-playbook.md](todo-playbook.md).
