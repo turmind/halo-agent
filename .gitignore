@@ -40,7 +40,6 @@ data/
 **/.halo/assets/
 **/.halo/tmp/
 **/.halo/todo/
-**/.halo/playbooks/
 **/.halo/evo/
 **/.halo/USER.md
 **/.halo/workspace.json
