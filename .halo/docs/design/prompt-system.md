@@ -299,7 +299,8 @@ to-do items are appended after the message (`[Todo: …]`, one line while
 unchanged; at most once a day also the 3 longest-untouched ones). The
 `halo` skill teaches the command (its `commands.md` sibling file, with
 `halo playbook` / `halo notify`); `WORKSPACE_MEMORY.md` lists `memory/`,
-`playbooks/` and `todo/` as the long-term places. Rules: [todo-playbook.md](todo-playbook.md).
+`playbooks/` and `todo/` as the long-term places and has the rule for adding a
+to-do (whatever a reply leaves for later, in the same turn). Rules: [todo-playbook.md](todo-playbook.md).
 
 ## Directory-scoped instructions
 

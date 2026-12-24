@@ -17,6 +17,14 @@ the `halo` skill's `commands.md`; `prompts/root/WORKSPACE_MEMORY.md` names them
 next to `INSTRUCTIONS.md` / `INDEX.md` / `memory/` as the only long-term places
 (memory narrowed to decisions and their reasons).
 
+**When to add a to-do** is a rule of its own under that table, not a table
+cell: whatever a reply says will be done later, or leaves waiting on a person,
+a release or a result, goes into `halo todo add` in the same turn, before the
+reply. It has to be in the prompt because the turn reminder below only shows
+up once the list has an item — nothing reminds a session that never adds one.
+It applies only with the `halo` skill (`todoReminderFor` needs it too: without it
+an item would never be shown again) and a writable workspace.
+
 Code: `packages/server/src/agents/{todo-store,playbook-store}.ts` (the formats —
 the one place each lives, imported by the CLI as
 `@turmind/halo-server/agents/*`) · `packages/cli/src/{todo,playbook}.ts` ·
