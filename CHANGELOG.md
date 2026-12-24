@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The system prompt's `halo todo` rule moves out of the workspace-memory table into a paragraph of its own: whatever a reply says will be done later, or leaves waiting on a person, a release or a result, goes into `halo todo add` in the same turn, before the reply. Template v143.
 
+### Security
+
+- es-toolkit 1.54.0 (used by mermaid in the admin): GHSA-mc5p-3gj7-h877.
+
 ## [2.5.3] - 2026-12-24
 
 ### Added

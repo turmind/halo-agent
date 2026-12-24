@@ -36,6 +36,7 @@ overrides:
   'vite@>=8.0.0 <8.1.7': ^8.4.4             # via vitest
   'cross-spawn@>=7.0.0 <7.1.1': ^7.1.2      # via eslint, electron-builder
   'semver@>=7.0.0 <7.8.6': ^7.8.6           # via app-builder-lib
+  'es-toolkit@<1.53.1': ^1.53.1             # via mermaid
 # Major bumps, not floors: build-time deps (desktop packaging, eslint) whose
 # fixed versions only exist on a newer major the parents haven't adopted yet.
 # Every call site was checked against the new API (tar create / extract,
