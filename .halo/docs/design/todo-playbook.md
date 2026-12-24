@@ -182,7 +182,8 @@ By path, never from memory:
 
 Best-effort (`removeTodoDir` logs `[Todo] …` and carries on): a failure never
 blocks the delete. `.halo/todo/` is gitignored (repo `.gitignore` and the
-default `.gitignore` `GitManager` writes on init); `.halo/playbooks/` is
-workspace content and stays tracked.
+default `.gitignore` `GitManager` writes on init). `.halo/playbooks/` is
+workspace content, like `memory/`: that default leaves both tracked, while this
+repo's own `.gitignore` leaves both out.
 
 Playbooks are workspace content: nothing removes them but the CLI or a person.
