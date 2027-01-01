@@ -65,7 +65,7 @@ Scheduled or webhook-triggered agent runs from the **Triggers** tab (触发器):
 
 ## Relay (cross-workspace dispatch)
 
-Same-server dispatch from one workspace's agent to a session in another (the "secretary + departments" layout). Opt-in with `tools: [relay_send]`, full-access sessions only; the target's wrap-up comes back once as a `[Relay report · …]` message when its tree goes quiet (plus interims for answered follow-ups). Server only.
+Same-server dispatch from one workspace's agent to a session in another (the "secretary + departments" layout). Opt-in with `tools: [relay_send]`, full-access sessions only; the target's wrap-up comes back once as a `[Relay report · …]` message when its tree goes quiet (plus interims for answered follow-ups, and another report each time a `halo notify` wakes it afterwards). Server only.
 
 - Key state: target workspace `agent_sessions.reply_to`
 - Code: `packages/server/src/agents/relay.ts` + `session-manager.ts` · Docs: [design/relay.md](docs/design/relay.md), [dev/tools.md](docs/dev/tools.md#relay-tools)

@@ -269,7 +269,7 @@ Puts `[Script notice] <text>` into a session of the server running on this machi
 
 **Event-driven monitoring, without model-token polling.** Let a script watch state and call `halo notify -s <session-id> "<reason>: <details>"` only on an event: a character dies, a destination is reached, movement gets stuck, logs stop advancing, the script crashes, or it exits without receiving STOP. Keep a per-reason timestamp in the script/supervisor and send that reason at most once per 10 minutes; a supervisor reports a watcher crash or unexpected exit. The agent stays idle between events. Halo restarts kill these child scripts too, so retain a low-frequency, restart-resilient cron watchdog that checks whether the script is alive and starts it only if absent (for example, every 10 minutes). The script owns the frequent checks; cron is only the recovery backstop.
 
-**Agent-to-agent notices without taking over the reply owner.** Several sessions may notify the same session; no caller displaces another because notify never writes `reply_to`. Ask for an explicit return notice, for example:
+**Agent-to-agent notices without taking over the reply owner.** Several sessions may notify the same session; no caller displaces another because notify never makes its sender the reply owner. (One side effect: if the woken session last reported to a `relay_send` caller, and nobody else has dispatched to it or written in it since, that caller also gets a report when the woken turn ends.) Ask for an explicit return notice, for example:
 
 ```bash
 halo notify -s <worker-session-id> "Check the new result. When done, tell me with halo notify -s <my-session-id>; put long output in a file and send its path."
