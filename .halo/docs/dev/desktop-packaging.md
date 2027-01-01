@@ -611,12 +611,14 @@ Still good practice: build server + admin **before** `pnpm dist:arm64`.
   Rule of thumb: after adding any dependency, check the staged tree with
   `find resources/{server,cli}-runtime -type f | awk '{print length($0)}' |
   sort -rn | head -1` — keep the longest relative path well under ~200.
-  Installing from the lockfile raised it from 181 to **193** (counted from
-  `$INSTDIR`): the lockfile holds several `@opentelemetry` 2.x versions, so
-  `exporter-metrics-otlp-http` gets nested `resources` / `sdk-metrics` copies.
-  By the prefix above, the uninstaller's rename then crosses MAX_PATH for user
-  names of about 14 characters and up. Aligning those versions in the lockfile
-  removes the nesting.
+  Currently **149** (counted from `$INSTDIR`). Duplicate versions in the
+  lockfile lengthen it: with three `@opentelemetry` 2.x versions, nested
+  `resources` / `sdk-metrics` copies made it 181, then 193, where by the prefix
+  above the uninstaller's rename crosses MAX_PATH for user names of about 14
+  characters and up. The 0.x exporters pin exact 2.x versions, so bump both
+  groups together (0.223.3 goes with 2.12.2) and check that
+  `find resources/server-runtime -path '*node_modules/@opentelemetry/*/node_modules'`
+  prints nothing.
 
 - **The same "Halo cannot be closed" prompt, second cause: an orphaned bundled
   `node.exe` the installer can't see.** `installer.nsh customCheckAppRunning`
