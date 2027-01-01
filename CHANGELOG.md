@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.5.6] - 2027-01-01
+
 ### Changed
 
 - Layout and sizes are kept per workspace: stacked or three columns, the canvas / chat split, the sidebar width, the session and terminal lists (width, collapsed) and the chat / terminal split view. They used to be shared by every workspace in the browser. A workspace opened for the first time starts from the latest sizes set anywhere, so existing ones carry over; after that, adjusting one never changes another.
@@ -1493,7 +1495,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.5...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.6...HEAD
+[2.5.6]: https://github.com/turmind/halo-agent/compare/v2.5.5...v2.5.6
 [2.5.5]: https://github.com/turmind/halo-agent/compare/v2.5.4...v2.5.5
 [2.5.4]: https://github.com/turmind/halo-agent/compare/v2.5.3...v2.5.4
 [2.5.3]: https://github.com/turmind/halo-agent/compare/v2.5.2...v2.5.3
