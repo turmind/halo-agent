@@ -14,12 +14,16 @@
  * We use `pnpm deploy` to flatten the server's workspace deps into a
  * portable node_modules, so the dmg is self-contained at runtime
  * (system node is still required — node binary itself is not bundled yet).
+ *
+ * Both runtimes install exactly what pnpm-lock.yaml pins, transitive deps
+ * included; assertDepsLocked() fails the stage otherwise.
  */
 import { execSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import https from 'node:https'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -101,7 +105,7 @@ const NODE_BIN_DST_FILE = TARGET_PLATFORM === 'win32'
 
 // Fast mode: re-sync only the build outputs (server dist + templates +
 // admin-out) into an already-staged resources/, skipping the network/install
-// heavy lifting (cli-runtime npm install, pnpm deploy of node_modules,
+// heavy lifting (cli-runtime install, pnpm deploy of node_modules,
 // node binary download, prebuild-install). For the "I only changed server/
 // admin TS and want a new build" loop — turns a ~1h stage into seconds.
 // Requires a prior full stage for the SAME target (a `.stage-meta` marker
@@ -128,6 +132,45 @@ function assertMonacoStaged(adminOutDir) {
     process.exit(1)
   }
   console.log('[stage] verified monaco loader.js present')
+}
+
+function readLockfile() {
+  // The script has no deps of its own; borrow the server's yaml.
+  const YAML = createRequire(path.join(REPO_ROOT, 'packages', 'server', 'package.json'))('yaml')
+  return YAML.parse(fs.readFileSync(path.join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf-8'))
+}
+
+// Hard gate: every package in both staged node_modules (nested copies and the
+// swapped-in target binaries too) MUST be at a version pnpm-lock.yaml pins.
+// Up to 2.5.6 both installs re-resolved transitive ranges against the registry,
+// so the shipped versions depended on the day and the mirror, and the lockfile's
+// security overrides didn't reach the app.
+function assertDepsLocked() {
+  const locked = new Set(Object.keys(readLockfile().packages))
+  let count = 0
+  const strays = []
+  const walk = (nodeModules) => {
+    for (const entry of fs.readdirSync(nodeModules)) {
+      if (entry.startsWith('.')) continue
+      const dir = path.join(nodeModules, entry)
+      for (const pkgDir of entry.startsWith('@') ? fs.readdirSync(dir).map((e) => path.join(dir, e)) : [dir]) {
+        const { name, version } = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf-8'))
+        count++
+        if (!name.startsWith('@turmind/') && !locked.has(`${name}@${version}`)) {
+          strays.push(`${name}@${version} (${path.relative(RES_DIR, pkgDir)})`)
+        }
+        const nested = path.join(pkgDir, 'node_modules')
+        if (fs.existsSync(nested)) walk(nested)
+      }
+    }
+  }
+  for (const rt of [SERVER_RT, CLI_RT]) walk(path.join(rt, 'node_modules'))
+  if (strays.length > 0) {
+    console.error(`[stage] FATAL: ${strays.length} staged package(s) not in pnpm-lock.yaml — run a full stage (HALO_STAGE_FULL=1):`)
+    for (const s of strays) console.error(`[stage]   ${s}`)
+    process.exit(1)
+  }
+  console.log(`[stage] verified ${count} staged packages against pnpm-lock.yaml`)
 }
 
 // Sanity: make sure builds are fresh enough.
@@ -227,8 +270,18 @@ stageCliRuntime()
 //      whose relative depth only resolves inside the monorepo; copied into
 //      Halo.app it dangles outside the bundle. The ~1100-symlink farm also
 //      slows Gatekeeper's first-launch scan. Flat layout has neither problem.
+//
+//    inject-workspace-packages=true selects pnpm's lockfile-based deploy.
+//    `--legacy` silently ignores the lockfile when the linker is hoisted
+//    (pnpm 11: `useLockfile: nodeLinker !== "hoisted"`) and re-resolves every
+//    range. Command line only: in pnpm-workspace.yaml it would change how the
+//    dev workspace links its packages.
 console.log('[stage] pnpm deploy server-runtime (node-linker=hoisted)')
-run(`pnpm deploy --legacy --filter @turmind/halo-server --prod --config.node-linker=hoisted "${SERVER_RT}"`)
+run(`pnpm deploy --filter @turmind/halo-server --prod --config.node-linker=hoisted --config.inject-workspace-packages=true "${SERVER_RT}"`)
+// That deploy rewrites package.json's ranges to exact versions plus a file://
+// path on this machine; ship the source manifest instead.
+fs.copyFileSync(path.join(REPO_ROOT, 'packages', 'server', 'package.json'), path.join(SERVER_RT, 'package.json'))
+dropPnpmMetadata(SERVER_RT)
 
 // `pnpm deploy --prod` prunes the ROOT workspace's node_modules to prod-only as
 // a side effect (the devDep symlinks — electron-builder, sharp, png-to-ico,
@@ -267,6 +320,12 @@ pruneImageSnapshots()
 // 2e. Drop dev-only payload nothing loads at runtime (see pruneShipBloat).
 //     The cli-runtime admin-out copy goes later, after step 3 (win32 only).
 pruneShipBloat()
+
+// pnpm's own bookkeeping, useless at runtime and carrying build-host paths.
+function dropPnpmMetadata(rt) {
+  for (const f of ['pnpm-lock.yaml', 'pnpm-workspace.yaml']) rmrf(path.join(rt, f))
+  for (const f of ['.modules.yaml', '.pnpm-workspace-state-v1.json', '.pnpm/lock.yaml']) rmrf(path.join(rt, 'node_modules', f))
+}
 
 // Resolve the real directories of an installed package. We deploy with
 // node-linker=hoisted (flat node_modules/<pkg>) on every target; the isolated
@@ -324,7 +383,7 @@ function trimNativeBloat() {
 // jimp publishes its jest test snapshots to npm — PNGs with ~150-char file
 // names under src/__image_snapshots__/. See call site (2d) for why they must
 // not ship on Windows. Covers both layouts: flat node_modules/@jimp/<pkg>
-// (hoisted server-runtime + npm cli-runtime) and .pnpm/@jimp+<pkg>@<ver>/…
+// (hoisted server-runtime + cli-runtime) and .pnpm/@jimp+<pkg>@<ver>/…
 // (kept as a fallback, same rationale as resolvePkgDirs).
 function pruneImageSnapshots() {
   let pruned = 0
@@ -347,7 +406,7 @@ function pruneImageSnapshots() {
   console.log(`[stage] pruned ${pruned} @jimp src/__image_snapshots__ dirs (MAX_PATH hazard on Windows upgrade)`)
 }
 
-// Dev-only payload that `pnpm deploy` / `npm install` carry into both runtimes
+// Dev-only payload that the installs carry into both runtimes
 // but nothing loads at runtime: source maps + TypeScript declarations in
 // node_modules (the server's own dist/*.map stay — they're outside
 // node_modules), @types packages, node-pty's debug symbols (*.pdb) and its
@@ -544,10 +603,10 @@ function findParcelScopesWithWatcher(root) {
 }
 
 // Put the TARGET's @parcel/watcher binary package into `parcelScope` (a
-// `node_modules/@parcel` dir) and remove any other-platform binary that pnpm
-// deploy / npm dragged in. `watcherPkgDir` is the main @parcel/watcher dir,
-// used only to read the expected binary version. Shared by server-runtime
-// (pnpm layout) and cli-runtime (flat npm layout).
+// `node_modules/@parcel` dir) and remove any other-platform binary that the
+// install dragged in. `watcherPkgDir` is the main @parcel/watcher dir, used
+// only to read the expected binary version. Shared by server-runtime and
+// cli-runtime.
 function fixParcelWatcherIn(parcelScope, watcherPkgDir) {
   if (!fs.existsSync(parcelScope)) return
   const want = `watcher-${TARGET_PLATFORM}-${TARGET_ARCH}` // win32/darwin: no libc suffix
@@ -627,25 +686,43 @@ function stageCliRuntime() {
   fs.cpSync(CLI_PUB, CLI_RT, { recursive: true })
   stripLocalDocs(CLI_RT)
 
-  // 3. Install prod deps with npm (not pnpm): dist-dev/package.json is a plain
-  //    flat dependency list, and npm produces a flat real-directory
-  //    node_modules with no symlinks — cross-platform safe (the same reason
-  //    server-runtime uses node-linker=hoisted).
-  console.log('[stage] npm install --omit=dev (cli-runtime)')
-  execSync('npm install --omit=dev --no-audit --no-fund --no-package-lock', {
-    cwd: CLI_RT,
-    stdio: 'inherit',
-  })
+  // 3. Install prod deps from the repo lockfile, flat and symlink-free (the same
+  //    reason server-runtime uses node-linker=hoisted). dist-dev isn't a
+  //    workspace package, so give it a lockfile of its own: its deps (the
+  //    bundle's externals, ranges copied from the server's package.json) at the
+  //    versions the server importer pins, plus the repo's resolved graph as is.
+  //    - minimum-release-age=0: pnpm-workspace.yaml's age excludes aren't visible
+  //      under --ignore-workspace, and these versions passed when they were locked.
+  //    - --ignore-scripts: step 4 fetches the only binary a script would.
+  const lock = readLockfile()
+  const { dependencies } = JSON.parse(fs.readFileSync(path.join(CLI_RT, 'package.json'), 'utf-8'))
+  const pinned = lock.importers['packages/server'].dependencies
+  // JSON is valid YAML.
+  fs.writeFileSync(path.join(CLI_RT, 'pnpm-lock.yaml'), JSON.stringify({
+    lockfileVersion: lock.lockfileVersion,
+    settings: lock.settings,
+    importers: {
+      '.': {
+        dependencies: Object.fromEntries(Object.entries(dependencies).map(
+          ([name, specifier]) => [name, { specifier, version: pinned[name].version }],
+        )),
+      },
+    },
+    packages: lock.packages,
+    snapshots: lock.snapshots,
+  }))
+  console.log('[stage] pnpm install from pnpm-lock.yaml (cli-runtime)')
+  run('pnpm install --ignore-workspace --frozen-lockfile --prod --ignore-scripts --config.node-linker=hoisted --config.minimum-release-age=0', CLI_RT)
+  dropPnpmMetadata(CLI_RT)
 
-  // 4. Native fixup for the target. better-sqlite3's prebuild is ABI-specific;
-  //    npm installed whatever the build host's active node produced (e.g. ABI
-  //    131 on a node-23 host), which crashes on the bundled node 22 — so always
-  //    re-fetch the pinned NODE_VERSION prebuild, not just when cross-staging
-  //    (same root cause as server-runtime; see fetchTargetArchNatives).
+  // 4. Native fixup for the target. better-sqlite3's prebuild is ABI-specific,
+  //    so fetch the one for the pinned NODE_VERSION (see fetchTargetArchNatives).
   //    node-pty ships all platforms' prebuilds; just trim to the target.
   const keepPlat = `${TARGET_PLATFORM}-${TARGET_ARCH}`
   const sqlDir = path.join(CLI_RT, 'node_modules', 'better-sqlite3')
   if (fs.existsSync(sqlDir)) {
+    // Hard-linked from the pnpm store like server-runtime's: never write through.
+    fs.rmSync(path.join(sqlDir, 'build'), { recursive: true, force: true })
     console.log(`[stage] prebuild-install better-sqlite3 (node ${NODE_VERSION_BARE}, ${keepPlat}) in cli-runtime`)
     execSync(
       `npx --yes prebuild-install --runtime=node --target=${NODE_VERSION_BARE} --arch=${TARGET_ARCH} --platform=${TARGET_PLATFORM}`,
@@ -660,9 +737,9 @@ function stageCliRuntime() {
     }
     console.log(`[stage] trimmed cli-runtime node-pty prebuilds (kept ${keepPlat})`)
   }
-  // @parcel/watcher binary: same cross-platform trap as server-runtime — npm
-  // installed only the host's binary package, so swap in the target's. Flat
-  // npm layout → the @parcel scope is directly under cli-runtime/node_modules.
+  // @parcel/watcher binary: same cross-platform trap as server-runtime — the
+  // install brought only the host's binary package, so swap in the target's.
+  // Flat layout → the @parcel scope is directly under cli-runtime/node_modules.
   const cliWatcher = path.join(CLI_RT, 'node_modules', '@parcel', 'watcher')
   if (fs.existsSync(cliWatcher)) {
     fixParcelWatcherIn(path.join(CLI_RT, 'node_modules', '@parcel'), cliWatcher)
@@ -750,6 +827,8 @@ function downloadFollow(url, dest) {
     req.on('error', reject)
   })
 }
+
+assertDepsLocked()
 
 // Record what was fully staged so `--fast` can verify it's safe to re-sync
 // against this layout (same target, node_modules + node binary present).
@@ -905,6 +984,10 @@ async function fastResync() {
   pruneShipBloat()
   // After the admin-out resync above, which just put cli-runtime's copy back.
   pruneCliAdminOut()
+
+  // Same reuse: a tree staged before the installs followed the lockfile would
+  // pass the deps fingerprint.
+  assertDepsLocked()
 
   // Fast path reuses the prior stage's node_modules untouched — if that tree
   // carried a wrong-ABI better-sqlite3, fast would silently ship it. Smoke-test
