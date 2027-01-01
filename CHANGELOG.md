@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.5.8] - 2027-01-01
+
 ### Changed
 
 - The automatic continuation added in 2.5.7 is removed. A reply cut off at the model's output token limit now ends the turn after that one model call, and the chat says so: send a message to continue from what was written, or raise maxTokens in the agent's model settings. A response that spent the whole limit on thinking stops the same way, with its own notice, as in 2.5.7. What 2.5.7 changed in reporting stays: the parent agent, relay, goal or A2A caller is told the task is not finished, a scheduled task pushes whatever was written, and `halo cli` exits 1.
@@ -1518,7 +1520,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.7...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.8...HEAD
+[2.5.8]: https://github.com/turmind/halo-agent/compare/v2.5.7...v2.5.8
 [2.5.7]: https://github.com/turmind/halo-agent/compare/v2.5.6...v2.5.7
 [2.5.6]: https://github.com/turmind/halo-agent/compare/v2.5.5...v2.5.6
 [2.5.5]: https://github.com/turmind/halo-agent/compare/v2.5.4...v2.5.5
