@@ -10,13 +10,13 @@ import { useProjectStore } from '@/shared/stores/project-store'
 import { useEditorStore } from '@/shared/stores/editor-store'
 import { faceContextLine, faceUserMessage, takeFaceAcks } from '@/features/editor/face-bridge'
 import { isFaceOn } from '@/features/editor/face-store'
-import { useT } from '@/shared/i18n'
+import { useI18n } from '@/shared/i18n'
 import { wsClient } from '@/shared/ws-client'
 import { generateId } from '@/shared/utils'
 import type { SlashCommand } from './slash-commands'
 
 export function useChat() {
-  const t = useT()
+  const { t, lang } = useI18n()
   const messages = useChatStore((s) => s.messages)
   const isStreaming = useChatStore((s) => s.isStreaming)
   const sessionId = useChatStore((s) => s.sessionId)
@@ -189,8 +189,8 @@ export function useChat() {
   // then folds any queued messages into one follow-up turn. Distinct from
   // stopGeneration, which ends the turn without re-running.
   const interruptGeneration = useCallback(() => {
-    wsClient.send({ type: 'chat:interrupt', sessionId })
-  }, [sessionId])
+    wsClient.send({ type: 'chat:interrupt', sessionId, lang })
+  }, [sessionId, lang])
 
   const removePendingMessage = useCallback((index: number) => {
     useChatStore.getState().removePendingMessage(index)

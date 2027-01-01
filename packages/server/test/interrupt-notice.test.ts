@@ -114,7 +114,7 @@ async function subscribe(id: string): Promise<void> {
   sock.send(JSON.stringify({ type: 'subscribe', sessionId: id, projectId: ws }))
   await vi.waitFor(() => expect(frames.some((f) => f.type === 'state:snapshot')).toBe(true))
 }
-const esc = (sessionId: string): void => sock.send(JSON.stringify({ type: 'chat:interrupt', sessionId }))
+const esc = (sessionId: string, lang?: string): void => sock.send(JSON.stringify({ type: 'chat:interrupt', sessionId, lang }))
 const notices = (events: AgentSessionEvent[]): AgentSessionEvent[] => events.filter((e) => e.type === 'system' && e.text === NOTICE)
 const uiRows = (id: string): string[] => loadSessionMessages(id, ws, 'default')
   .filter((m) => ['user', 'assistant', 'notification'].includes(m.type)).map((m) => `${m.role}:${m.content}`)
@@ -194,6 +194,24 @@ describe('admin esc before the call shows any text', () => {
     expect(uiRows('r1').at(-1)).toBe('assistant:answer')
     expect(JSON.stringify(loop.messages)).not.toContain(t('interrupt.done', 'en'))
   })
+
+  // No `lang` on the frame (an older page) is every other test here: English.
+  for (const [lang, want] of [['zh', 'zh'], ['en', 'en'], ['fr', 'en']] as const) {
+    it(`lang '${lang}' on the frame: both notices in ${want}`, async () => {
+      const loop = new ScriptedLoop([{ hang: '' }, { hang: '' }])
+      const events = session('r1', loop)
+      await subscribe('r1')
+      const run = sm.runSession('r1', 'go')
+      await vi.waitFor(() => expect(loop.calls).toBe(1))
+      expect(await sm.sendUserMessage('r1', 'one more thing')).toBe('queued')
+      esc('r1', lang)                                                  // queued → it runs next
+      await vi.waitFor(() => expect(loop.calls).toBe(2))
+      esc('r1', lang)                                                  // nothing queued
+      await run
+      expect(events.filter((e) => e.type === 'system').map((e) => e.text))
+        .toEqual([t('interrupt.done', want), t('interrupt.no_reply', want)])
+    })
+  }
 
   it('a sub-session: the notice carries its taskId and lands in its own log', async () => {
     session('r1', new ScriptedLoop([]))

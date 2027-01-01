@@ -49,6 +49,9 @@ interface WsLegacyClientMessage {
    *  the session is idle (a queued message runs at the level already set);
    *  forced to 'full' when the host has no OS sandbox. */
   accessLevel?: 'full' | 'workspace' | 'readonly'
+  /** chat:interrupt — the admin's UI language, for the notice the interrupt
+   *  leaves in the chat. Absent or unknown → 'en'. */
+  lang?: 'zh' | 'en'
   agentName?: string
   agentId?: string
   config?: { systemPrompt?: string; model?: string }
