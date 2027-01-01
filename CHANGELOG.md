@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.5.5] - 2027-01-01
+
 ### Added
 
 - Three-column layout: a button on the chat / terminal bar puts Chat and Terminal between the file tree and the canvas (was: always below it), and back. Each layout keeps its own widths, and switching reloads nothing. In three columns the session list and the terminal list are rows of tabs on top; the session row has "+" and a dropdown with the full list. Desktop layout only; stacked stays the default.
@@ -1479,7 +1481,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.4...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.5...HEAD
+[2.5.5]: https://github.com/turmind/halo-agent/compare/v2.5.4...v2.5.5
 [2.5.4]: https://github.com/turmind/halo-agent/compare/v2.5.3...v2.5.4
 [2.5.3]: https://github.com/turmind/halo-agent/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/turmind/halo-agent/compare/v2.5.1...v2.5.2
