@@ -26,6 +26,7 @@ import { sendJson, sendWsNotification, bufferDetachedNotification } from './even
 import { setClientWorkspaceResolver } from './broadcast.js'
 import { TerminalManager } from './terminal-manager.js'
 import { dispatchCommand as sharedDispatchCommand, type CommandContext as SharedCommandContext } from '../channels/shared/commands.js'
+import { t } from '../channels/shared/i18n.js'
 import { resolveGoalRoute } from '../agents/goal-mode.js'
 import type { ExtensionNotices } from '../extensions/notices.js'
 
@@ -840,7 +841,8 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
         sendJson(ws, { type: 'chat:stopped', sessionId: sid })
         return
       }
-      sm.interruptSession(sid)
+      // 'en' as in buildSharedCommandContext: the WS carries no UI language.
+      sm.interruptSession(sid, t('interrupt.no_reply', 'en'))
     }
 
     /**

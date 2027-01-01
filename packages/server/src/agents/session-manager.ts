@@ -2529,18 +2529,18 @@ export class SessionManager implements SessionManagerInternals {
    * Never touches agent.messages. Idempotent: completed tools
    * (output already set) are never overwritten. Call BEFORE awaiting the
    * aborted turn's promise — its finally emits `complete`, which flushes and
-   * clears the pending buffers this scans.
+   * clears the pending buffers this scans. Returns how many it marked.
    */
-  private markPendingToolCallsInterrupted(sessionId: string): void {
+  private markPendingToolCallsInterrupted(sessionId: string): number {
     const rootId = this.findRootSessionId(sessionId)
     const state = this.uiStore.getCachedUIState(rootId)
-    if (!state) return
+    if (!state) return 0
     // Sub-session logs live in the root's UIState under subSessionLogs —
     // same routing getTarget uses when the event is reduced back in.
     const target = sessionId === rootId ? state : state.subSessionLogs.get(sessionId)
-    if (!target) return
+    if (!target) return 0
     const pending = target.turnToolCalls.filter((tc) => !tc.output)
-    if (pending.length === 0) return
+    if (pending.length === 0) return 0
     const session = this.sessions.get(sessionId)
     for (const [i, tc] of pending.entries()) {
       this.emitEvent(sessionId, {
@@ -2557,6 +2557,7 @@ export class SessionManager implements SessionManagerInternals {
     // sub gets neither, so flush explicitly or the marker dies with the process.
     if (sessionId !== rootId) this.uiStore.flushSubSession(sessionId)
     console.debug(`[SessionManager] Marked ${pending.length} pending tool call(s) as interrupted in ${sessionId}`)
+    return pending.length
   }
 
   /**
@@ -2576,8 +2577,13 @@ export class SessionManager implements SessionManagerInternals {
    * `interrupt_session` tool re-runs the sub-agent itself after calling this
    * (the runSession path has no auto-drain loop), so awaiting here would only
    * deadlock against that re-run.
+   *
+   * `notice`: UI line for an interrupt that would otherwise leave no trace —
+   * the cut call had shown no text, no tool block gets marked and nothing is
+   * queued to run next, so the session just looked stuck. Passed only by an
+   * entry point that gives the user no feedback of its own (admin esc).
    */
-  interruptSession(sessionId: string): void {
+  interruptSession(sessionId: string, notice?: string): void {
     // An auto-compact in flight is NOT cancelled: it runs on its own (no)
     // signal, and the abort below lands when beforeCallModel returns.
     const session = this.sessions.get(sessionId)
@@ -2590,7 +2596,10 @@ export class SessionManager implements SessionManagerInternals {
     session.abortController = null
     // UI-only: close out pending tool blocks now — the aborted tool will never
     // emit its real tool_result (runAgentTurn's loop breaks on signal.aborted).
-    this.markPendingToolCallsInterrupted(sessionId)
+    const marked = this.markPendingToolCallsInterrupted(sessionId)
+    if (notice && marked === 0 && session.callStreamText === '' && session.messageQueue.length === 0) {
+      this.emitEvent(sessionId, { type: 'system', text: notice, agentName: session.agentName, taskId: session.parentId ? sessionId : undefined })
+    }
     console.debug(`[SessionManager] Interrupted session ${sessionId}`)
   }
 

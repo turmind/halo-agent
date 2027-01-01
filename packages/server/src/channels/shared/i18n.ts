@@ -74,6 +74,7 @@ const messages: Record<string, Record<Lang, string>> = {
   'interrupt.no_session': { zh: '没有活跃会话', en: 'No active session' },
   'interrupt.already_idle': { zh: '会话已经空闲', en: 'Session is already idle' },
   'interrupt.done': { zh: '⏸ 已打断，将处理排队的消息', en: '⏸ Interrupted; processing any queued messages' },
+  'interrupt.no_reply': { zh: '⏸ 已打断，发消息可继续', en: '⏸ Interrupted — send a message to continue' },
 
   // ── /compact ──
   'compact.no_session': { zh: '没有活跃会话可压缩', en: 'No active session to compact' },
