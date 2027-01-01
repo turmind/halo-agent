@@ -177,6 +177,21 @@ describe('a halo notify wake after an awaited cron run', () => {
     expect(getRun(runId)).toMatchObject({ status: 'failed', failureReason: reason })
   })
 
+  it('a follow-up cut off at the output limit: what it wrote is pushed; with nothing written, nothing is', async () => {
+    const runId = await firstRun()
+    h.turns.push({ truncated: true, reply: 'half a result' }, { truncated: true, reply: '' })
+    await notify('cron-a')
+    await until(() => sent.length === 2)
+    expect(sent[1]).toBe('half a result')
+    await until(() => getRun(runId).output === 'it is running\n\nhalf a result')
+    expect(getRun(runId)).toMatchObject({ status: 'succeeded', failureReason: null })
+    await idle('cron-a', 2)
+    await notify('cron-a')
+    await idle('cron-a', 3)
+    await settle()
+    expect(sent).toHaveLength(2)
+  })
+
   it('a failed push of the follow-up leaves a succeeded run succeeded, and is recorded', async () => {
     const runId = await firstRun()
     down.add('acc1')

@@ -372,6 +372,9 @@ export async function deliverGoalRound(
         ? `The worker's conversation history tripped the provider's safety / content filter: re-dispatching with query_session will be declined the same way. `
           + `Do not resume the worker — tell the user this goal needs a NEW worker session, in this order: 1) /goal clear, 2) /session new, `
           + `3) /goal create in that new session (intake runs again), with a clean goal description that rewords the part that tripped the filter.`
+      : worker.turnErrorKind === 'output_limit'
+        ? `The worker ran out of output tokens and was cut off, so this step is NOT finished: do not re-send the same request. `
+          + `Split the work into smaller steps and dispatch the first one with query_session, telling the worker to write content to files first and keep each reply short.`
         : `Re-dispatch with query_session to let the worker resume.`
     report = `[WORKER ABORTED: this round was terminated by an unrecoverable error, NOT a normal wrap-up. `
       + `Error: ${worker.turnError}. The text below is a partial trace of the aborted turn — judge this as an `

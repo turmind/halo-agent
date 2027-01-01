@@ -183,7 +183,9 @@ function userContent(content: string | ContentBlock[], images: ChatImageMode): u
   return parts
 }
 
-/** Assistant turn → one assistant message; a `thinking` block is replayed as `reasoning_content`. */
+/** Assistant turn → one assistant message; a `thinking` block is replayed as
+ *  `reasoning_content`. A turn that is only thinking is left out: a message
+ *  with neither content nor tool_calls is rejected. */
 function assistantMessages(msg: AnthropicMessage): Array<Record<string, unknown>> {
   const results: Array<Record<string, unknown>> = []
 
@@ -210,7 +212,7 @@ function assistantMessages(msg: AnthropicMessage): Array<Record<string, unknown>
     }
   }
 
-  if (textParts.length > 0 || toolCalls.length > 0 || reasoningContent) {
+  if (textParts.length > 0 || toolCalls.length > 0) {
     const assistantMsg: Record<string, unknown> = { role: 'assistant', content: textParts.join('') || null }
     if (reasoningContent) assistantMsg.reasoning_content = reasoningContent
     if (toolCalls.length > 0) assistantMsg.tool_calls = toolCalls

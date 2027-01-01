@@ -214,6 +214,17 @@ describe('task state machine', () => {
     expect(row.status_text).not.toContain('Send again on the same context')
   })
 
+  it('cut off at the output limit: FAILED with the "split the work" hint, the text written attached', () => {
+    const t = createTask({ workspace: '/w', contextId: 'a2a_acc_4', accountId: 'acc', messageId: null })
+    completeTask(t.id, { finalOutput: 'half', output: 'half', turnError: 'Response truncated', turnErrorKind: 'output_limit' })
+    const row = getTask(t.id)!
+    expect(row.state).toBe('failed')
+    expect(row.status_text).toContain('do not re-send the same request')
+    expect(row.status_text).toContain('write content to files first')
+    expect(row.status_text).not.toContain('Send again on the same context to let it resume')
+    expect(row.result).toBe('half')
+  })
+
   it('completed result = finalOutput || output; artifact "result"', () => {
     const t = createTask({ workspace: '/w', contextId: 'c', accountId: 'acc', messageId: null })
     completeTask(t.id, { finalOutput: '', output: 'whole turn text', turnError: null, turnErrorKind: null })

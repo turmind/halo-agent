@@ -7,13 +7,14 @@
  * Branch ORDER is the contract: first match wins.
  */
 
-/** `'refusal'` is never returned by classifyModelError: a model refusal is an
- *  HTTP 200 stop, set as the turn's error kind by SessionManager's `stop`
+/** `'refusal'` and `'output_limit'` (cut off at the output token limit past the
+ *  automatic continuations) are never returned by classifyModelError: each is
+ *  an HTTP 200 stop, set as the turn's error kind by SessionManager's `stop`
  *  handler, never thrown into the retry loop. */
 export type ModelErrorKind =
   | 'context_overflow' | 'account' | 'throttle' | 'server_error'
   | 'network' | 'empty_response' | 'corrupted' | 'multimodal_4xx' | 'fatal'
-  | 'refusal'
+  | 'refusal' | 'output_limit'
 
 /** Thrown in place of a model call whose provider credential still holds an
  *  unset `<<ENV>>` placeholder (session-agent-builder). Account-level: the

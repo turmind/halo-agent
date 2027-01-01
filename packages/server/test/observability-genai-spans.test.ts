@@ -148,6 +148,17 @@ describe('genai-spans: span tree', () => {
     expect(tool.attributes['gen_ai.tool.name']).toBe('shell_exec')
   })
 
+  it('a reply continued past the output limit: the task output is the whole reply', () => {
+    observability.captureContent = true
+    const session = makeSession()
+    beginTurn(session, 'q')
+    onAgentEvent(session, { type: 'text', text: 'The ans', final: false })
+    onAgentEvent(session, { type: 'text', text: 'wer.', final: true, finalText: 'The answer.' })
+    endTurn(session, {})
+    const [agent] = byOp(spanExporter.getFinishedSpans(), 'invoke_agent')
+    expect(agent.attributes['gen_ai.task.output']).toBe('The answer.')
+  })
+
   it('(c) capture on → content attributes present; empty tool result becomes [no output]', () => {
     observability.captureContent = true
     const session = makeSession()

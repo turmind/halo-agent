@@ -18,7 +18,7 @@ import { classifyModelError, type ModelErrorKind } from './model-error.js'
 import { compactCut, localCompactMessages } from './compact.js'
 import { microCompactMessages } from './micro-compact.js'
 import { replaceImageBlocks, trimHistoryImages } from './history-images.js'
-import { ERROR_REPLY_MARKER, SHUTDOWN_REPLY_MARKER } from './agent-loop.js'
+import { ERROR_REPLY_MARKER, SHUTDOWN_REPLY_MARKER, MAX_OUTPUT_CONTINUES, isOutputLimitNote, type OutputLimitState } from './agent-loop.js'
 import { loadAgentYaml } from './agent-loader.js'
 import type { AgentSessionEvent } from './agent-events.js'
 import { broadcast } from '../ws/broadcast.js'
@@ -136,11 +136,21 @@ function rawMessageText(msg: AnthropicMessage): string {
 
 /** A raw user message starts a new conversation turn when it carries user text.
  *  Pure tool_result user messages are protocol continuations of the preceding
- *  assistant turn, not turn boundaries — so deleting a turn must not split them. */
+ *  assistant turn, not turn boundaries — so deleting a turn must not split them.
+ *  Nor is the note an auto-continued reply gets at the output limit. */
 function isRawTurnStart(msg: AnthropicMessage): boolean {
   if (msg.role !== 'user') return false
   if (typeof msg.content === 'string') return msg.content.length > 0
-  return msg.content.some((b) => (b as { type?: string }).type === 'text')
+  return msg.content.some((b) => b.type === 'text' && !isOutputLimitNote(b.text))
+}
+
+/** A turn start without the output-limit notes ahead of its own text: they
+ *  belong to the turn before it — dropped when that turn is deleted. */
+function withoutLeadingNotes(msg: AnthropicMessage): AnthropicMessage {
+  if (!Array.isArray(msg.content)) return msg
+  const own = msg.content.findIndex((b) => b.type === 'text' && !isOutputLimitNote(b.text))
+  const content = msg.content.filter((b, i) => i >= own || b.type !== 'text')
+  return content.length === msg.content.length ? msg : { ...msg, content }
 }
 
 /** Strip the server-added `[图片已保存: /path]` marker lines so a UI user-message
@@ -197,13 +207,13 @@ function playbookNoteFor(agentId: string, toolNames: string[]): boolean {
  *  when it holds more than one text block — UI rows merged into one raw turn
  *  (run()'s merge into a dangling user turn, a Stop's queue fold), so no
  *  single UI row is all of it. Tool results (a soft interrupt merges the new
- *  input into the batch's results message) and image placeholders (trim / 4xx
- *  degrade) are not user text. */
+ *  input into the batch's results message), image placeholders (trim / 4xx
+ *  degrade) and output-limit notes are not user text. */
 function rawTurnText(msg: AnthropicMessage): string | null {
   if (typeof msg.content === 'string') return normalizeTurnText(msg.content)
   let text: string | null = null
   for (const b of msg.content) {
-    if (b.type !== 'text' || b.text.startsWith('[image removed: ')) continue
+    if (b.type !== 'text' || b.text.startsWith('[image removed: ') || isOutputLimitNote(b.text)) continue
     if (text !== null) return null
     text = b.text
   }
@@ -1618,8 +1628,9 @@ export class SessionManager implements SessionManagerInternals {
         // the parent gets the summary, not the mid-turn "let me check X" filler.
         session.output += event.text ?? ''
         session.lastActivityAt = new Date().toISOString()
-        if (event.final) session.finalOutput += event.text ?? ''
-        this.emitEvent(session.id, { type: 'stream', text: event.text, final: event.final, streamed: session.streamedThisCall, agentName, agentId, taskId })
+        if (event.final) session.finalOutput += event.finalText ?? event.text ?? ''
+        // An empty one only carries finalText: `streamed` keeps it out of the UI log.
+        this.emitEvent(session.id, { type: 'stream', text: event.text, final: event.final, finalText: event.finalText, streamed: session.streamedThisCall || !event.text, agentName, agentId, taskId })
         break
       }
 
@@ -1691,9 +1702,23 @@ export class SessionManager implements SessionManagerInternals {
         break
       }
 
+      case 'output_continue': {
+        // The cut-off reply and the note after it are in the history: persist
+        // both with the notice's row (same slice), so a restart resumes on them.
+        this.saveAgentState(session, { throttle: true })
+        console.warn(`[SessionManager] Session ${session.id} hit the output token limit, continuing (${event.attempt}/${MAX_OUTPUT_CONTINUES})`)
+        this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Output token limit reached — continuing automatically (${event.attempt}/${MAX_OUTPUT_CONTINUES}).`, taskId })
+        break
+      }
+
       case 'stop': {
         if (event.stopReason === 'max_tokens') {
-          this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Response truncated: output token limit reached.` })
+          console.warn(`[SessionManager] Session ${session.id} hit the output token limit again after ${MAX_OUTPUT_CONTINUES} automatic continuations, giving up`)
+          this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Response truncated: output token limit reached again after ${MAX_OUTPUT_CONTINUES} automatic continuations — the task is NOT finished.` })
+          // An HTTP 200 like a refusal: without this the reports took the
+          // cut-off turn as a normal wrap-up.
+          session.turnError = `Response truncated: output token limit reached again after ${MAX_OUTPUT_CONTINUES} automatic continuations`
+          session.turnErrorKind = 'output_limit'
         }
         if (event.stopReason === 'refusal') {
           const d = event.stopDetails
@@ -1770,10 +1795,14 @@ export class SessionManager implements SessionManagerInternals {
     // single endTurn at the exit below.
     beginTurn(session, message)
 
-    // Set once a tool batch has run in this turn (any attempt: a retry resumes
-    // on the history that batch left behind). Gates the soft-interrupt point in
+    // Set once a tool batch has run in this turn, or a reply cut off at the
+    // output limit is being continued (any attempt: a retry resumes on the
+    // history that left behind). Gates the soft-interrupt point in
     // beforeCallModel below.
     let batchRan = false
+    // Per turn, not per attempt: a retry neither gets new continuations nor
+    // loses the pieces already written.
+    const outputLimit: OutputLimitState = { continues: 0, held: '' }
 
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       session.abortController = new AbortController()
@@ -1806,6 +1835,7 @@ export class SessionManager implements SessionManagerInternals {
         // flight at the moment of death is lost, and that is acceptable.
         const iter = session.agent.run(input, {
           cancelSignal: signal,
+          outputLimit,
           // The streamed text is in the history now — no longer a partial
           // for landForShutdown / landErrorPartial to land a copy of.
           onAssistantLanded: () => { session.callStreamText = '' },
@@ -1843,7 +1873,7 @@ export class SessionManager implements SessionManagerInternals {
           if (event.type === 'text') {
             resultText += event.text ?? ''
           }
-          if (event.type === 'tool_result') batchRan = true
+          if (event.type === 'tool_result' || event.type === 'output_continue') batchRan = true
           onAgentEvent(session, event)
           this.processSessionEvent(session, event)
         }
@@ -2055,6 +2085,18 @@ export class SessionManager implements SessionManagerInternals {
       }
     }
 
+    // A reply cut off at the output limit whose continuation never finished (an
+    // error, an interrupt, a cut-off tool call): the pieces already written are
+    // the reply — reports and chat channels read final text only.
+    if (outputLimit.held) {
+      // A queued message's turn follows: half a reply is no answer to send as an
+      // interim, and no flush comes in between — keep the two replies apart.
+      const queued = session.messageQueue.length > 0
+      if (!queued) session.finalOutput += outputLimit.held
+      const finalText = outputLimit.held + (queued ? '\n\n' : '')
+      this.emitEvent(session.id, { type: 'stream', text: '', final: true, finalText, streamed: true, agentName: session.agentName, agentId: session.agentId, taskId: session.parentId ? session.id : undefined })
+    }
+
     session.abortController = null
     endTurn(session, { error: session.turnError ?? undefined })
     session.agent.messages = repairConversationMessages(session.agent.messages, `[Session:${session.id}]`)
@@ -2122,7 +2164,7 @@ export class SessionManager implements SessionManagerInternals {
         // A follow-up already queued: the drain's next turn resets output, so
         // this turn's wrap-up (a natural end_turn → finalOutput set) would
         // never reach the end-of-run report. Forward it as an interim now.
-        if (session.messageQueue.length > 0 && session.finalOutput !== '' && !session.turnError) {
+        if (session.messageQueue.length > 0 && this.turnAnswered(session)) {
           this.sendOpeningInterim(session, lastTurn.batch)
         }
       }
@@ -2237,6 +2279,9 @@ export class SessionManager implements SessionManagerInternals {
         : session.turnErrorKind === 'refusal'
           ? `This session's conversation history tripped the provider's safety / content filter: resuming it with query_session("${session.id}", ...) or re-sending will be declined the same way. `
             + `Do not resume it — start a NEW session with start_session and a clean brief instead, rewording the part that tripped the filter.`
+        : session.turnErrorKind === 'output_limit'
+          ? `It ran out of output tokens and was cut off, so the task is NOT finished: do not re-send the same request. `
+            + `Split the work into smaller steps and send the first one with query_session("${session.id}", ...), telling it to write content to files first and keep each reply short.`
           : `Re-dispatch with query_session("${session.id}", ...) to let it resume.`
       result = `[SUB-AGENT ABORTED: the last turn was terminated by an unrecoverable error, NOT completed. `
         + `Error: ${session.turnError}. The text below is a partial trace of the aborted turn — do not treat it as a finished result. `
@@ -2388,7 +2433,7 @@ export class SessionManager implements SessionManagerInternals {
       // end_turn'ed naturally (finalOutput set). An esc after continue_task
       // means no kick → the run ends → the final report carries this turn.
       const nextTurnFollows = (session.selfKick && !session.interruptRequested) || session.messageQueue.length > 0
-      const isAnswer = session.selfKick || session.finalOutput !== ''
+      const isAnswer = session.selfKick || this.turnAnswered(session)
       if (nextTurnFollows && isAnswer) this.sendInterimReport(session, batch)
 
       // continue_task: the model asked to resume the interrupted task after
@@ -2403,9 +2448,10 @@ export class SessionManager implements SessionManagerInternals {
       // it its own bubble.
       if (session.messageQueue.length === 0) {
         // A refusal / account error fails the same way on the same history /
-        // config — a kick turn would only burn one more model call. Other
+        // config, and a turn cut off at the output limit has used up its
+        // continuations — a kick turn would only burn more model calls. Other
         // turnErrors (e.g. throttle retries exhausted) may clear, so they kick.
-        const deterministicFail = session.turnErrorKind === 'refusal' || session.turnErrorKind === 'account'
+        const deterministicFail = session.turnErrorKind === 'refusal' || session.turnErrorKind === 'account' || session.turnErrorKind === 'output_limit'
         if (session.selfKick && !session.interruptRequested && !deterministicFail) {
           const kickStamp = nextTurnStamp()
           // The kick carries no noEvo, even when the interrupting message was a
@@ -2443,6 +2489,12 @@ export class SessionManager implements SessionManagerInternals {
         this.emitEvent(session.id, { type: 'complete', batchBoundary: true })
       }
     }
+  }
+
+  /** Whether the turn that just ended has an answer to forward: a wrap-up
+   *  reply, or whatever it wrote before giving up at the output limit. */
+  private turnAnswered(session: AgentSession): boolean {
+    return session.turnErrorKind === 'output_limit' ? session.output.trim() !== '' : session.finalOutput !== '' && !session.turnError
   }
 
   /** Interim report for a drained turn (sendDeferredInterim sends through here
@@ -2489,7 +2541,7 @@ export class SessionManager implements SessionManagerInternals {
    *  none → they report this turn as the final and this doesn't. Never overlaps
    *  sendInterimReport's drain call: a turn another turn follows is never the last. */
   private sendDeferredInterim(session: AgentSession, lastTurn: RunLastTurn): void {
-    if (!lastTurn.waitingOnChildren || session.finalOutput === '' || session.turnError) return
+    if (!lastTurn.waitingOnChildren || !this.turnAnswered(session)) return
     if (listActiveChildren(this.db, session.id).length === 0) return
     this.sendInterimReport(session, lastTurn.batch)
   }
@@ -2498,11 +2550,13 @@ export class SessionManager implements SessionManagerInternals {
    *  answered and then called continue_task the answer rides the tool_use
    *  response, whose text is `final: false` and never reaches finalOutput. */
   private deliverInterim(session: AgentSession, to: 'parent' | 'relay'): void {
-    if (session.turnError) return
+    const cutOff = session.turnErrorKind === 'output_limit'
+    if (session.turnError && !cutOff) return
     const answer = session.output
     if (!answer) return
     const cap = config.limits.autoReportMax
-    const body = answer.length > cap ? answer.slice(0, cap) + `\n\n[Interim report truncated: ${answer.length} chars total.]` : answer
+    const body = (cutOff ? '[This answer was cut off by the output token limit — it is NOT complete.]\n\n' : '')
+      + (answer.length > cap ? answer.slice(0, cap) + `\n\n[Interim report truncated: ${answer.length} chars total.]` : answer)
     if (to === 'parent') {
       const text = `[Interim report · status: still running] Answered your message (below); the session is still working — its final report follows when done. Not the final result.\n\n${body}`
       this.querySession(session.parentId!, session.id, text).catch((err) => {
@@ -3805,7 +3859,8 @@ export class SessionManager implements SessionManagerInternals {
    *  dangling turn) and owns the reply; otherwise the reply goes too, through
    *  to the next turn start, and what the message keeps (tool results it
    *  answers, earlier rows' blocks) merges into the next turn's opening — the
-   *  same seam as deleteRawTurn. Returns the new array; null when no block
+   *  same seam as deleteRawTurn. The turn's output-limit notes go with it.
+   *  Returns the new array; null when no block
    *  carries the stamp; 'ambiguous' when more than one does. */
   private deleteRawBlock(raw: AnthropicMessage[], stamp: string): AnthropicMessage[] | null | 'ambiguous' {
     const tag = `[${stamp}]`
@@ -3825,20 +3880,24 @@ export class SessionManager implements SessionManagerInternals {
     const content = raw[i].content as ContentBlock[]
     let from = j
     for (let b = content[from - 1]; b && (b.type === 'image' || (b.type === 'text' && b.text.startsWith('[image removed: '))); b = content[from - 1]) from--
-    const rest = [...content.slice(0, from), ...content.slice(j + 1)]
-    if (content.slice(j + 1).some((b) => b.type === 'text' && !b.text.startsWith('[image removed: '))) {
-      return [...raw.slice(0, i), { ...raw[i], content: rest }, ...raw.slice(i + 1)]
+    const later = content.slice(j + 1)
+    if (later.some((b) => b.type === 'text' && !b.text.startsWith('[image removed: ') && !isOutputLimitNote(b.text))) {
+      const after = withoutLeadingNotes({ role: 'user', content: later }).content as ContentBlock[]
+      return [...raw.slice(0, i), { ...raw[i], content: [...content.slice(0, from), ...after] }, ...raw.slice(i + 1)]
     }
+    const rest = [...content.slice(0, from), ...later.filter((b) => b.type !== 'text' || !isOutputLimitNote(b.text))]
     let end = raw.length
     for (let k = i + 1; k < raw.length; k++) {
       if (isRawTurnStart(raw[k])) { end = k; break }
     }
-    if (rest.length === 0) return [...raw.slice(0, i), ...raw.slice(end)]
-    const next = raw[end]
+    const tail = raw.slice(end)
+    if (tail.length > 0) tail[0] = withoutLeadingNotes(tail[0])
+    if (rest.length === 0) return [...raw.slice(0, i), ...tail]
+    const next = tail[0]
     if (next && Array.isArray(next.content)) {
-      return [...raw.slice(0, i), { role: 'user', content: [...rest, ...next.content] }, ...raw.slice(end + 1)]
+      return [...raw.slice(0, i), { role: 'user', content: [...rest, ...next.content] }, ...tail.slice(1)]
     }
-    return [...raw.slice(0, i), { role: 'user', content: rest }, ...raw.slice(end)]
+    return [...raw.slice(0, i), { role: 'user', content: rest }, ...tail]
   }
 
   /** Locate the raw user turn whose text matches `target` — the `fromStart`-th
@@ -3862,14 +3921,16 @@ export class SessionManager implements SessionManagerInternals {
     }
     const opening = raw[start].content
     const results = Array.isArray(opening) ? opening.filter((b) => b.type === 'tool_result') : []
-    if (results.length === 0) return [...raw.slice(0, start), ...raw.slice(end)]
+    const tail = raw.slice(end)
+    if (tail.length > 0) tail[0] = withoutLeadingNotes(tail[0])
+    if (results.length === 0) return [...raw.slice(0, start), ...tail]
     // Right after their assistant, merged into the next turn's opening when
     // there is one (roles must alternate; tool_result blocks lead).
-    const next = raw[end]
+    const next = tail[0]
     if (next && Array.isArray(next.content)) {
-      return [...raw.slice(0, start), { role: 'user', content: [...results, ...next.content] }, ...raw.slice(end + 1)]
+      return [...raw.slice(0, start), { role: 'user', content: [...results, ...next.content] }, ...tail.slice(1)]
     }
-    return [...raw.slice(0, start), { role: 'user', content: results }, ...raw.slice(end)]
+    return [...raw.slice(0, start), { role: 'user', content: results }, ...tail]
   }
 
   // ── Phase 2: deleteSession (SQLite only) ──────────────────────────

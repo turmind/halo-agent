@@ -107,6 +107,31 @@ afterEach(() => {
   rmSync(ws, { recursive: true, force: true })
 })
 
+describe('halo cli and the output token limit', () => {
+  it('a reply continued past the limit → the whole reply, exit 0', async () => {
+    const replies = [sseReply('The ans', 'max_tokens'), sseReply('wer is 42.', 'end_turn')]
+    stubModel(() => replies.shift()!)
+
+    const code = await runOnce('json')
+    const out = JSON.parse(stdout)
+
+    expect(code).toBe(0)
+    expect(out.text).toBe('The answer is 42.')
+    expect(out.error).toBeNull()
+  })
+
+  it('still cut off after 2 continuations → exit 1, the text written is printed', async () => {
+    stubModel(sseReply('bit ', 'max_tokens'))
+
+    const code = await runOnce('json')
+    const out = JSON.parse(stdout)
+
+    expect(code).toBe(1)
+    expect(out.text).toBe('bit bit bit ')
+    expect(out.error).toContain('output token limit reached again after 2 automatic continuations')
+  })
+})
+
 describe('halo cli exit code on a model refusal', () => {
   it('refusal → exit 1, json.error carries the reason', async () => {
     stubModel(sseReply('I can', 'refusal', { category: 'harmful', explanation: 'nope' }))

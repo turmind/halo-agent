@@ -120,7 +120,7 @@ describe('in-process cron run — happy path', () => {
     await settled(runId)
     const run = getRun(runId)
     expect(run.status).toBe('succeeded')
-    expect(run.output).toMatch(/^ℹ️ ⚠️ \[default\] Response truncated: output token limit reached\.\n\nthe report$/)
+    expect(run.output).toMatch(/^ℹ️ ⚠️ \[default\] Response truncated: output token limit reached again after 2 automatic continuations — the task is NOT finished\.\n\nthe report$/)
     expect(sent).toEqual([{ accountId: 'acc1', text: 'the report' }])
     expect(JSON.parse(run.dispatchResults!)).toEqual([expect.objectContaining({ accountId: 'acc1', ok: true })])
   })
@@ -140,7 +140,7 @@ describe('in-process cron run — happy path', () => {
     off()
     const run = getRun(runId)
     expect(run.status).toBe('succeeded')
-    expect(run.output).toMatch(/^ℹ️ ⚠️ \[default\] Response truncated: output token limit reached\.\n\nthe report$/)
+    expect(run.output).toMatch(/^ℹ️ ⚠️ \[default\] Response truncated: output token limit reached again after 2 automatic continuations — the task is NOT finished\.\n\nthe report$/)
     expect(sent).toEqual([{ accountId: 'acc1', text: 'the report' }])
     // Still a live system event for the admin / channel responders.
     expect(seen).toContainEqual({ text: '✨ Self-evolution auto-applied a change', outOfBand: true })

@@ -106,11 +106,9 @@ export async function runCli(harness: Harness, message: string, opts: CliOptions
           // the run ends (see `answer` below). Verbose echoes every stream to
           // stderr as progress: sub-agents tagged, root text tag-less.
           if (opts.verbose) process.stderr.write(`${tag}\x1b[2m${event.text}\x1b[0m\n`)
-          if (!event.taskId) {
-            turnAll += event.text
-            if (event.final) turnFinal += event.text
-          }
+          if (!event.taskId) turnAll += event.text
         }
+        if (!event.taskId && event.final) turnFinal += event.finalText ?? event.text ?? ''
         break
       case 'queued_message':
         // drainQueue starts a new root turn (folded user messages / sub-agent

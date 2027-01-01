@@ -23,6 +23,7 @@ import { OpenAIAgent } from './openai-agent.js'
 import { MantleAgent } from './mantle-agent.js'
 import { AnthropicAgent } from './anthropic-agent.js'
 import type { AgentEvent, AnthropicMessage, ContentBlock, ToolDef } from './bedrock-agent.js'
+import type { OutputLimitState } from './agent-loop.js'
 import { getModelsRegistry, HALO_GLOBAL_DIR } from '../config.js'
 import { MODEL_RUNTIME_NAMES } from '../models/registry.js'
 
@@ -67,6 +68,9 @@ export interface ModelRuntime {
       beforeCallModel?: () => Promise<void>
       /** Sync hook right after a call's assistant turn lands in `messages`. */
       onAssistantLanded?: () => void
+      /** Auto-continue a response cut off at the output token limit; absent =
+       *  the run stops at the first one. */
+      outputLimit?: OutputLimitState
     },
   ): AsyncGenerator<AgentEvent>
 }

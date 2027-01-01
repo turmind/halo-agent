@@ -11,6 +11,7 @@ import { uiLogExists, uiLogPath } from '../sessions/session-log.js'
 import { countArchiveSegments } from '../sessions/session-archive.js'
 import { adminSnapshotRows } from '../sessions/session-types.js'
 import { findLatestGoal } from '../agents/goal-mode.js'
+import { isOutputLimitNote } from '../agents/agent-loop.js'
 import { broadcast } from '../ws/broadcast.js'
 import { isSafeIdSegment } from './workspace-path.js'
 import { hasWorkspaceHalo } from '../init.js'
@@ -100,7 +101,7 @@ function convertRawMessages(raw: RawMessage[], agentName: string): DisplayMessag
     if (msg.role === 'user') {
       const texts: string[] = []
       for (const block of blocks) {
-        if (block.text && !block.toolResult && block.type !== 'tool_result') {
+        if (block.text && !block.toolResult && block.type !== 'tool_result' && !isOutputLimitNote(block.text)) {
           // Arrival stamp first — the prefix regexes below are ^-anchored and a
           // sub-session opening turn reads `[<iso>] [Session …]`.
           const text = stripTurnStamp(block.text)

@@ -3,6 +3,7 @@
  * LLM-based compaction is now handled by self-compact in session-manager.ts.
  */
 import type { AnthropicMessage } from './bedrock-agent.js'
+import { isOutputLimitNote } from './agent-loop.js'
 import { config } from '../config.js'
 
 /**
@@ -18,7 +19,9 @@ import { config } from '../config.js'
  * The tail loop only moves `cut` UP: a user message whose first block is a
  * tool_result is a protocol continuation of the assistant turn before it, so
  * it joins the compacted region (an orphan tool_result triggers `unexpected
- * tool_use_id` from the API). Hence cut === 0 is exactly length <= keep.
+ * tool_use_id` from the API). So is one holding only an output-limit note:
+ * it refers to the cut-off reply before it. Hence cut === 0 is exactly
+ * length <= keep.
  */
 export function compactCut(messages: AnthropicMessage[]): number {
   const keepCount = config.compact.keep_messages
@@ -28,6 +31,7 @@ export function compactCut(messages: AnthropicMessage[]): number {
     const m = messages[cut]
     const firstBlock = Array.isArray(m.content) ? (m.content[0] as { type?: string } | undefined) : undefined
     if (m.role === 'user' && firstBlock?.type === 'tool_result') { cut++; continue }
+    if (m.role === 'user' && Array.isArray(m.content) && m.content.every((b) => b.type === 'text' && isOutputLimitNote(b.text))) { cut++; continue }
     break
   }
   return cut

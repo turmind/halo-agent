@@ -159,9 +159,10 @@ export class MantleAgent extends AgentLoop {
     // Guard on output.length to avoid misfiring on a legitimately-empty-text
     // turn that still carried tool calls or a (possibly empty) message item.
     // A content-filter cut-off may also come with an empty output[] — that's
-    // a refusal, not the glitch, so it skips the retry.
+    // a refusal, not the glitch, so it skips the retry. So does running out of
+    // output tokens before anything came out (max_tokens below).
     const incompleteReason = (data.incomplete_details as Record<string, unknown> | undefined)?.reason as string | undefined
-    if (output.length === 0 && !text && toolCalls.length === 0 && incompleteReason !== 'content_filter') {
+    if (output.length === 0 && !text && toolCalls.length === 0 && incompleteReason !== 'content_filter' && incompleteReason !== 'max_output_tokens') {
       throw new Error('MantleEmptyResponse: Bedrock-Mantle returned an empty output[] (status=completed); transient, retrying')
     }
 

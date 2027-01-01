@@ -214,6 +214,17 @@ describe('MantleAgent streaming callModel', () => {
     expect(r.stopDetails).toEqual({ category: 'content_filter', explanation: null })
   })
 
+  it('max_output_tokens with an empty output[] → max_tokens, not the MantleEmptyResponse retry', async () => {
+    stubFetch(() => mantle([
+      { type: 'response.incomplete', response: { id: 'resp_8', status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [], usage } },
+    ]))
+
+    const r = await probe().call(undefined)
+
+    expect(r.stopReason).toBe('max_tokens')
+    expect(r.assistantBlocks).toEqual([])
+  })
+
   it('a refusal content part → refusal, its text as the explanation', async () => {
     const refused = { ...message, content: [{ type: 'refusal', refusal: "I can't help with that." }] }
     stubFetch(() => mantle([

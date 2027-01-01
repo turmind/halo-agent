@@ -153,6 +153,8 @@ export function completeTask(taskId: string, s: { finalOutput: string; output: s
       ? 'This is a model account / credential / balance / permission problem on the remote: re-sending will fail the same way until its model configuration is fixed.'
       : s.turnErrorKind === 'refusal'
         ? 'This conversation\'s history on the remote tripped its provider\'s safety / content filter: sending again on the same context will be declined the same way. Start a NEW conversation (omit the context id) with a clean message instead, rewording the part that tripped the filter.'
+      : s.turnErrorKind === 'output_limit'
+        ? 'The remote ran out of output tokens and was cut off, so the task is NOT finished: do not re-send the same request. Split the work into smaller steps and send the first one on the same context, asking it to write content to files first and keep each reply short.'
         : 'Send again on the same context to let it resume.'
     const partial = s.output ? attach(s.output) : null
     transition(taskId, 'failed', {

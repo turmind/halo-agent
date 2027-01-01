@@ -577,7 +577,7 @@ function trackRun(base: Pick<RunCtx, 'runId' | 'jobId' | 'sessionId' | 'workspac
     if (e.type === 'system' && e.text && !e.agentName && !e.outOfBand) ctx.notices.push(e.text)
     else if (e.type === 'stream') {
       ctx.idleFinal = ''
-      if (e.final && e.text) ctx.turnFinal += e.text
+      if (e.final) ctx.turnFinal += e.finalText ?? e.text ?? ''
     }
     // A retried model call: what it streamed is dropped.
     else if (e.type === 'call_discarded') ctx.turnFinal = ''
@@ -697,7 +697,9 @@ async function finishRun(runId: string, db: HaloDb, session: { id: string; final
     // (daily report, broadcast) rely on there being something to dispatch.
     let status: 'succeeded' | 'failed' = 'succeeded'
     let failureReason: string | null = null
-    if (session.turnError) {
+    // Cut off at the output limit with text written: pushed as far as it got
+    // (the notice in the run record says so).
+    if (session.turnError && !(session.turnErrorKind === 'output_limit' && answer)) {
       status = 'failed'
       failureReason = session.turnError.slice(0, 500)
     } else if (!answer) {
@@ -759,9 +761,10 @@ function afterPush(runId: string, push: () => Promise<void>): Promise<void> {
  *  its reply goes to the job's targets (read now) as is. Outside the run's
  *  lifecycle — no job guard, timeout or webhook events; the run row gets the
  *  reply added if it is still there. */
-async function finishFollowUp(to: CronFollowUp, db: HaloDb, session: { id: string; finalOutput: string; output: string; turnError: string | null }): Promise<void> {
+async function finishFollowUp(to: CronFollowUp, db: HaloDb, session: { id: string; finalOutput: string; output: string; turnError: string | null; turnErrorKind: ModelErrorKind | null }): Promise<void> {
   remember(db, session.id, to.cron, to.jobId)
-  const answer = session.turnError ? '' : (session.finalOutput || session.output).trim()
+  // Cut off at the output limit: pushed as far as it got, as in finishRun.
+  const answer = session.turnError && session.turnErrorKind !== 'output_limit' ? '' : (session.finalOutput || session.output).trim()
   if (!answer) console.log(`[Cron] run ${to.cron} (job ${to.jobId}): follow-up in ${session.id} not pushed — ${session.turnError ?? 'no reply'}`)
   await afterPush(to.cron, async () => {
     const cdb = getCronDb()

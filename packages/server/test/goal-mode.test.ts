@@ -351,6 +351,22 @@ describe('deliverGoalRound', () => {
     expect(text).not.toContain('Re-dispatch with query_session to let the worker resume.')
   })
 
+  it('cut off at the output limit: "split the work", not "re-dispatch"', async () => {
+    seedGoal('goal_a', 'w1', (s) => { s.status = 'running'; s.startedAt = Date.now() })
+    const s0 = readGoalState(sm.getDb(), 'goal_a')!
+    s0.specHash = writeSpec('goal_a')
+    writeGoalState(sm.getDb(), 'goal_a', s0)
+
+    const host = stubHost()
+    await deliverGoalRound(host, workerShape('w1', { finalOutput: 'half a plan', turnError: 'Response truncated', turnErrorKind: 'output_limit' }))
+    const text = host.deliveries[0].text
+    expect(text).toContain('[WORKER ABORTED')
+    expect(text).toContain('do not re-send the same request')
+    expect(text).toContain('write content to files first')
+    expect(text).not.toContain('Re-dispatch with query_session to let the worker resume.')
+    expect(text).toContain('half a plan')
+  })
+
   it('marks the empty-output shape too (the literal "(no output)" sample)', async () => {
     seedGoal('goal_a', 'w1', (s) => { s.status = 'running'; s.startedAt = Date.now() })
     const s0 = readGoalState(sm.getDb(), 'goal_a')!
