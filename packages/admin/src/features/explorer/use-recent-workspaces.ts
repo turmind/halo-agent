@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 
 const KEY = 'halo_recent_workspaces'
-const MAX = 8
+const MAX = 20
 
 function read(): string[] {
   try {
