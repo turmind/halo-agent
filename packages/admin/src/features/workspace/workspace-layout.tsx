@@ -330,6 +330,11 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     return () => { for (const w of windows) w.removeEventListener('keydown', handleKeyDown, true) }
   }, [closeActiveTab, canvasWindow, activeTab])
 
+  // A Quick Open left open in the second window goes away with it.
+  useEffect(() => {
+    if (!canvasWindow) setQuickOpenIn((v) => (v === window ? v : null))
+  }, [canvasWindow])
+
   // Desktop shell Cmd/Ctrl+W: main.cjs swallows the native accelerator in
   // before-input-event and forwards over IPC (window.haloCloseShortcut,
   // preload-injected). Close the active editor tab; with none open, restore

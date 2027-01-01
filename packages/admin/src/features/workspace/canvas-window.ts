@@ -11,7 +11,7 @@ import { moveBlocker, otherScreen } from './canvas-window-logic'
  * EditorPanel portals its DOM into `host` there, so tabs, panes, unsaved text
  * and every store stay where they are; only the DOM (iframes, Monaco views) is
  * built anew. Not persisted — the window closes with the page.
- * Design: .halo/docs/design/canvas-window.md
+ * Design: .halo/docs/design/canvas-extensions.md ("Canvas in a second window")
  */
 
 /** Also matched by the desktop shell (packages/desktop/src/canvas-window.cjs). */
