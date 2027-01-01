@@ -142,6 +142,12 @@ the prompt is just delivered: a new turn, or folded into the running one at
 its next step; the run is recorded at once as delivered, and the reply stays
 in the session (or goes to whoever holds it) — no push, no timeout.
 
+A run that leaves a background job going is pushed with whatever it says at
+that point. End the job with `halo notify` (see the `shell_exec` description):
+the turn it wakes is pushed to the same targets when it finishes, every time,
+until someone writes in that session, stops it, or something else takes it
+over.
+
 **Max run time (`--timeout-sec`, optional)** — for a fire that waits for its
 reply, the server stops the turn after
 `timeout_sec` seconds (integer, 60–21600) and records the run as
