@@ -93,11 +93,11 @@ describe('VerticalTabRow', () => {
 
 describe('collapsed sidebar', () => {
   it('renders squares and the "+" square under the expand button', () => {
-    localStorage.setItem('vt_open', 'false')
+    localStorage.setItem('halo_terminal_sidebar_open', 'false')
     const activate = vi.fn()
     const add = vi.fn()
     render(createElement(ResizableSidebar, {
-      openKey: 'vt_open', widthKey: 'vt_width', defaultWidth: 160, title: 'List',
+      openKey: 'halo_terminal_sidebar_open', widthKey: 'halo_terminal_sidebar_width', defaultWidth: 160, title: 'List',
       collapsedContent: createElement('div', null,
         createElement(VerticalTabSquare, { key: 'a', icon: 'A', tooltip: 'Alpha', active: true, onActivate: activate }),
         createElement(VerticalTabSquare, { key: 'b', icon: 'B', tooltip: 'Beta', active: false, onActivate: () => {} }),
@@ -119,8 +119,8 @@ describe('collapsed sidebar', () => {
   })
 
   it('keeps the narrow w-6 strip without collapsedContent', () => {
-    localStorage.setItem('vt_open', 'false')
-    render(createElement(ResizableSidebar, { openKey: 'vt_open', widthKey: 'vt_width', defaultWidth: 160, title: 'List', children: null }))
+    localStorage.setItem('halo_terminal_sidebar_open', 'false')
+    render(createElement(ResizableSidebar, { openKey: 'halo_terminal_sidebar_open', widthKey: 'halo_terminal_sidebar_width', defaultWidth: 160, title: 'List', children: null }))
     expect(container.firstElementChild!.className).toContain('w-6')
     expect(container.querySelectorAll('button')).toHaveLength(1)
   })

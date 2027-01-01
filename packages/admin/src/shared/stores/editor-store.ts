@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { loader } from '@monaco-editor/react'
 import type { FileTreeNode } from '@turmind/halo-core'
 import { canvasKey, isCanvasKey, type CanvasView } from '@/features/extensions/canvas-logic'
+import { readPref, writePref } from '@/shared/workspace-pref'
 
 export function canvasBuffer(view: CanvasView): EditorBuffer {
   return { kind: 'extension', extensionView: view, path: canvasKey(view), content: '', originalContent: '', language: '' }
@@ -65,6 +66,11 @@ export type EditorTab = EditorBuffer
 /** Explorer layout: `rows` = chat / terminal below the canvas, `columns` = between the
  *  file tree and the canvas. */
 export type ExplorerLayout = 'rows' | 'columns'
+
+const readLayoutPrefs = (): { bottomSplit: boolean; explorerLayout: ExplorerLayout } => ({
+  bottomSplit: readPref('halo_bottom_split') === 'true',
+  explorerLayout: readPref('halo_explorer_layout') === 'rows' ? 'rows' : 'columns',
+})
 
 /** A pane (editor group). Holds the ordered list of tabs (paths) it shows
  *  and which one is currently active in that pane. */
@@ -151,11 +157,14 @@ interface EditorStore {
   bottomFloating: boolean
   bottomMaximized: boolean
   /** Chat and Terminal shown side by side (or stacked when narrow) instead of
-   *  one tab at a time. Persisted in localStorage (`halo_bottom_split`). */
+   *  one tab at a time. Persisted per workspace (`halo_bottom_split`). */
   bottomSplit: boolean
-  /** Where the docked chat / terminal panel sits. Persisted in localStorage
-   *  (`halo_explorer_layout`), for every workspace. */
+  /** Where the docked chat / terminal panel sits. Persisted per workspace
+   *  (`halo_explorer_layout`). */
   explorerLayout: ExplorerLayout
+  /** Takes the two above from the workspace just opened: this store is created
+   *  before it is known. */
+  loadLayoutPrefs(): void
   bottomFloatRect: { x: number; y: number; w: number; h: number }
   setBottomFloating(value: boolean): void
   setBottomMaximized(value: boolean): void
@@ -323,8 +332,7 @@ export function createEditorStore() {
       bottomFloating: typeof window !== 'undefined' && sessionStorage.getItem('halo_bottom_floating') === 'true',
       bottomMaximized: typeof window !== 'undefined' && localStorage.getItem('halo_bottom_maximized') === 'true',
       pendingReveal: null,
-      bottomSplit: typeof window !== 'undefined' && localStorage.getItem('halo_bottom_split') === 'true',
-      explorerLayout: typeof window !== 'undefined' && localStorage.getItem('halo_explorer_layout') === 'columns' ? 'columns' : 'rows',
+      ...readLayoutPrefs(),
       bottomFloatRect: (() => {
         if (typeof window === 'undefined') return { x: 0, y: 0, w: 480, h: 640 }
         const raw = sessionStorage.getItem('halo_bottom_float_rect')
@@ -725,17 +733,17 @@ export function createEditorStore() {
       },
 
       setBottomSplit(value) {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('halo_bottom_split', String(value))
-        }
+        writePref('halo_bottom_split', String(value))
         set({ bottomSplit: value })
       },
 
       setExplorerLayout(value) {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('halo_explorer_layout', value)
-        }
+        writePref('halo_explorer_layout', value)
         set({ explorerLayout: value })
+      },
+
+      loadLayoutPrefs() {
+        set(readLayoutPrefs())
       },
 
       setBottomFloatRect(rect) {

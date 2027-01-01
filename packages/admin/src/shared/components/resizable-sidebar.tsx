@@ -4,6 +4,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useT } from '@/shared/i18n'
 import { cn } from '@/shared/utils'
+import { readPref, writePref, type WorkspacePref } from '@/shared/workspace-pref'
 
 /** Width bounds shared by every resizable side list (chat sessions, terminals). */
 export const SIDEBAR_MIN_WIDTH = 120
@@ -11,30 +12,16 @@ export const SIDEBAR_MAX_WIDTH = 480
 
 const clampWidth = (w: number) => Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(w)))
 
-function readOpen(key: string): boolean {
-  if (typeof window === 'undefined') return true
-  return localStorage.getItem(key) !== 'false'
-}
-
-function readWidth(key: string, fallback: number): number {
-  if (typeof window === 'undefined') return fallback
-  const n = Number(localStorage.getItem(key))
+function readWidth(key: WorkspacePref, fallback: number): number {
+  const n = Number(readPref(key))
   return Number.isFinite(n) && n > 0 ? clampWidth(n) : fallback
 }
 
-function persist(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // Storage full / unavailable — the preference just won't survive a reload.
-  }
-}
-
 interface ResizableSidebarProps {
-  /** localStorage key of the open flag ('false' = collapsed). */
-  openKey: string
-  /** localStorage key of the width in px. */
-  widthKey: string
+  /** Workspace preference holding the open flag ('false' = collapsed). */
+  openKey: WorkspacePref
+  /** Workspace preference holding the width in px. */
+  widthKey: WorkspacePref
   defaultWidth: number
   title: string
   children: ReactNode
@@ -52,12 +39,12 @@ interface ResizableSidebarProps {
  */
 export function ResizableSidebar({ openKey, widthKey, defaultWidth, title, children, collapsedContent }: ResizableSidebarProps) {
   const t = useT()
-  const [open, setOpenState] = useState(() => readOpen(openKey))
+  const [open, setOpenState] = useState(() => readPref(openKey) !== 'false')
   const [width, setWidth] = useState(() => readWidth(widthKey, defaultWidth))
 
   const setOpen = useCallback((next: boolean) => {
     setOpenState(next)
-    persist(openKey, String(next))
+    writePref(openKey, String(next))
   }, [openKey])
 
   const startResize = useCallback((e: React.PointerEvent) => {
@@ -82,7 +69,7 @@ export function ResizableSidebar({ openKey, widthKey, defaultWidth, title, child
       window.removeEventListener('pointercancel', onUp)
       body.cursor = prevCursor
       body.userSelect = prevUserSelect
-      persist(widthKey, String(latest))
+      if (latest !== startWidth) writePref(widthKey, String(latest))
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)

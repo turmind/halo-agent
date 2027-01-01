@@ -5,6 +5,7 @@ import { ChatPanel } from '@/features/chat/chat-panel'
 import { TerminalPanel } from '@/features/terminal/terminal-panel'
 import { wsClient } from '@/shared/ws-client'
 import { useEditorStore } from '@/shared/stores/editor-store'
+import { readPref, writePref } from '@/shared/workspace-pref'
 import { cn } from '@/shared/utils'
 import { useIsMobile } from '@/shared/use-is-mobile'
 import { IS_MAC } from '@/features/terminal/terminal-clipboard'
@@ -29,12 +30,11 @@ export function clampSplitRatio(ratio: number): number {
   return Math.min(1 - SPLIT_MIN_RATIO, Math.max(SPLIT_MIN_RATIO, ratio))
 }
 
-const ratioKey = (dir: SplitDirection) => `halo_bottom_split_ratio_${dir}`
+const ratioKey = (dir: SplitDirection) => `halo_bottom_split_ratio_${dir}` as const
 const paneFlex = (share: number) => `${share} 1 0px`
 
 function readRatio(dir: SplitDirection): number {
-  if (typeof window === 'undefined') return 0.5
-  const n = Number(localStorage.getItem(ratioKey(dir)))
+  const n = Number(readPref(ratioKey(dir)))
   return Number.isFinite(n) && n > 0 ? clampSplitRatio(n) : 0.5
 }
 
@@ -103,8 +103,8 @@ export function BottomPanel({ floating = false, dragHandleRef }: BottomPanelProp
     return () => ro.disconnect()
   }, [])
 
-  // Chat pane's share, remembered per direction. A drag writes the panes'
-  // flex straight to the DOM and commits state + localStorage once, on
+  // Chat pane's share, remembered per direction and workspace. A drag writes the panes'
+  // flex straight to the DOM and commits state + storage once, on
   // release — a per-move setState would re-render ChatPanel / TerminalPanel
   // at pointer rate.
   const [ratios, setRatios] = useState(() => ({ row: readRatio('row'), column: readRatio('column') }))
@@ -140,7 +140,7 @@ export function BottomPanel({ floating = false, dragHandleRef }: BottomPanelProp
       body.userSelect = prevUserSelect
       if (latest === ratio) return
       setRatios((r) => ({ ...r, [dir]: latest }))
-      localStorage.setItem(ratioKey(dir), String(latest))
+      writePref(ratioKey(dir), String(latest))
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)

@@ -11,6 +11,9 @@ const entries = {
   'halo_face_on:': '1',
   'halo_selected_session_': 'selected-session',
   'halo_goal_dismissed_': 'goal-id',
+  'halo_explorer_layout:': 'rows',
+  'halo_session_sidebar_width:': '300',
+  'halo_layout_seeded:': '1',
 }
 const view: CanvasView = { kind: 'extension', extensionId: 'sample', viewId: 'live', projectId: source, sessionId: 'child', title: 'Review' }
 

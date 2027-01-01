@@ -47,6 +47,7 @@ vi.mock('@xterm/addon-fit', () => ({
 import { TerminalPanel } from '../src/features/terminal/terminal-panel'
 import { wsClient } from '../src/shared/ws-client'
 import { useProjectStore } from '../src/shared/stores/project-store'
+import { useEditorStore } from '../src/shared/stores/editor-store'
 
 let container: HTMLDivElement
 let root: Root
@@ -67,6 +68,8 @@ beforeEach(() => {
   vi.spyOn(wsClient, 'send').mockImplementation((m) => { sent.push(m as { type: string }) })
   // The panel waits for the workspace before reattaching.
   useProjectStore.getState().openFolder('/ws')
+  // The list is a resizable column in the stacked layout only.
+  useEditorStore.setState({ explorerLayout: 'rows' })
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
   document.body.appendChild(container)

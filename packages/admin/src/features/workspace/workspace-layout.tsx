@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels'
+import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle, type PanelResizeHandleProps } from 'react-resizable-panels'
 import { EditorPanel } from '@/features/editor/editor-panel'
 import { activityEntries, currentPlatform, loadExtensions, useRegistryVersion } from '@/features/editor/previews/registry'
 import { ExtensionActivityIcon, ExtensionActivityPanel } from '@/features/workspace/extension-activity-panel'
@@ -22,13 +22,16 @@ import { openTab, restoreTabs } from '@/features/chat/chat-tabs'
 import { CanvasVisible } from '@/features/extensions/canvas-panel'
 import { ExtensionNoticeQueue } from '@/features/extensions/notice-queue'
 import { isCanvasView, PENDING_CANVAS_KEY, type CanvasView } from '@/features/extensions/canvas-logic'
+import { useFaceOn } from '@/features/editor/face-store'
 import { exitImmersive, isImmersive, useImmersive } from '@/features/editor/immersive'
 import { listedSessionTitle } from '@/features/chat/session-list'
 import { useEditorStore } from '@/shared/stores/editor-store'
+import { seedPrefs } from '@/shared/workspace-pref'
 import { loadFileTree } from '@/features/explorer/use-file-tree'
 import { addRecentWorkspace } from '@/features/explorer/use-recent-workspaces'
 import { migrateWorkspaceUiState } from './workspace-storage'
-import { readExplorerSplit, saveExplorerSplit } from './explorer-split'
+import { canvasHasTabs, hasSavedTabs } from './canvas-tabs'
+import { readSplit, saveSplit, type SplitId } from './panel-split'
 import { toggleCanvasWindow, useCanvasWindow } from './canvas-window'
 import { isCanvasShortcut } from './canvas-window-logic'
 import { HostWindow } from '@/shared/host-window'
@@ -194,6 +197,9 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     })
   }, [notifyOnFinish, activeProject?.name, t])
 
+  // Nothing is drawn until the workspace is known (or none could be opened):
+  // layout and widths are its own, and would jump if drawn before.
+  const [openFailed, setOpenFailed] = useState(false)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const folder = params.get('folder')
@@ -202,7 +208,9 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
       try {
         const ws = await api.fs.resolveWorkspace(target)
         migrateWorkspaceUiState(ws.requestedPath ?? target, ws.path)
+        seedPrefs(ws.path)
         openFolder(ws.path, ws.id)
+        useEditorStore.getState().loadLayoutPrefs()
         setPathInput(ws.path)
         loadFileTree(ws.path)
         // Remember the opened folder so a launch without ?folder (the desktop
@@ -226,14 +234,15 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     }
 
     if (folder) {
-      resolveAndOpen(folder, false)
+      resolveAndOpen(folder, false).then((ok) => { if (!ok) setOpenFailed(true) })
     } else {
       // No folder in URL — reopen the last folder, falling back to home if
       // there's none stored or it no longer resolves (e.g. the dir was moved).
       const last = (() => { try { return localStorage.getItem('halo_last_folder') } catch { return null } })()
       const openHome = () => api.fs.home().then(({ home }) => resolveAndOpen(home, true)).catch((err) => {
         console.error('[Workspace] Failed to resolve home dir:', err)
-      })
+        return false
+      }).then((ok) => { if (!ok) setOpenFailed(true) })
       if (last) {
         resolveAndOpen(last, true).then((ok) => { if (!ok) openHome() })
       } else {
@@ -602,6 +611,7 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     return el
   })
   const bottomDragHandleRef = useRef<HTMLDivElement | null>(null)
+  const pagesGroupRef = useRef<ImperativePanelGroupHandle | null>(null)
   const [dockedBottomSlot, setDockedBottomSlot] = useState<HTMLDivElement | null>(null)
   const [overlayBottomSlot, setOverlayBottomSlot] = useState<HTMLDivElement | null>(null)
   const [floatingBottomSlot, setFloatingBottomSlot] = useState<HTMLDivElement | null>(null)
@@ -650,6 +660,15 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     <BottomPanel floating={bottomFloating} dragHandleRef={bottomDragHandleRef} />,
     bottomHost,
   )
+
+  if (!activeProject && !openFailed) {
+    // Same as the sign-in check's in app/page.tsx, which it follows.
+    return (
+      <div className="flex h-full items-center justify-center">
+        <div className="text-sm text-[var(--muted-foreground)]">Loading...</div>
+      </div>
+    )
+  }
 
   if (isMobile) {
     const mobileEntries: MobileEntry[] = [
@@ -718,22 +737,20 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
         maximized && 'fixed inset-0 z-40 bg-[var(--background)]',
       )}>
         <ExplorerRootPanelGroup
+          splitId="explorer"
           showSidebar={explorerSidebarVisible}
           sidebar={
             <ExplorerSidebar projectId={projectId} pathInput={pathInput} onPathInputChange={setPathInput} onOpenFolder={handleOpenFolder} onOpenPath={openFolderPath} activeProject={activeProject} />
           }
-          main={<CanvasVisible.Provider value={isExplorer || !!canvasWindow}><ExplorerMainArea projectId={projectId} showBottom={!bottomFloating && !maximized} bottomSlotRef={setDockedBottomSlot} /></CanvasVisible.Provider>}
+          main={<CanvasVisible.Provider value={isExplorer || !!canvasWindow}><ExplorerMainArea projectId={projectId} floating={bottomFloating} maximized={maximized} bottomSlotRef={setDockedBottomSlot} /></CanvasVisible.Provider>}
         />
       </div>
 
-      {/* Sessions — kept mounted after first open, same CSS-hide scheme as Explorer.
-          Own autoSaveId: the library keys the saved layout by id + panel
-          constraints, which match Explorer's, so the two mounted groups would
-          overwrite each other's sidebar width. */}
+      {/* Sessions — kept mounted after first open, same CSS-hide scheme as Explorer. */}
       {sessionsMounted && (
         <div data-ui="main" className={cn('flex min-w-0 flex-1', (activeTab !== 'sessions' || maximized) && 'hidden')}>
           <ExplorerRootPanelGroup
-            autoSaveId="halo-h-sessions"
+            splitId="sessions"
             showSidebar={sidebarOpen}
             sidebar={<AgentSessionsSidebar />}
             main={<SessionChatPanel visible={activeTab === 'sessions' && !maximized} />}
@@ -744,8 +761,8 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
       {/* Other tabs — keep the original conditional-render behavior (they get destroyed/rebuilt on switch) */}
       {!isExplorer && activeTab !== 'sessions' && !maximized && (
         nonExplorerHasSidebar ? (
-          <PanelGroup direction="horizontal" autoSaveId="halo-h-sidebar" className="flex-1" data-ui="main">
-            <Panel defaultSize={22} minSize={15} maxSize={40}>
+          <PanelGroup ref={pagesGroupRef} direction="horizontal" className="flex-1" data-ui="main">
+            <Panel defaultSize={readSplit('pages')[0]} minSize={15} maxSize={40}>
               <div data-ui="nav" className="h-full overflow-hidden">
                 {activeTab === 'source-control' && <SourceControlSidebar />}
                 {activeTab === 'skills' && <SkillsSidebar />}
@@ -754,8 +771,8 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
                 {activeTab === 'cron' && <CronSidebar />}
               </div>
             </Panel>
-            <PanelResizeHandle data-ui="gap" className="w-px bg-[var(--border)] hover:w-1 hover:bg-[var(--primary)] transition-colors" />
-            <Panel defaultSize={78} minSize={40} data-ui="card">
+            <SplitHandle splitId="pages" groupRef={pagesGroupRef} className="w-px bg-[var(--border)] hover:w-1 hover:bg-[var(--primary)] transition-colors" />
+            <Panel defaultSize={readSplit('pages')[1]} minSize={40} data-ui="card">
               <NonExplorerMainArea activeTab={activeTab} />
             </Panel>
           </PanelGroup>
@@ -831,13 +848,22 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   )
 }
 
+/** Resize handle that saves the split, and only on the user's own resize:
+ *  hiding a side reports sizes too. In place of the library's `autoSaveId`,
+ *  which would save those as well, and knows nothing of workspaces. */
+function SplitHandle({ splitId, groupRef, ...props }: { splitId: SplitId; groupRef: RefObject<ImperativePanelGroupHandle | null> } & PanelResizeHandleProps) {
+  const save = () => { if (groupRef.current) saveSplit(splitId, groupRef.current.getLayout()) }
+  return <PanelResizeHandle data-ui="gap" onDragging={(on) => { if (!on) save() }} onKeyUp={save} {...props} />
+}
+
 /** Horizontal PanelGroup that always renders — sidebar Panel collapses to 0 when hidden.
  *  Keeps the main area (and its CanvasPanel) stable across sidebar toggles / maximize. */
-function ExplorerRootPanelGroup({ showSidebar, sidebar, main, autoSaveId = 'halo-h-sidebar' }: { showSidebar: boolean; sidebar: React.ReactNode; main: React.ReactNode; autoSaveId?: string }) {
+function ExplorerRootPanelGroup({ splitId, showSidebar, sidebar, main }: { splitId: SplitId; showSidebar: boolean; sidebar: React.ReactNode; main: React.ReactNode }) {
   const groupRef = useRef<ImperativePanelGroupHandle | null>(null)
-  const lastSplitRef = useRef<[number, number]>([22, 78])
+  const [initialSplit] = useState(() => readSplit(splitId))
+  const lastSplitRef = useRef<[number, number]>(initialSplit)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const group = groupRef.current
     if (!group) return
     if (showSidebar) {
@@ -850,15 +876,15 @@ function ExplorerRootPanelGroup({ showSidebar, sidebar, main, autoSaveId = 'halo
   }, [showSidebar])
 
   return (
-    <PanelGroup ref={groupRef} direction="horizontal" autoSaveId={autoSaveId} className="flex-1">
-      <Panel defaultSize={22} minSize={0} maxSize={40} collapsible>
+    <PanelGroup ref={groupRef} direction="horizontal" className="flex-1">
+      <Panel defaultSize={initialSplit[0]} minSize={0} maxSize={40} collapsible>
         <div data-ui="nav" className={cn('h-full overflow-hidden', !showSidebar && 'hidden')}>{sidebar}</div>
       </Panel>
-      <PanelResizeHandle data-ui="gap" className={cn(
+      <SplitHandle splitId={splitId} groupRef={groupRef} className={cn(
         'w-px bg-[var(--border)] hover:w-1 hover:bg-[var(--primary)] transition-colors',
         !showSidebar && 'pointer-events-none opacity-0',
       )} />
-      <Panel defaultSize={78} minSize={40}>
+      <Panel defaultSize={initialSplit[1]} minSize={40}>
         {main}
       </Panel>
     </PanelGroup>
@@ -866,28 +892,40 @@ function ExplorerRootPanelGroup({ showSidebar, sidebar, main, autoSaveId = 'halo
 }
 
 /** Explorer's canvas + bottom panel. CanvasPanel stays mounted across tab switches and maximize
- *  toggles. The PanelGroup always renders; when the bottom panel is hidden, we collapse its Panel
- *  to 0 so the canvas takes all of it. */
-function ExplorerMainArea({ projectId, showBottom, bottomSlotRef }: { projectId: string | null; showBottom: boolean; bottomSlotRef: (el: HTMLDivElement | null) => void }) {
+ *  toggles. The PanelGroup always renders; a side that isn't shown has its Panel at 0 and the
+ *  other takes all of it: the bottom panel while floating or under a maximized canvas, the canvas
+ *  while it is in its own window or has no tabs. */
+function ExplorerMainArea({ projectId, floating, maximized, bottomSlotRef }: { projectId: string | null; floating: boolean; maximized: boolean; bottomSlotRef: (el: HTMLDivElement | null) => void }) {
   const groupRef = useRef<ImperativePanelGroupHandle | null>(null)
   const layout = useEditorStore((s) => s.explorerLayout)
   const columns = layout === 'columns'
   const canvasHost = useCanvasWindow((s) => s.host)
   const moved = canvasHost !== null
-  const [initialSplit] = useState(() => readExplorerSplit(layout))
+  const [initialSplit] = useState(() => readSplit(layout))
+  const showBottom = !floating && !maximized
+
+  const savedTabs = useMemo(() => hasSavedTabs(projectId), [projectId])
+  const faceOn = useFaceOn(projectId)
+  const hasTabs = useEditorStore((s) => canvasHasTabs({ groups: s.groups, restored: s.restoredProjectId === projectId, savedTabs, faceOn }))
+  // Beside a docked chat only: with the chat floating it is all there is here.
+  const folded = moved || (showBottom && !hasTabs)
+  // The last tab closed: no empty full screen. Not on `maximized` itself, so
+  // the button still works on an empty canvas behind a floating chat.
+  useLayoutEffect(() => {
+    const store = useEditorStore.getState()
+    if (!hasTabs && !moved && store.maximized) store.setMaximized(false)
+  }, [hasTabs, moved, floating])
 
   // One PanelGroup for both layouts — only its direction flips, so the canvas
-  // and the chat / terminal slot never remount. Hence no `autoSaveId`: the
-  // library loads a saved split on mount only, so each layout's is kept here.
+  // and the chat / terminal slot never remount. Each
+  // layout has its own split, applied here.
   // Three columns read file tree | chat | canvas with the DOM order unchanged
   // (moving an iframe's node reloads it): the group runs right-to-left, which
   // the library also applies to dragging and arrow keys, and each panel's
   // content is set back to left-to-right.
   useLayoutEffect(() => {
-    groupRef.current?.setLayout(moved ? [0, 100] : showBottom ? readExplorerSplit(layout) : [100, 0])
-  }, [showBottom, layout, moved])
-  // Saved on the user's own resize only: hiding a side reports sizes too.
-  const saveSplit = () => { if (groupRef.current) saveExplorerSplit(layout, groupRef.current.getLayout()) }
+    groupRef.current?.setLayout(folded ? [0, 100] : showBottom ? readSplit(layout) : [100, 0])
+  }, [showBottom, layout, folded])
 
   return (
     <PanelGroup
@@ -896,15 +934,15 @@ function ExplorerMainArea({ projectId, showBottom, bottomSlotRef }: { projectId:
       style={{ direction: columns ? 'rtl' : 'ltr' }}
       className="h-full"
     >
-      <Panel defaultSize={initialSplit[0]} minSize={moved ? 0 : 20} style={{ direction: 'ltr' }} data-ui="dock">
+      <Panel defaultSize={initialSplit[0]} minSize={folded ? 0 : 20} style={{ direction: 'ltr' }} data-ui="dock" className={cn(folded && 'hidden')}>
         <EditorPanel projectId={projectId} mode="editor-only" host={canvasHost} />
       </Panel>
       {/* Keyed: the handle reads the group's text direction only as it mounts. */}
-      <PanelResizeHandle key={layout} data-ui="gap" disabled={moved} onDragging={(on) => { if (!on) saveSplit() }} onKeyUp={saveSplit} className={cn(
+      <SplitHandle key={layout} splitId={layout} groupRef={groupRef} disabled={folded} className={cn(
         'bg-[var(--border)] hover:bg-[var(--primary)] transition-colors',
         columns ? 'w-px hover:w-1' : 'h-px hover:h-1',
         !showBottom && 'pointer-events-none opacity-0',
-        moved && 'hidden',
+        folded && 'hidden',
       )} />
       <Panel defaultSize={initialSplit[1]} minSize={0} collapsible style={{ direction: 'ltr' }} data-ui="dock">
         <div ref={bottomSlotRef} className={cn('h-full', !showBottom && 'hidden')} />

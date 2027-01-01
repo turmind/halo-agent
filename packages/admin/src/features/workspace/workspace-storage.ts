@@ -1,3 +1,4 @@
+import { PREFS_SEEDED_PREFIX, WORKSPACE_PREFS } from '@/shared/workspace-pref'
 import { canvasKey, isCanvasView, PENDING_CANVAS_KEY } from '@/features/extensions/canvas-logic'
 
 // Workspace-path keys only. Global preferences and relative file-tree paths
@@ -5,6 +6,7 @@ import { canvasKey, isCanvasView, PENDING_CANVAS_KEY } from '@/features/extensio
 const WORKSPACE_KEY_PREFIXES = [
   'halo_tabs:', 'halo_chat_tabs_', 'halo_session_', 'halo_face_on:',
   'halo_selected_session_', 'halo_goal_dismissed_',
+  ...WORKSPACE_PREFS.map((pref) => `${pref}:`), PREFS_SEEDED_PREFIX,
 ]
 
 function canonicalCanvasLayout(raw: string, source: string, canonical: string): string {
