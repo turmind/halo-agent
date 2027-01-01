@@ -100,7 +100,7 @@ Once installed, matching files open in the extension's viewer. If more than one 
 
 Bottom-panel Terminal tab:
 - xterm.js frontend + node-pty backend
-- Multi-instance (each terminal owns its own PTY), listed as a collapsible vertical tab strip on the right
+- Multi-instance (each terminal owns its own PTY), listed as a collapsible vertical tab strip on the right — in the three-column layout, as a row of tabs on top
 - cwd = current project root
 - Terminals are shared by every browser / device that opens the workspace and kept until closed with ✕ (or the shell exits, or the server restarts): reconnecting, refreshing or coming back days later restores the full screen — scrollback, and vim / htop as they were
 - Local echo: what you type shows at once (dimmed) and turns normal when the server echoes it back, so a slow link doesn't lag typing; vim / nano / tmux and other full-screen programs are not predicted
