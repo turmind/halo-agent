@@ -47,7 +47,8 @@ export class DeepSeekAgent extends AgentLoop {
     const body: Record<string, unknown> = {
       model: this.config.modelId,
       messages,
-      max_completion_tokens: this.config.maxTokens ?? resolveMaxOutputTokens(this.config.modelId),
+      // Not `max_completion_tokens`: the API silently ignores it.
+      max_tokens: this.config.maxTokens ?? resolveMaxOutputTokens(this.config.modelId),
       ...(tools.length > 0 ? { tools } : {}),
     }
 

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- DeepSeek: the maxTokens setting had no effect. Halo sent it as `max_completion_tokens`, which the API silently ignores, so its own defaults applied: 8K without thinking, 64K with, 128K at effort max. It is now sent as `max_tokens`, and the default for both DeepSeek models goes from 64K to 128K so that no mode gets less than before. Template v148.
+
 ## [2.5.8] - 2027-01-01
 
 ### Changed

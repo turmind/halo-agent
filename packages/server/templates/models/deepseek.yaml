@@ -28,6 +28,10 @@ secrets:
 # working at high. Before 2026-10-11 the runtime sent no reasoning_effort at
 # all (every agent ran at the API default, high).
 #
+# Output limit (API docs, 2027-01-01): `max_tokens` goes up to 384K; unset it is
+# 8K without thinking, 64K with, 128K at effort max. 128K here, so that no mode
+# gets less than the API's own default.
+#
 # Vision is per model: `image_url` blocks are no longer rejected at the
 # deserialize layer on either id, but only `deepseek-flash` (V4.1-Flash,
 # native multimodal since 2026-09-10) actually sees the pixels — a 64×64
@@ -37,7 +41,7 @@ secrets:
 models:
   - id: deepseek-v4-pro
     displayName: DeepSeek V4 Pro
-    maxOutputTokens: 65536
+    maxOutputTokens: 131072
     contextWindow: 272000
     maxContextWindow: 1000000
     compressAt: 0.9
@@ -63,7 +67,7 @@ models:
   # but the docs say to use the alias.
   - id: deepseek-flash
     displayName: DeepSeek Flash
-    maxOutputTokens: 65536
+    maxOutputTokens: 131072
     contextWindow: 272000
     maxContextWindow: 1000000
     compressAt: 0.9

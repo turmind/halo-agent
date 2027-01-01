@@ -43,7 +43,9 @@ describe('DeepSeekAgent thinking', () => {
     expect(sent.reasoning_effort).toBe(effort)
   })
 
-  it('caps output with max_completion_tokens', async () => {
-    expect((await body(undefined)).max_completion_tokens).toBe(1000)
+  it('caps output with max_tokens, never max_completion_tokens', async () => {
+    const sent = await body(undefined)
+    expect(sent.max_tokens).toBe(1000)
+    expect(sent).not.toHaveProperty('max_completion_tokens')
   })
 })

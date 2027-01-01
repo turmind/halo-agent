@@ -57,7 +57,8 @@ function resolveDocsSource(): string | null {
  *  this against the marker in `~/.halo/global/.template-version` and re-runs
  *  `ensureHaloHome` when it's behind, so users get docs/agents/skills updates
  *  without having to remember to run `halo setup`. */
-export const TEMPLATE_VERSION = 147 // dev/tools.md (BUNDLED_DOCS): a reply cut off at the output token limit ends the turn with a notice, no automatic continuation. docs: design/{a2a,agent,agentcore,cron,observability,relay,session,ws}.md, guide/cli.md
+export const TEMPLATE_VERSION = 148 // models/deepseek.yaml: maxOutputTokens 65536 -> 131072, now that the limit is really sent
+// 147: dev/tools.md (BUNDLED_DOCS): a reply cut off at the output token limit ends the turn with a notice, no automatic continuation. docs: design/{a2a,agent,agentcore,cron,observability,relay,session,ws}.md, guide/cli.md
 // 146: skills/cron/SKILL.md: a run's session woken by `halo notify` after the run ended pushes that reply to the targets too. dev/tools.md (BUNDLED_DOCS): replies cut off at the output token limit continue automatically, and how a still cut-off one is reported. docs: design/{session,cron,relay,a2a,agentcore,observability,storage}.md, guide/cli.md, dev/{api,desktop-packaging}.md
 // 145: guide/workspace.md, guide/chat.md (BUNDLED_DOCS): three columns are the default layout, the canvas folds away while no tab is open, layout and sizes are kept per workspace. docs: requirements/{workspace,chat,terminal}.md, dev/tools.md (relay follow-up report after a `halo notify` wake)
 // 144: guide/workspace.md, guide/chat.md (BUNDLED_DOCS): three-column layout (chat between the files and the canvas, sessions and terminals as tabs on top), the canvas in a second window (Cmd/Ctrl+Enter), the chat line after an Esc before any reply, session rename / delete by right-click. docs: requirements/{workspace,chat,editor,terminal,mobile,explorer}.md, design/{canvas-extensions,session,ui-style,ws}.md
