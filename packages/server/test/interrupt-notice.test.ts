@@ -40,14 +40,15 @@ const toolTurn = (text: string): ModelCallResult => ({
   stopReason: 'tool_use', text, thinking: '', toolCalls: [{ id: 'tu1', name: 'step', input: {} }], usage,
 })
 
-/** A result, or a call that streams `hang` (if any) and waits for the abort. */
-type Step = ModelCallResult | { hang: string }
+/** A result, or a call that streams `thinking` / `hang` (if any) and waits for the abort. */
+type Step = ModelCallResult | { hang: string; thinking?: string }
 class ScriptedLoop extends AgentLoop {
   calls = 0
   constructor(private readonly steps: Step[], tools: ToolDef[] = []) { super(tools) }
   protected callModel(signal: AbortSignal | undefined, onDelta?: (d: ModelDelta) => void): Promise<ModelCallResult> {
     const step = this.steps[this.calls++] ?? endTurn('done')
     if (!('hang' in step)) return Promise.resolve(step)
+    if (step.thinking) onDelta?.({ type: 'thinking_delta', text: step.thinking })
     if (step.hang) onDelta?.({ type: 'text_delta', text: step.hang })
     return new Promise((_, reject) => {
       signal?.addEventListener('abort', () => reject(new DOMException('Model call aborted', 'AbortError')), { once: true })
@@ -133,6 +134,20 @@ describe('admin esc before the call shows any text', () => {
     expect(uiRows('r1')).toEqual([`system:${NOTICE}`])           // from disk: survives a refresh
     expect(JSON.stringify(loop.messages)).not.toContain(NOTICE)
     expect(JSON.stringify(loadRawMessages('r1', 'default', ws))).not.toContain(NOTICE)
+  })
+
+  it('cut while the model is still thinking: thinking on screen is not a reply, so the notice shows', async () => {
+    const loop = new ScriptedLoop([{ hang: '', thinking: 'let me look at slide 38' }])
+    const events = session('r1', loop)
+    await subscribe('r1')
+    const run = sm.runSession('r1', 'go')
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'thinking_delta')).toBe(true))
+    esc('r1')
+    await run
+
+    expect(notices(events)).toHaveLength(1)
+    expect(uiRows('r1').at(-1)).toBe(`system:${NOTICE}`)
+    expect(JSON.stringify(loop.messages)).not.toContain(NOTICE)
   })
 
   it('the prod case — the queued message was just drained into a new turn: the notice lands after what the turn before showed', async () => {
