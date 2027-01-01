@@ -1,13 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Plus, Zap } from 'lucide-react'
-import { cn } from '@/shared/utils'
 import { useT } from '@/shared/i18n'
-import type { RowMenuGestures } from '@/shared/components/vertical-tab-list'
+import { StripButton, StripTab, TabScroller, TabStrip, type StripTabProps } from '@/shared/components/tab-strip'
 import type { ChatStoreApi } from './chat-store'
 import { useContextMenuGesture, type OpenMenu } from './session-context-menu'
-import type { SessionGroup, SessionStatus } from './session-groups'
+import type { SessionGroup } from './session-groups'
 import {
   groupTooltip, SessionStatusDot, STATUS_LABEL_KEY, useGroupStatus, useSessionListView, useSessionStatus,
   type SessionSidebarProps,
@@ -27,7 +26,6 @@ export function SessionTabStrip(props: SessionSidebarProps) {
   const { list, menu, sentinelRef, ...view } = useSessionListView({ ...props, onSelect: (id) => { setListOpen(false); onSelect(id) } })
   const { items, isDraft } = view
   const rootRef = useRef<HTMLDivElement>(null)
-  const scrollerRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
   /** Run group the dropdown was opened for, scrolled to once it is on screen. */
   const focusGroupRef = useRef<string | null>(null)
@@ -35,24 +33,6 @@ export function SessionTabStrip(props: SessionSidebarProps) {
   const activeIndex = items.findIndex((item) => item.kind === 'session'
     ? item.session.id === currentSessionId
     : item.group.sessions.some((s) => s.id === currentSessionId))
-
-  // Keep the current session's tab in view: on a switch, when the list moves
-  // it, and when the strip itself resizes (the observer also fires on attach,
-  // and when a hidden chat pane comes back on screen).
-  useEffect(() => {
-    const scroller = scrollerRef.current
-    if (!scroller || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => {
-      const tab = scroller.querySelector('[aria-selected="true"]')
-      if (!tab) return
-      const box = scroller.getBoundingClientRect()
-      const rect = tab.getBoundingClientRect()
-      if (rect.left < box.left) scroller.scrollLeft -= box.left - rect.left
-      else if (rect.right > box.right) scroller.scrollLeft += rect.right - box.right
-    })
-    ro.observe(scroller)
-    return () => ro.disconnect()
-  }, [currentSessionId, activeIndex])
 
   useEffect(() => {
     const dropdown = dropdownRef.current
@@ -85,9 +65,8 @@ export function SessionTabStrip(props: SessionSidebarProps) {
     setListOpen(true)
   }
 
-  const iconButton = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]'
   return (
-    <div
+    <TabStrip
       ref={rootRef}
       data-ui="session-tabs"
       onKeyDown={(e) => {
@@ -96,17 +75,9 @@ export function SessionTabStrip(props: SessionSidebarProps) {
         e.stopPropagation()
         setListOpen(false)
       }}
-      className="relative flex h-9 shrink-0 items-center gap-1 border-b border-[var(--border)] px-1.5"
     >
-      <div
-        ref={scrollerRef}
-        role="tablist"
-        aria-label={t('chat.sessions.title')}
-        // A plain mouse wheel has no sideways axis.
-        onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY }}
-        className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {isDraft && <StripTab label={t('chat.tabs.newSession')} status="idle" active onActivate={() => {}} />}
+      <TabScroller label={t('chat.sessions.title')} activeId={currentSessionId} activeIndex={activeIndex}>
+        {isDraft && <StripTab label={t('chat.tabs.newSession')} active onActivate={() => {}} />}
         {items.map((item) => {
           if (item.kind === 'group') {
             return (
@@ -137,22 +108,15 @@ export function SessionTabStrip(props: SessionSidebarProps) {
           )
         })}
         {props.hasMore && <div ref={sentinelRef} className="h-px w-px shrink-0" />}
-      </div>
+      </TabScroller>
       {onNew && (
-        <button type="button" onClick={() => { setListOpen(false); onNew() }} title={t('chat.sessions.new')} aria-label={t('chat.sessions.new')} className={iconButton}>
+        <StripButton onClick={() => { setListOpen(false); onNew() }} label={t('chat.sessions.new')}>
           <Plus className="h-3.5 w-3.5" />
-        </button>
+        </StripButton>
       )}
-      <button
-        type="button"
-        onClick={() => setListOpen(!listOpen)}
-        title={t('chat.sessions.all')}
-        aria-label={t('chat.sessions.all')}
-        aria-expanded={listOpen}
-        className={cn(iconButton, listOpen && 'bg-[var(--secondary)] text-[var(--foreground)]')}
-      >
+      <StripButton onClick={() => setListOpen(!listOpen)} label={t('chat.sessions.all')} aria-expanded={listOpen} pressed={listOpen}>
         <ChevronDown className="h-3.5 w-3.5" />
-      </button>
+      </StripButton>
       {listOpen && (
         <div
           ref={dropdownRef}
@@ -164,44 +128,12 @@ export function SessionTabStrip(props: SessionSidebarProps) {
         </div>
       )}
       {menu}
-    </div>
-  )
-}
-
-interface StripTabProps {
-  label: ReactNode
-  icon?: ReactNode
-  tooltip?: string
-  status: SessionStatus
-  active: boolean
-  onActivate: () => void
-  menuGestures?: RowMenuGestures
-}
-
-function StripTab({ label, icon, tooltip, status, active, onActivate, menuGestures }: StripTabProps) {
-  return (
-    <div
-      {...menuGestures}
-      role="tab"
-      onClick={onActivate}
-      title={tooltip}
-      aria-selected={active}
-      className={cn(
-        'flex h-7 max-w-[160px] shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-md px-2 text-[11px] transition-colors',
-        active
-          ? 'bg-[var(--secondary)] text-[var(--foreground)]'
-          : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)]/50 hover:text-[var(--foreground)]',
-      )}
-    >
-      <SessionStatusDot status={status} />
-      {icon}
-      <span className="min-w-0 truncate">{label}</span>
-    </div>
+    </TabStrip>
   )
 }
 
 /** Components of their own because each subscribes to its tab's store(s). */
-function SessionTab({ store, unread, tooltip, onMenu, ...tab }: Omit<StripTabProps, 'status' | 'menuGestures'> & {
+function SessionTab({ store, unread, tooltip, onMenu, ...tab }: Omit<StripTabProps, 'lead' | 'menuGestures'> & {
   store?: ChatStoreApi
   unread: boolean
   onMenu?: OpenMenu
@@ -209,7 +141,7 @@ function SessionTab({ store, unread, tooltip, onMenu, ...tab }: Omit<StripTabPro
   const t = useT()
   const status = useSessionStatus(store, unread)
   const menuGestures = useContextMenuGesture((x, y, returnFocus) => onMenu?.(x, y, returnFocus))
-  return <StripTab {...tab} status={status} menuGestures={onMenu && menuGestures} tooltip={`${tooltip} · ${t(STATUS_LABEL_KEY[status])}`} />
+  return <StripTab {...tab} lead={<SessionStatusDot status={status} />} menuGestures={onMenu && menuGestures} tooltip={`${tooltip} · ${t(STATUS_LABEL_KEY[status])}`} />
 }
 
 function GroupTab({ group, active, stores, unread, onActivate }: {
@@ -226,7 +158,7 @@ function GroupTab({ group, active, stores, unread, onActivate }: {
       label={`${group.label} (${group.sessions.length})`}
       icon={<Zap className="h-3 w-3 shrink-0" />}
       tooltip={groupTooltip(t, group, status)}
-      status={status}
+      lead={<SessionStatusDot status={status} />}
       active={active}
       onActivate={onActivate}
     />

@@ -7,9 +7,12 @@ import { wsClient } from '@/shared/ws-client'
 import { useProjectStore } from '@/shared/stores/project-store'
 import { useEditorStore } from '@/shared/stores/editor-store'
 import { useTheme, type Theme } from '@/shared/theme'
-import { Terminal as TerminalIcon } from 'lucide-react'
+import { Plus, Terminal as TerminalIcon } from 'lucide-react'
 import { useT } from '@/shared/i18n'
+import { useIsMobile } from '@/shared/use-is-mobile'
+import { cn } from '@/shared/utils'
 import { ResizableSidebar } from '@/shared/components/resizable-sidebar'
+import { StripButton, StripTab, TabScroller, TabStrip } from '@/shared/components/tab-strip'
 import { VerticalTabAdd, VerticalTabRow, VerticalTabSquare } from '@/shared/components/vertical-tab-list'
 import { IS_MAC, terminalClipboardKey } from './terminal-clipboard'
 import { TerminalContextMenu } from './terminal-context-menu'
@@ -481,53 +484,82 @@ export function TerminalPanel({ headerless, onActiveNameChange }: TerminalPanelP
     })
   }, [createTerminal])
 
+  // Same rule as the chat's session list: tabs on top in three columns, else
+  // the right sidebar.
+  const isMobile = useIsMobile()
+  const listOnTop = useEditorStore((s) => s.explorerLayout === 'columns') && !isMobile
+
   return (
     // Wrapper matches each xterm palette's `background`, which is pinned to
     // the theme's --background — no seam around the canvas.
-    <div data-ui="chat" className="flex h-full min-h-0 bg-[var(--background)]">
-      {/* Terminal host — main area */}
+    <div data-ui="chat" className={cn('flex h-full min-h-0 bg-[var(--background)]', listOnTop && 'flex-col')}>
+      {listOnTop && (
+        <TabStrip data-ui="terminal-tabs">
+          <TabScroller label={t('terminal.list.title')} activeId={activeId} activeIndex={tabs.findIndex((tab) => tab.id === activeId)}>
+            {tabs.map((tab) => (
+              <StripTab
+                key={tab.id}
+                icon={<TerminalIcon className="h-3 w-3 shrink-0" />}
+                label={tab.name}
+                tooltip={tab.name}
+                active={tab.id === activeId}
+                onActivate={() => switchTo(tab.id)}
+                onClose={tabs.length > 1 ? () => closeTerminal(tab.id) : undefined}
+                closeLabel={t('terminal.list.close')}
+              />
+            ))}
+          </TabScroller>
+          <StripButton onClick={() => createTerminal()} label={t('terminal.list.new')}>
+            <Plus className="h-3.5 w-3.5" />
+          </StripButton>
+        </TabStrip>
+      )}
+      {/* Terminal host — main area. The xterm containers are appended to it by
+          hand, so it must stay this same node in both layouts. */}
       <div ref={hostRef} data-ui="card" className="relative min-h-0 flex-1 overflow-hidden" />
       {menu && <TerminalContextMenu x={menu.x} y={menu.y} term={menu.term} onClose={closeMenu} />}
 
       {/* Right sidebar — terminal list (collapsible, drag to resize) */}
-      <ResizableSidebar
-        openKey="halo_terminal_sidebar_open"
-        widthKey="halo_terminal_sidebar_width"
-        defaultWidth={160}
-        title={t('terminal.list.title')}
-        collapsedContent={
-          <>
-            <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto py-1">
-              {tabs.map((tab) => (
-                <VerticalTabSquare
-                  key={tab.id}
-                  icon={<TerminalIcon className="h-3.5 w-3.5" />}
-                  tooltip={tab.name}
-                  active={tab.id === activeId}
-                  onActivate={() => switchTo(tab.id)}
-                />
-              ))}
-            </div>
-            <VerticalTabAdd collapsed onClick={() => createTerminal()} label={t('terminal.list.new')} />
-          </>
-        }
-      >
-        <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
-          {tabs.map((tab) => (
-            <VerticalTabRow
-              key={tab.id}
-              icon={<TerminalIcon className="h-3 w-3" />}
-              label={tab.name}
-              tooltip={tab.name}
-              active={tab.id === activeId}
-              onActivate={() => switchTo(tab.id)}
-              onClose={tabs.length > 1 ? () => closeTerminal(tab.id) : undefined}
-              closeLabel={t('terminal.list.close')}
-            />
-          ))}
-        </div>
-        <VerticalTabAdd onClick={() => createTerminal()} label={t('terminal.list.new')} />
-      </ResizableSidebar>
+      {!listOnTop && (
+        <ResizableSidebar
+          openKey="halo_terminal_sidebar_open"
+          widthKey="halo_terminal_sidebar_width"
+          defaultWidth={160}
+          title={t('terminal.list.title')}
+          collapsedContent={
+            <>
+              <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto py-1">
+                {tabs.map((tab) => (
+                  <VerticalTabSquare
+                    key={tab.id}
+                    icon={<TerminalIcon className="h-3.5 w-3.5" />}
+                    tooltip={tab.name}
+                    active={tab.id === activeId}
+                    onActivate={() => switchTo(tab.id)}
+                  />
+                ))}
+              </div>
+              <VerticalTabAdd collapsed onClick={() => createTerminal()} label={t('terminal.list.new')} />
+            </>
+          }
+        >
+          <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
+            {tabs.map((tab) => (
+              <VerticalTabRow
+                key={tab.id}
+                icon={<TerminalIcon className="h-3 w-3" />}
+                label={tab.name}
+                tooltip={tab.name}
+                active={tab.id === activeId}
+                onActivate={() => switchTo(tab.id)}
+                onClose={tabs.length > 1 ? () => closeTerminal(tab.id) : undefined}
+                closeLabel={t('terminal.list.close')}
+              />
+            ))}
+          </div>
+          <VerticalTabAdd onClick={() => createTerminal()} label={t('terminal.list.new')} />
+        </ResizableSidebar>
+      )}
     </div>
   )
 }
