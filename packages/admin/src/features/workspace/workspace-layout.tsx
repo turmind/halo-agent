@@ -874,6 +874,10 @@ function ExplorerMainArea({ projectId, showBottom, bottomSlotRef }: { projectId:
   // One PanelGroup for both layouts — only its direction flips, so the canvas
   // and the chat / terminal slot never remount. Hence no `autoSaveId`: the
   // library loads a saved split on mount only, so each layout's is kept here.
+  // Three columns read file tree | chat | canvas with the DOM order unchanged
+  // (moving an iframe's node reloads it): the group runs right-to-left, which
+  // the library also applies to dragging and arrow keys, and each panel's
+  // content is set back to left-to-right.
   useLayoutEffect(() => {
     groupRef.current?.setLayout(moved ? [0, 100] : showBottom ? readExplorerSplit(layout) : [100, 0])
   }, [showBottom, layout, moved])
@@ -884,18 +888,20 @@ function ExplorerMainArea({ projectId, showBottom, bottomSlotRef }: { projectId:
     <PanelGroup
       ref={groupRef}
       direction={columns ? 'horizontal' : 'vertical'}
+      style={{ direction: columns ? 'rtl' : 'ltr' }}
       className="h-full"
     >
-      <Panel defaultSize={initialSplit[0]} minSize={moved ? 0 : 20} data-ui="dock">
+      <Panel defaultSize={initialSplit[0]} minSize={moved ? 0 : 20} style={{ direction: 'ltr' }} data-ui="dock">
         <EditorPanel projectId={projectId} mode="editor-only" host={canvasHost} />
       </Panel>
-      <PanelResizeHandle data-ui="gap" disabled={moved} onDragging={(on) => { if (!on) saveSplit() }} onKeyUp={saveSplit} className={cn(
+      {/* Keyed: the handle reads the group's text direction only as it mounts. */}
+      <PanelResizeHandle key={layout} data-ui="gap" disabled={moved} onDragging={(on) => { if (!on) saveSplit() }} onKeyUp={saveSplit} className={cn(
         'bg-[var(--border)] hover:bg-[var(--primary)] transition-colors',
         columns ? 'w-px hover:w-1' : 'h-px hover:h-1',
         !showBottom && 'pointer-events-none opacity-0',
         moved && 'hidden',
       )} />
-      <Panel defaultSize={initialSplit[1]} minSize={0} collapsible data-ui="dock">
+      <Panel defaultSize={initialSplit[1]} minSize={0} collapsible style={{ direction: 'ltr' }} data-ui="dock">
         <div ref={bottomSlotRef} className={cn('h-full', !showBottom && 'hidden')} />
       </Panel>
     </PanelGroup>

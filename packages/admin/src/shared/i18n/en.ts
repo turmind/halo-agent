@@ -544,7 +544,7 @@ export const en: Record<string, string> = {
   'mobile.loadMore': 'Load more',
   'bottom.splitView': 'Split view',
   'bottom.singleView': 'Single view',
-  'bottom.columnsLayout': 'Chat beside the canvas (three columns)',
+  'bottom.columnsLayout': 'Chat between the files and the canvas (three columns)',
   'bottom.rowsLayout': 'Chat below the canvas',
   'canvasWindow.open': 'Move the canvas to another window ({key})',
   'canvasWindow.return': 'Bring the canvas back ({key})',

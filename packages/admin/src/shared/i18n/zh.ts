@@ -544,7 +544,7 @@ export const zh: Record<string, string> = {
   'mobile.loadMore': '加载更多',
   'bottom.splitView': '分屏',
   'bottom.singleView': '单窗口',
-  'bottom.columnsLayout': '左中右布局（对话在画布右侧）',
+  'bottom.columnsLayout': '左中右布局（对话在中间）',
   'bottom.rowsLayout': '上下布局（对话在画布下方）',
   'canvasWindow.open': '把画布移到另一个窗口（{key}）',
   'canvasWindow.return': '收回画布（{key}）',

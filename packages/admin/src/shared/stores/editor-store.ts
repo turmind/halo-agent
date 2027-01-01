@@ -62,7 +62,8 @@ interface FileBuffer {
  *  against `buffers`. */
 export type EditorTab = EditorBuffer
 
-/** Explorer layout: `rows` = chat / terminal below the canvas, `columns` = to its right. */
+/** Explorer layout: `rows` = chat / terminal below the canvas, `columns` = between the
+ *  file tree and the canvas. */
 export type ExplorerLayout = 'rows' | 'columns'
 
 /** A pane (editor group). Holds the ordered list of tabs (paths) it shows
