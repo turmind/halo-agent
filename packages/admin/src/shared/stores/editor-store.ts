@@ -62,6 +62,9 @@ interface FileBuffer {
  *  against `buffers`. */
 export type EditorTab = EditorBuffer
 
+/** Explorer layout: `rows` = chat / terminal below the canvas, `columns` = to its right. */
+export type ExplorerLayout = 'rows' | 'columns'
+
 /** A pane (editor group). Holds the ordered list of tabs (paths) it shows
  *  and which one is currently active in that pane. */
 export interface EditorGroup {
@@ -149,6 +152,9 @@ interface EditorStore {
   /** Chat and Terminal shown side by side (or stacked when narrow) instead of
    *  one tab at a time. Persisted in localStorage (`halo_bottom_split`). */
   bottomSplit: boolean
+  /** Where the docked chat / terminal panel sits. Persisted in localStorage
+   *  (`halo_explorer_layout`), for every workspace. */
+  explorerLayout: ExplorerLayout
   bottomFloatRect: { x: number; y: number; w: number; h: number }
   setBottomFloating(value: boolean): void
   setBottomMaximized(value: boolean): void
@@ -157,6 +163,7 @@ interface EditorStore {
   requestReveal(path: string, line: number, column?: number): void
   clearReveal(): void
   setBottomSplit(value: boolean): void
+  setExplorerLayout(value: ExplorerLayout): void
   setBottomFloatRect(rect: { x: number; y: number; w: number; h: number }): void
   selectedText: string | null
   selectedRange: { startLine: number; endLine: number } | null
@@ -316,6 +323,7 @@ export function createEditorStore() {
       bottomMaximized: typeof window !== 'undefined' && localStorage.getItem('halo_bottom_maximized') === 'true',
       pendingReveal: null,
       bottomSplit: typeof window !== 'undefined' && localStorage.getItem('halo_bottom_split') === 'true',
+      explorerLayout: typeof window !== 'undefined' && localStorage.getItem('halo_explorer_layout') === 'columns' ? 'columns' : 'rows',
       bottomFloatRect: (() => {
         if (typeof window === 'undefined') return { x: 0, y: 0, w: 480, h: 640 }
         const raw = sessionStorage.getItem('halo_bottom_float_rect')
@@ -720,6 +728,13 @@ export function createEditorStore() {
           localStorage.setItem('halo_bottom_split', String(value))
         }
         set({ bottomSplit: value })
+      },
+
+      setExplorerLayout(value) {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('halo_explorer_layout', value)
+        }
+        set({ explorerLayout: value })
       },
 
       setBottomFloatRect(rect) {

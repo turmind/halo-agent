@@ -28,6 +28,7 @@ import { useEditorStore } from '@/shared/stores/editor-store'
 import { loadFileTree } from '@/features/explorer/use-file-tree'
 import { addRecentWorkspace } from '@/features/explorer/use-recent-workspaces'
 import { migrateWorkspaceUiState } from './workspace-storage'
+import { readExplorerSplit, saveExplorerSplit } from './explorer-split'
 import { useGitDecorationsSync, useIsRepo } from '@/features/explorer/git-decorations'
 import { api } from '@/shared/api-client'
 import { getLanguageFromPath, cn, confirmAction } from '@/shared/utils'
@@ -827,35 +828,38 @@ function ExplorerRootPanelGroup({ showSidebar, sidebar, main, autoSaveId = 'halo
 
 /** Explorer's canvas + bottom panel. CanvasPanel stays mounted across tab switches and maximize
  *  toggles. The PanelGroup always renders; when the bottom panel is hidden, we collapse its Panel
- *  to 0 so the canvas takes the full height. */
+ *  to 0 so the canvas takes all of it. */
 function ExplorerMainArea({ projectId, showBottom, bottomSlotRef }: { projectId: string | null; showBottom: boolean; bottomSlotRef: (el: HTMLDivElement | null) => void }) {
   const groupRef = useRef<ImperativePanelGroupHandle | null>(null)
-  // Remember the last editor/bottom split so restoring it feels natural
-  const lastSplitRef = useRef<[number, number]>([65, 35])
+  const layout = useEditorStore((s) => s.explorerLayout)
+  const columns = layout === 'columns'
+  // The group reports its default sizes through onLayout as it mounts, so they
+  // have to be the saved ones already.
+  const [initialSplit] = useState(() => readExplorerSplit(layout))
 
-  useEffect(() => {
-    const group = groupRef.current
-    if (!group) return
-    if (showBottom) {
-      group.setLayout(lastSplitRef.current)
-    } else {
-      // Capture current split before collapsing, then give everything to the editor
-      const current = group.getLayout() as [number, number]
-      if (current[1] > 0) lastSplitRef.current = current
-      group.setLayout([100, 0])
-    }
-  }, [showBottom])
+  // One PanelGroup for both layouts — only its direction flips, so the canvas
+  // and the chat / terminal slot never remount. Hence no `autoSaveId`: the
+  // library loads a saved split on mount only, so each layout's is kept here.
+  useLayoutEffect(() => {
+    groupRef.current?.setLayout(showBottom ? readExplorerSplit(layout) : [100, 0])
+  }, [showBottom, layout])
 
   return (
-    <PanelGroup ref={groupRef} direction="vertical" autoSaveId="halo-v-editor" className="h-full">
-      <Panel defaultSize={65} minSize={20} data-ui="dock">
+    <PanelGroup
+      ref={groupRef}
+      direction={columns ? 'horizontal' : 'vertical'}
+      onLayout={(sizes) => saveExplorerSplit(layout, sizes)}
+      className="h-full"
+    >
+      <Panel defaultSize={initialSplit[0]} minSize={20} data-ui="dock">
         <EditorPanel projectId={projectId} mode="editor-only" />
       </Panel>
       <PanelResizeHandle data-ui="gap" className={cn(
-        'h-px bg-[var(--border)] hover:h-1 hover:bg-[var(--primary)] transition-colors',
+        'bg-[var(--border)] hover:bg-[var(--primary)] transition-colors',
+        columns ? 'w-px hover:w-1' : 'h-px hover:h-1',
         !showBottom && 'pointer-events-none opacity-0',
       )} />
-      <Panel defaultSize={35} minSize={0} collapsible data-ui="dock">
+      <Panel defaultSize={initialSplit[1]} minSize={0} collapsible data-ui="dock">
         <div ref={bottomSlotRef} className={cn('h-full', !showBottom && 'hidden')} />
       </Panel>
     </PanelGroup>

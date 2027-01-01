@@ -6,7 +6,8 @@ import { TerminalPanel } from '@/features/terminal/terminal-panel'
 import { wsClient } from '@/shared/ws-client'
 import { useEditorStore } from '@/shared/stores/editor-store'
 import { cn } from '@/shared/utils'
-import { Maximize2, Minimize2, PictureInPicture2, SquareSplitHorizontal, X } from 'lucide-react'
+import { useIsMobile } from '@/shared/use-is-mobile'
+import { Columns3, LayoutPanelLeft, Maximize2, Minimize2, PictureInPicture2, SquareSplitHorizontal, X } from 'lucide-react'
 import { useT } from '@/shared/i18n'
 
 type BottomTab = 'chat' | 'terminal'
@@ -51,6 +52,9 @@ export function BottomPanel({ floating = false, dragHandleRef }: BottomPanelProp
   const setBottomMaximized = useEditorStore((s) => s.setBottomMaximized)
   const split = useEditorStore((s) => s.bottomSplit)
   const setSplit = useEditorStore((s) => s.setBottomSplit)
+  const columns = useEditorStore((s) => s.explorerLayout === 'columns')
+  const setExplorerLayout = useEditorStore((s) => s.setExplorerLayout)
+  const isMobile = useIsMobile()
   // Lazy-mount the terminal: until the user clicks the Terminal tab (or
   // opens the split) we don't render TerminalPanel at all, which means no
   // PTY is spawned and no `terminal:start`/`terminal:reattach` traffic. Once
@@ -177,6 +181,17 @@ export function BottomPanel({ floating = false, dragHandleRef }: BottomPanelProp
           </div>
         )}
         <div className="flex-1" />
+        {/* Docked only: floating / maximized / phone have no place in either layout. */}
+        {!floating && !bottomMaximized && !isMobile && (
+          <button
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setExplorerLayout(columns ? 'rows' : 'columns')}
+            title={t(columns ? 'bottom.rowsLayout' : 'bottom.columnsLayout')}
+            className="rounded p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
+          >
+            {columns ? <LayoutPanelLeft className="h-3.5 w-3.5" /> : <Columns3 className="h-3.5 w-3.5" />}
+          </button>
+        )}
         <button
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => setSplit(!split)}

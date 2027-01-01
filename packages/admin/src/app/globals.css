@@ -458,6 +458,15 @@ body {
   background: var(--ui-side);
 }
 
+/* three-column layout: the same list as tabs on top of the chat */
+[data-ui-style] [data-ui="session-tabs"] {
+  border-bottom-color: transparent;
+  background: color-mix(in oklab, var(--ui-backdrop) 45%, var(--ui-surface));
+}
+
+/* --secondary all but vanishes on that tint in the light themes */
+[data-ui-style] [data-ui="session-tabs"] [role="tab"][aria-selected="true"] { background: var(--ui-nav-active); }
+
 /* card header / footer strips (page toolbars, detail headers, form footers):
    no hard rule, the card's own surface */
 [data-ui-style] [data-ui="strip"] { border-block-color: transparent; background: transparent; }

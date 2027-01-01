@@ -9,11 +9,14 @@ import { useArchiveStore, loadOlderArchive } from './archive-store'
 import { refreshGoal } from './goal-store'
 import { useChat } from '@/features/chat/use-chat'
 import { refreshCommands } from './slash-commands'
-import { useExplorerSessions, SessionSidebar } from './session-list'
+import { useExplorerSessions, SessionSidebar, type SessionSidebarProps } from './session-list'
+import { SessionTabStrip } from './session-tab-strip'
 import { useChatTabs, newTab, openTab, retryTabLoad, getTabView, saveTabView, type ChatTab } from './chat-tabs'
 import { Loader2, MessageSquare, Bot, Bug, ChevronDown } from 'lucide-react'
 import { useChatStore } from '@/features/chat/chat-store'
 import { useProjectStore } from '@/shared/stores/project-store'
+import { useEditorStore } from '@/shared/stores/editor-store'
+import { useIsMobile } from '@/shared/use-is-mobile'
 import { useAgentBus } from '@/shared/agent-bus'
 import { useSkillBus } from '@/shared/skill-bus'
 import { isMainConversationMessage, type ChatMessage } from '@/shared/types'
@@ -198,10 +201,26 @@ export function ChatPanel({ onTitleChange }: {
     [messages, debugMode],
   )
 
+  // The list follows the chosen layout alone: tabs on top in three columns,
+  // else the right sidebar. A phone has its own list (MobileShell).
+  const isMobile = useIsMobile()
+  const listOnTop = useEditorStore((s) => s.explorerLayout === 'columns') && !isMobile
+  const listProps: SessionSidebarProps = {
+    sessions,
+    currentSessionId: sessionId,
+    onSelect: openTab,
+    onDelete: handleDeleteSession,
+    onNew: () => newTab(),
+    onLoadMore: loadMoreSessions,
+    hasMore: hasMoreSessions,
+    loadingMore: loadingMoreSessions,
+  }
+
   return (
     <div data-ui="chat" className="flex h-full min-h-0 bg-[var(--background)]">
       {/* Chat column — messages + composer */}
       <div data-ui="card" className="flex h-full min-w-0 flex-1 flex-col">
+        {listOnTop && <SessionTabStrip {...listProps} />}
         {/* Keyed by tab: only the tab on screen renders, and its scroll /
             render-window state starts from what it saved on its last show. */}
         {activeTab && (
@@ -243,17 +262,8 @@ export function ChatPanel({ onTitleChange }: {
         </div>
       </div>
 
-      {/* Right sidebar — session list (always mounted; collapsible) */}
-      <SessionSidebar
-        sessions={sessions}
-        currentSessionId={sessionId}
-        onSelect={openTab}
-        onDelete={handleDeleteSession}
-        onNew={() => newTab()}
-        onLoadMore={loadMoreSessions}
-        hasMore={hasMoreSessions}
-        loadingMore={loadingMoreSessions}
-      />
+      {/* Right sidebar — session list (collapsible) */}
+      {!listOnTop && <SessionSidebar {...listProps} />}
     </div>
   )
 }

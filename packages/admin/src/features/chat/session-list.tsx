@@ -88,7 +88,7 @@ export const useSessionGroupsOpen = create<{ open: Set<string>; toggle: (key: st
   },
 }))
 
-interface SessionSidebarProps {
+export interface SessionSidebarProps {
   sessions: SessionMeta[]
   /** null = a draft tab is on screen → "New session" row on top. */
   currentSessionId: string | null
@@ -102,7 +102,7 @@ interface SessionSidebarProps {
 
 /** Titles of the sessions the list holds right now — the finish
  *  notification (workspace-layout) names the session from here instead of
- *  keeping a list of its own. Mirrored by SessionSidebar. */
+ *  keeping a list of its own. Mirrored by useSessionListView. */
 const listedTitles = new Map<string, string>()
 
 export function listedSessionTitle(sessionId: string): string | undefined {
@@ -113,22 +113,13 @@ export function listedSessionTitle(sessionId: string): string | undefined {
 const SIDEBAR_OPEN_KEY = 'halo_session_sidebar_open'
 const SIDEBAR_WIDTH_KEY = 'halo_session_sidebar_width'
 
-/**
- * Right sidebar of the explorer chat panel: the workspace's root sessions as
- * Chrome-style vertical tabs — every session is open, a click shows it, and
- * a right-click (long-press on touch) opens Rename / Delete; rows carry no
- * hover buttons (there is no close). One line per row (🎯 + title; count / time /
- * model in the tooltip), a "New session" row on top while a draft is on
- * screen, and a column of initials when collapsed. Collapse / resize via
- * ResizableSidebar (shared with the terminal list). Inline rename interaction
- * mirrors agent-sessions-sidebar.
- */
-export function SessionSidebar({
+/** State and pieces shared by the two places the list shows up: the right
+ *  sidebar (SessionSidebar) and the tabs above the chat (SessionTabStrip). */
+export function useSessionListView({
   sessions,
   currentSessionId,
   onSelect,
   onDelete,
-  onNew,
   onLoadMore,
   hasMore = false,
   loadingMore = false,
@@ -245,41 +236,119 @@ export function SessionSidebar({
   // collapsed square's tip detail; the state text is appended by each.
   const statsOf = (s: SessionMeta) => `${t('chat.sessions.msgs', { n: s.exchangeCount })} · ${formatRelativeTime(s.updatedAt, t)}`
 
+  const tooltipOf = (s: SessionMeta) => {
+    const model = typeof s.agentSnapshot?.model === 'string' ? ` · ${s.agentSnapshot.model.split('.').pop()}` : ''
+    return `${titleOf(s)}\n${statsOf(s)}${model}`
+  }
+
+  const renameInput = (id: string) => (
+    <input
+      autoFocus
+      value={editingTitle}
+      onChange={(e) => setEditingTitle(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); void commitRename(id) }
+        else if (e.key === 'Escape') { e.preventDefault(); cancelRename() }
+      }}
+      onBlur={() => commitRename(id)}
+      className="w-full rounded border border-[var(--border)] bg-[var(--background)] px-1 py-0.5 text-[11px] text-[var(--foreground)] outline-none focus:border-blue-500"
+    />
+  )
+
+  const labelOf = (s: SessionMeta) => (
+    <>
+      {goalModeEnabled && s.goalSessionId && <span title="Goal-bound worker session" className="mr-1">🎯</span>}
+      {titleOf(s)}
+    </>
+  )
+
+  const openMenu = (session: SessionMeta): OpenMenu => (x, y, returnFocus) => setMenu({ session, x, y, returnFocus })
+
   const renderRow = (s: SessionMeta) => {
     const editing = editingId === s.id
-    const model = typeof s.agentSnapshot?.model === 'string' ? ` · ${s.agentSnapshot.model.split('.').pop()}` : ''
     return (
       <SessionRow
         key={s.id}
         store={tabBySession.get(s.id)?.store}
         unread={unreadOf(s)}
-        tooltip={`${titleOf(s)}\n${statsOf(s)}${model}`}
+        tooltip={tooltipOf(s)}
         active={currentSessionId === s.id}
         onActivate={() => onSelect(s.id)}
         // None while editing: right-click in the input keeps its native edit menu.
-        onMenu={editing ? undefined : (x, y, returnFocus) => setMenu({ session: s, x, y, returnFocus })}
-        label={editing ? (
-          <input
-            autoFocus
-            value={editingTitle}
-            onChange={(e) => setEditingTitle(e.target.value)}
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); void commitRename(s.id) }
-              else if (e.key === 'Escape') { e.preventDefault(); cancelRename() }
-            }}
-            onBlur={() => commitRename(s.id)}
-            className="w-full rounded border border-[var(--border)] bg-[var(--background)] px-1 py-0.5 text-[11px] text-[var(--foreground)] outline-none focus:border-blue-500"
-          />
-        ) : (
-          <>
-            {goalModeEnabled && s.goalSessionId && <span title="Goal-bound worker session" className="mr-1">🎯</span>}
-            {titleOf(s)}
-          </>
-        )}
+        onMenu={editing ? undefined : openMenu(s)}
+        label={editing ? renameInput(s.id) : labelOf(s)}
       />
     )
   }
+
+  const list = (
+    <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
+      {isDraft && (
+        <VerticalTabRow
+          lead={null}
+          label={t('chat.tabs.newSession')}
+          active
+          onActivate={() => {}}
+        />
+      )}
+      {sessions.length === 0 ? (
+        <div className="px-3 py-4 text-center text-[10px] text-[var(--muted-foreground)]">
+          No sessions yet
+        </div>
+      ) : (
+        items.map((item) => {
+          if (item.kind === 'session') return renderRow(item.session)
+          const g = groupProps(item.group)
+          return (
+            <div key={g.group.key} data-group={g.group.key} className="flex flex-col gap-0.5">
+              <GroupRow {...g} />
+              {/* Indented by the header's chevron cell + gap, so the run titles line up with its label. */}
+              {g.open && <div className="flex flex-col gap-0.5 pl-[22px]">{g.group.sessions.map(renderRow)}</div>}
+            </div>
+          )
+        })
+      )}
+      {hasMore && (
+        <div ref={sentinelRef} className="flex items-center justify-center py-2 text-[9px] text-[var(--muted-foreground)]">
+          {loadingMore ? (
+            <><Loader2 className="h-2.5 w-2.5 animate-spin mr-1" /> Loading…</>
+          ) : (
+            <span className="opacity-50">scroll for more</span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+
+  const menuNode = menu && (
+    <SessionContextMenu
+      x={menu.x}
+      y={menu.y}
+      returnFocus={menu.returnFocus}
+      onRename={(e) => startRename(e, menu.session)}
+      onDelete={(e) => { void onDelete(menu.session.id, e) }}
+      onClose={closeMenu}
+    />
+  )
+
+  return { items, isDraft, list, menu: menuNode, editingId, renameInput, labelOf, tooltipOf, openMenu, groupProps, groupStores, openGroups, toggleGroup, sentinelRef, tabBySession, unreadOf, titleOf, statsOf }
+}
+
+/**
+ * Right sidebar of the explorer chat panel: the workspace's root sessions as
+ * Chrome-style vertical tabs — every session is open, a click shows it, and
+ * a right-click (long-press on touch) opens Rename / Delete; rows carry no
+ * hover buttons (there is no close). One line per row (🎯 + title; count / time /
+ * model in the tooltip), a "New session" row on top while a draft is on
+ * screen, and a column of initials when collapsed. Collapse / resize via
+ * ResizableSidebar (shared with the terminal list). Inline rename interaction
+ * mirrors agent-sessions-sidebar.
+ */
+export function SessionSidebar(props: SessionSidebarProps) {
+  const t = useT()
+  const { onNew, onSelect, currentSessionId } = props
+  const { items, isDraft, list, menu, groupProps, tabBySession, unreadOf, titleOf, statsOf } = useSessionListView(props)
 
   const renderSquare = (s: SessionMeta) => (
     <SessionSquare
@@ -326,53 +395,9 @@ export function SessionSidebar({
       title={t('chat.sessions.title')}
       collapsedContent={collapsed}
     >
-      <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
-        {isDraft && (
-          <VerticalTabRow
-            lead={null}
-            label={t('chat.tabs.newSession')}
-            active
-            onActivate={() => {}}
-          />
-        )}
-        {sessions.length === 0 ? (
-          <div className="px-3 py-4 text-center text-[10px] text-[var(--muted-foreground)]">
-            No sessions yet
-          </div>
-        ) : (
-          items.map((item) => {
-            if (item.kind === 'session') return renderRow(item.session)
-            const g = groupProps(item.group)
-            return (
-              <div key={g.group.key} className="flex flex-col gap-0.5">
-                <GroupRow {...g} />
-                {/* Indented by the header's chevron cell + gap, so the run titles line up with its label. */}
-                {g.open && <div className="flex flex-col gap-0.5 pl-[22px]">{g.group.sessions.map(renderRow)}</div>}
-              </div>
-            )
-          })
-        )}
-        {hasMore && (
-          <div ref={sentinelRef} className="flex items-center justify-center py-2 text-[9px] text-[var(--muted-foreground)]">
-            {loadingMore ? (
-              <><Loader2 className="h-2.5 w-2.5 animate-spin mr-1" /> Loading…</>
-            ) : (
-              <span className="opacity-50">scroll for more</span>
-            )}
-          </div>
-        )}
-      </div>
+      {list}
       {onNew && <VerticalTabAdd onClick={onNew} label={t('chat.sessions.new')} />}
-      {menu && (
-        <SessionContextMenu
-          x={menu.x}
-          y={menu.y}
-          returnFocus={menu.returnFocus}
-          onRename={(e) => startRename(e, menu.session)}
-          onDelete={(e) => { void onDelete(menu.session.id, e) }}
-          onClose={closeMenu}
-        />
-      )}
+      {menu}
     </ResizableSidebar>
   )
 }
@@ -386,14 +411,14 @@ function useSessionBusy(store: ChatStoreApi | undefined): boolean {
 }
 
 /** busy (a loaded tab streams) wins over unread, unread over idle. */
-function useSessionStatus(store: ChatStoreApi | undefined, unread: boolean): SessionStatus {
+export function useSessionStatus(store: ChatStoreApi | undefined, unread: boolean): SessionStatus {
   const busy = useSessionBusy(store)
   return sessionStatus([{ busy, unread }])
 }
 
 /** A run group's status: its sessions' loaded tabs, the same rule as a row —
  *  busy while any of them streams, else unread when any has unseen output. */
-function useGroupStatus(stores: ChatStoreApi[], unread: boolean): SessionStatus {
+export function useGroupStatus(stores: ChatStoreApi[], unread: boolean): SessionStatus {
   const subscribe = useCallback((cb: () => void) => {
     const offs = stores.map((s) => s.subscribe(cb))
     return () => { for (const off of offs) off() }
@@ -414,7 +439,7 @@ interface GroupProps {
   onToggle: () => void
 }
 
-function groupTooltip(t: ReturnType<typeof useT>, group: SessionGroup, status: SessionStatus): string {
+export function groupTooltip(t: ReturnType<typeof useT>, group: SessionGroup, status: SessionStatus): string {
   return `${t('chat.sessions.cronGroup', { label: group.label, count: group.sessions.length })} · ${t(STATUS_LABEL_KEY[status])}`
 }
 
@@ -464,14 +489,14 @@ function GroupSquare({ group, active, stores, unread, onToggle }: GroupProps) {
   )
 }
 
-const STATUS_LABEL_KEY = { busy: 'status.busy', unread: 'chat.tabs.unread', idle: 'status.idle' } as const
+export const STATUS_LABEL_KEY = { busy: 'status.busy', unread: 'chat.tabs.unread', idle: 'status.idle' } as const
 
 /** A 7px dot: busy (amber, breathing) / unread (blue); idle draws nothing —
  *  it is the norm. In a row it fills the fixed lead cell, so a state change
  *  never reflows the label; `corner` pins it to a collapsed square's top-right
  *  with a ring of the list's own colour. Decorative: the state text lives in
  *  the tooltip / tip. */
-function SessionStatusDot({ status, corner = false }: { status: SessionStatus; corner?: boolean }) {
+export function SessionStatusDot({ status, corner = false }: { status: SessionStatus; corner?: boolean }) {
   if (status === 'idle') return null
   return (
     <span
