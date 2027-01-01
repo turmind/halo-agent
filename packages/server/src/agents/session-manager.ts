@@ -27,7 +27,7 @@ import { agentSessions } from '../db/schema.js'
 import { eq, and, isNull, isNotNull } from 'drizzle-orm'
 import { buildSessionTools, buildContinueTaskTool } from './session-tools.js'
 import { GOAL_AGENT_ID, deliverGoalRound, sweepActiveGoals, buildGoalTools, dissolveGoalBindingsFor } from './goal-mode.js'
-import { deliverRelayReport, deliverRelayInterim, readReplyTo, listActiveChildren, buildRelayTools, RELAY_CHANNEL_PREFIX, A2A_CHANNEL_PREFIX, cancelOwedForSession } from './relay.js'
+import { deliverRelayReport, deliverRelayInterim, readReplyTo, forgetReportedCaller, listActiveChildren, buildRelayTools, RELAY_CHANNEL_PREFIX, A2A_CHANNEL_PREFIX, cancelOwedForSession } from './relay.js'
 import { sweepInterruptedRuns } from './run-ledger.js'
 import { resolveWorkingDir as resolveWorkingDirIn } from './working-dir.js'
 import { insertRunning, deleteRunning, setRunningNoEvo } from '../db/runs-db.js'
@@ -1400,9 +1400,12 @@ export class SessionManager implements SessionManagerInternals {
   }
 
   /** Returns the row's arrival stamp — pass it on to sendUserMessage /
-   *  enqueueUserMessage so the raw turn carries the same turn key. */
-  appendUserMessage(sessionId: string, text: string, opts?: { local?: boolean }): string {
+   *  enqueueUserMessage so the raw turn carries the same turn key. `human`:
+   *  a person typed it here — the session stops following up to a relay
+   *  caller it already reported to. */
+  appendUserMessage(sessionId: string, text: string, opts?: { local?: boolean; human?: boolean }): string {
     this.reloadIfWrittenElsewhere(this.findRootSessionId(sessionId))
+    if (opts?.human) forgetReportedCaller(this.db, sessionId)
     return this.uiStore.appendUserMessage(sessionId, text, opts)
   }
 
@@ -2988,7 +2991,7 @@ export class SessionManager implements SessionManagerInternals {
    * new turn, busy / compacting → queued with a soft interrupt (merges into
    * the running turn). It takes no reply_to: the turn's reply goes to whoever
    * owns the session now (relay / A2A / an awaited cron run), else stays in
-   * it. The turn skips pre-compact evo (noEvo). A sub-session is woken like a
+   * it (the notify route then re-owes a relay caller: oweRelayFollowUp). The turn skips pre-compact evo (noEvo). A sub-session is woken like a
    * query_session target: stoppedAt cleared, and its turn end auto-reports to
    * its parent (tryReportToParent).
    */

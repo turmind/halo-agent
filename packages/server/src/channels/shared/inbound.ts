@@ -236,7 +236,7 @@ export async function deliverInbound<Route>(args: {
   bridge.ensureListener(sm, sessionId)
 
   const agentInput = `[channel: ${bridge.channel} | user: ${userTag}${threadTag ? ` | thread: ${threadTag}` : ''}]\n${agentText}`
-  const stamp = sm.appendUserMessage(sessionId, uiText)
+  const stamp = sm.appendUserMessage(sessionId, uiText, { human: true })
   sm.sendUserMessage(sessionId, agentInput, images?.length ? images : undefined, accessLevel, stamp).catch((err) => {
     console.log(`[${bridge.channel}] sendUserMessage ${sessionId}: ${String(err)}`)
   })

@@ -772,7 +772,7 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
       // Another socket can finish a resend during the awaits above. Keep this
       // check, append, dedup and human marker synchronous, before any execution.
       if (msg.clientMsgId && ackedChatIds.has(msg.clientMsgId)) { ackChat(msg); return }
-      const stamp = sm.appendUserMessage(sid, uiMessage, { local: true })
+      const stamp = sm.appendUserMessage(sid, uiMessage, { local: true, human: true })
       rememberChat(msg)
       deps.acceptAdminInput?.(path.resolve(projectPath), sid)
 

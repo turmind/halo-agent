@@ -276,7 +276,7 @@ export async function createHarness(opts: HarnessOptions): Promise<Harness> {
   let lastTurnError: string | null = null
 
   async function send(message: string, images?: Array<{ data: string; mimeType: string }>): Promise<'running' | 'queued'> {
-    const stamp = state.sm.appendUserMessage(state.sessionId, message)
+    const stamp = state.sm.appendUserMessage(state.sessionId, message, { human: true })
     return state.sm.sendUserMessage(state.sessionId, message, images, state.accessLevel, stamp)
   }
 
@@ -324,7 +324,7 @@ export async function createHarness(opts: HarnessOptions): Promise<Harness> {
       }
     })
 
-    const stamp = sm.appendUserMessage(sessionId, message)
+    const stamp = sm.appendUserMessage(sessionId, message, { human: true })
     await sm.sendUserMessage(sessionId, message, images, accessLevel, stamp)
 
     try {

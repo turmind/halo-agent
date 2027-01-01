@@ -387,7 +387,7 @@ export function createWebChannel(deps: {
         fullMessage += '\n\n' + savedPaths.map((p) => `[语音已保存: ${p}]`).join('\n')
       }
 
-      const stamp = sm.appendUserMessage(sessionId, fullMessage)
+      const stamp = sm.appendUserMessage(sessionId, fullMessage, { human: true })
       const channelPrefix = `[channel: web | account: ${account.accountId}]\n\n`
       const result = await sm.sendUserMessage(sessionId, channelPrefix + fullMessage, realImages.length > 0 ? realImages : undefined, accessLevel, stamp)
 

@@ -252,7 +252,7 @@ export async function execSkillCommand(
   // separately in the SSE / IM stream.
   const displayMessage = `[Skill activated: /${cmdName}]${args ? ` ${args}` : ''}`
   const agentMessage = `[Skill activated: /${cmdName}]\n\n${body}`
-  const stamp = sm.appendUserMessage(sessionId, displayMessage)
+  const stamp = sm.appendUserMessage(sessionId, displayMessage, { human: true })
   onAcceptedHumanInput?.(sessionId)
   sm.sendUserMessage(sessionId, agentMessage, undefined, undefined, stamp).catch(() => {})
   return 'ok'

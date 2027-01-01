@@ -9,6 +9,11 @@
  * `{ workspace, sessionId }` on T's row) + one hook at runSession's finally
  * (`deliverRelayReport`) + a small tool set (`buildRelayTools`). Everything is
  * in-process via the server's SessionManagerRegistry — no HTTP, no tokens.
+ *
+ * Once reported, the column keeps the caller as `{ reported: … }`: nothing is
+ * owed, but a `halo notify` that wakes T (a background job T left running)
+ * turns it back into a debt, so the real result is reported too. A new owner
+ * or a person writing in T ends that.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -42,8 +47,12 @@ export interface RelayRegistry { getOrCreate(workspacePath: string): RelayTarget
 /** `reply_to` = who this root owes its wrap-up: a relay caller session on this
  *  server, an inbound A2A task (plans/a2a.md §2), an AgentCore `/invocations`
  *  job (a2a/invocations.ts), or a cron run (cron/runner.ts) — same quiet gate,
- *  same interim doors, one column. */
-export type ReplyTo = { workspace: string; sessionId: string } | { a2a: string } | { invocation: string } | { cron: string }
+ *  same interim doors, one column. `followUp` = already reported once, owed
+ *  again since a `halo notify` woke the session (oweRelayFollowUp). */
+export type ReplyTo = { workspace: string; sessionId: string; followUp?: true } | { a2a: string } | { invocation: string } | { cron: string }
+/** The same column after a relay report went out: the caller is remembered,
+ *  nothing is owed. Its own key, so no reader can take it for a live pointer. */
+type ReportedTo = { reported: { workspace: string; sessionId: string } }
 
 /** The cron runner's end of a `{ cron: runId }` pointer. A door rather than an
  *  import: cron/runner.ts already imports this module (ReplyTo I/O). Set by the
@@ -81,16 +90,22 @@ export function getRelayRegistry(): RelayRegistry | null { return _registry }
 
 // ── Back-pointer I/O ─────────────────────────────────────────────────
 
-export function readReplyTo(db: HaloDb, sessionId: string): ReplyTo | null {
+function readColumn(db: HaloDb, sessionId: string): ReplyTo | ReportedTo | null {
   const row = db.select({ replyTo: agentSessions.replyTo })
     .from(agentSessions)
     .where(eq(agentSessions.id, sessionId))
     .get()
   if (!row?.replyTo) return null
-  try { return JSON.parse(row.replyTo) as ReplyTo } catch { return null }
+  try { return JSON.parse(row.replyTo) as ReplyTo | ReportedTo } catch { return null }
 }
 
-export function writeReplyTo(db: HaloDb, sessionId: string, to: ReplyTo): void {
+/** Who the session owes its wrap-up — null too once a relay report went out. */
+export function readReplyTo(db: HaloDb, sessionId: string): ReplyTo | null {
+  const to = readColumn(db, sessionId)
+  return to && !('reported' in to) ? to : null
+}
+
+export function writeReplyTo(db: HaloDb, sessionId: string, to: ReplyTo | ReportedTo): void {
   db.update(agentSessions)
     .set({ replyTo: JSON.stringify(to) })
     .where(eq(agentSessions.id, sessionId))
@@ -118,6 +133,25 @@ export function clearReplyTo(db: HaloDb, sessionId: string): void {
     .where(eq(agentSessions.id, sessionId))
     .run()
   _cronDoor?.released(sessionId)
+}
+
+/** `halo notify` woke this session (or a sub-session of its tree) and its root
+ *  owes nobody: owe the relay caller last reported to again, so the woken
+ *  turn's result reaches it. Call once the message is in (queued, or its turn
+ *  started) — earlier, the end of a turn already running would spend it. */
+export function oweRelayFollowUp(db: HaloDb, sessionId: string): void {
+  const rootId = sessionId.split('>')[0]
+  const to = readColumn(db, rootId)
+  if (to && 'reported' in to) writeReplyTo(db, rootId, { ...to.reported, followUp: true })
+}
+
+/** A person wrote in the session's tree: what it does next is theirs, not the
+ *  relay caller's. Only the remembered caller goes — a report still owed is
+ *  sent as before. */
+export function forgetReportedCaller(db: HaloDb, sessionId: string): void {
+  const rootId = sessionId.split('>')[0]
+  const to = readColumn(db, rootId)
+  if (to && 'reported' in to) clearReplyTo(db, rootId)
 }
 
 /** A session's still-running (non-stopped, non-archived) children, from the db
@@ -248,12 +282,13 @@ export async function deliverRelayReport(
     report = `[RELAY TARGET ABORTED: the last turn was terminated by an unrecoverable error, NOT completed. Error: ${session.turnError}. The text below is a partial trace — do not treat it as a finished result. ${next}]\n\n${report}`
   }
   const body = capReport(report, `relay_read("${host.workspaceRoot}", "${session.id}")`)
-  const header = `[Relay report · workspace ${host.workspaceRoot} · session ${session.id} · status: ${session.turnError ? 'aborted' : 'completed'}]`
+  const header = `[Relay report · workspace ${host.workspaceRoot} · session ${session.id} · status: ${session.turnError ? 'aborted' : 'completed'}${to.followUp ? ' · follow-up: woken by halo notify after its last report' : ''}]`
   const text = `${header}\n\n${body}`
 
-  // Clear BEFORE sending so a failure can't double-deliver on the next turn end;
-  // the secretary can always re-send.
-  clearReplyTo(db, session.id)
+  // Settle BEFORE sending so a failure can't double-deliver on the next turn end;
+  // the secretary can always re-send. The caller stays remembered for a notify.
+  writeReplyTo(db, session.id, { reported: { workspace: to.workspace, sessionId: to.sessionId } })
+  _cronDoor?.released(session.id)
   let caller: RelayTarget
   try { caller = registry.getOrCreate(to.workspace) }
   catch (err) { console.error(`[Relay] caller workspace ${to.workspace} unreachable: ${err instanceof Error ? err.message : String(err)}`); return }
@@ -332,7 +367,7 @@ const WORKSPACE_SESSION_PROPS = {
 export function buildRelayTools(host: RelayTarget, callerSessionId: string): ToolDef[] {
   const relaySend: ToolDef = {
     name: 'relay_send',
-    description: 'Dispatch a message to a root session on this server — in another workspace, or outside your own tree in this workspace. For sessions in your own tree, use query_session. Creates the session if `session_id` does not exist there (with `agent_id`, or the workspace\'s default agent). If the session is busy the message is queued and the current step is softly interrupted (finishes its current batch of tool calls, then reads your message) — use this for follow-ups and corrections too. Returns immediately; when the target\'s whole subtree finishes, its wrap-up is delivered to you as a `[Relay report · …]` message. If a busy target answers your message and then resumes the task it interrupted, that answer arrives first as a `[Relay interim report · …]` — the final report still follows. Do not poll — the report arrives on its own. Returns JSON with code 0 on success.',
+    description: 'Dispatch a message to a root session on this server — in another workspace, or outside your own tree in this workspace. For sessions in your own tree, use query_session. Creates the session if `session_id` does not exist there (with `agent_id`, or the workspace\'s default agent). If the session is busy the message is queued and the current step is softly interrupted (finishes its current batch of tool calls, then reads your message) — use this for follow-ups and corrections too. Returns immediately; when the target\'s whole subtree finishes, its wrap-up is delivered to you as a `[Relay report · …]` message. If a busy target answers your message and then resumes the task it interrupted, that answer arrives first as a `[Relay interim report · …]` — the final report still follows. If the target ends its turn with a background job still running, its report comes then; when the job wakes it with `halo notify` and it finishes, you get another `[Relay report · …]` marked `follow-up`. Do not poll — the report arrives on its own. Returns JSON with code 0 on success.',
     inputSchema: {
       type: 'object' as const,
       properties: {
