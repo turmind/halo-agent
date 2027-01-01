@@ -205,6 +205,59 @@ describe('recoverRuns — in-process runs', () => {
     await until(() => getRun('run-e1').status !== 'running' && !_inflight.has('cron-e1'))
   })
 
+  /** A finished run whose session a `halo notify` woke: the follow-up turn was
+   *  cut off. */
+  function followUpLeftover(runId: string, jobId: string, o: { status?: string; ledger?: boolean } = {}): void {
+    const at = Date.now() - 1000
+    db.insert(cronRuns).values({ id: runId, jobId, triggerKind: 'scheduled', status: o.status ?? 'succeeded', startedAt: at, completedAt: o.status === 'running' ? null : at, output: o.status === 'running' ? null : 'it is running', sessionId: jobId, workspacePath: ws }).run()
+    getWorkspaceDb(ws).db.insert(agentSessions).values({
+      id: jobId, parentId: null, agentId: 'default', agentName: 'default', description: '', createdAt: 1000, updatedAt: 1000,
+      replyTo: JSON.stringify({ cron: runId, jobId, followUp: true }),
+    }).run()
+    if (o.ledger !== false) insertRunning(ws, jobId)
+  }
+  const column = (sid: string) => JSON.parse(getWorkspaceDb(ws).db.select({ r: agentSessions.replyTo }).from(agentSessions).where(eq(agentSessions.id, sid)).get()!.r ?? 'null') as unknown
+
+  it('a follow-up turn cut off: resumed by the ledger nudge and pushed; not tracked as a run', async () => {
+    insertJob('cron-f')
+    followUpLeftover('run-f', 'cron-f')
+    const hh = boot()
+    let release!: () => void
+    hh.turns.push({ gate: new Promise<void>((r) => { release = r }), reply: 'the result' })
+    await recoverRuns()
+    expect(_runs.size).toBe(0)
+    expect(_inflight.size).toBe(0)
+    expect(column('cron-f')).toEqual({ cron: 'run-f', jobId: 'cron-f', followUp: true })
+    release()
+    await until(() => sent.length === 1)
+    await until(() => getRun('run-f').output === 'it is running\n\nthe result')
+    expect(sent).toEqual(['the result'])
+    expect(getRun('run-f').status).toBe('succeeded')
+    expect(column('cron-f')).toEqual({ reported: { cron: 'run-f', jobId: 'cron-f' } })
+  })
+
+  it('cut off while its run was still being pushed: that run is failed, not resumed; the follow-up is pushed', async () => {
+    insertJob('cron-f')
+    followUpLeftover('run-f', 'cron-f', { status: 'running' })
+    const hh = boot()
+    hh.turns.push({ reply: 'the result' })
+    await recoverRuns()
+    expect(_runs.size).toBe(0)
+    await until(() => sent.length === 1)
+    await until(() => getRun('run-f').output === 'the result')
+    expect(getRun('run-f')).toMatchObject({ status: 'failed', failureReason: 'interrupted by server restart' })
+  })
+
+  it('a follow-up nothing resumed: back to remembered, the session is not left owed; another server\'s is left alone', async () => {
+    insertJob('cron-f')
+    followUpLeftover('run-f', 'cron-f', { ledger: false })
+    followUpLeftover('run-o', 'cron-other', { ledger: false })
+    await recoverRuns()
+    expect(column('cron-f')).toEqual({ reported: { cron: 'run-f', jobId: 'cron-f' } })
+    expect(column('cron-other')).toEqual({ cron: 'run-o', jobId: 'cron-other', followUp: true })
+    expect(sent).toEqual([])
+  })
+
   it('startCronDaemon blocks every job with a running row synchronously, before any schedule is armed', async () => {
     insertJob('cron-b1')
     insertJob('cron-b2')

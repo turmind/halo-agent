@@ -14,6 +14,7 @@
  * owed, but a `halo notify` that wakes T (a background job T left running)
  * turns it back into a debt, so the real result is reported too. A new owner
  * or a person writing in T ends that.
+ * The same column and wake serve a cron run's targets (cron/runner.ts).
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -48,11 +49,16 @@ export interface RelayRegistry { getOrCreate(workspacePath: string): RelayTarget
  *  server, an inbound A2A task (plans/a2a.md §2), an AgentCore `/invocations`
  *  job (a2a/invocations.ts), or a cron run (cron/runner.ts) — same quiet gate,
  *  same interim doors, one column. `followUp` = already reported once, owed
- *  again since a `halo notify` woke the session (oweRelayFollowUp). */
-export type ReplyTo = { workspace: string; sessionId: string; followUp?: true } | { a2a: string } | { invocation: string } | { cron: string }
-/** The same column after a relay report went out: the caller is remembered,
- *  nothing is owed. Its own key, so no reader can take it for a live pointer. */
-type ReportedTo = { reported: { workspace: string; sessionId: string } }
+ *  again since a `halo notify` woke the session (oweFollowUp). */
+export type ReplyTo = { workspace: string; sessionId: string; followUp?: true } | { a2a: string } | { invocation: string } | CronPointer
+/** A follow-up's run has ended, and its row may be pruned: the job says whose
+ *  it is and where it goes. */
+export type CronPointer = { cron: string; followUp?: undefined } | CronFollowUp
+export type CronFollowUp = { cron: string; jobId: string; followUp: true }
+/** The same column after a relay report went out or a cron run finished: who
+ *  got it is remembered, nothing is owed. Its own key, so no reader can take
+ *  it for a live pointer. */
+type ReportedTo = { reported: { workspace: string; sessionId: string } | { cron: string; jobId: string } }
 
 /** The cron runner's end of a `{ cron: runId }` pointer. A door rather than an
  *  import: cron/runner.ts already imports this module (ReplyTo I/O). Set by the
@@ -60,11 +66,12 @@ type ReportedTo = { reported: { workspace: string; sessionId: string } }
  *  is not the same as owning the run: each call checks the run is in THIS
  *  process's cron.db (dev shares prod's workspace dbs, not its cron.db). */
 export interface CronRunDoor {
-  /** The run is a `running` row in this process's cron.db. */
-  owns(runId: string): boolean
-  /** Turn end with the subtree quiet: record the outcome, dispatch. Clears the
-   *  session's reply_to itself, in its synchronous part. */
-  finish(runId: string, db: HaloDb, session: { id: string; finalOutput: string; output: string; turnError: string | null; turnErrorKind: ModelErrorKind | null }): Promise<void>
+  /** The run is a `running` row in this process's cron.db — for a follow-up,
+   *  its job is a row there. */
+  owns(to: CronPointer): boolean
+  /** Turn end with the subtree quiet: record the outcome, dispatch. Settles the
+   *  session's reply_to itself (remembered), in its synchronous part. */
+  finish(to: CronPointer, db: HaloDb, session: { id: string; finalOutput: string; output: string; turnError: string | null; turnErrorKind: ModelErrorKind | null }): Promise<void>
   /** Local stop / delete / archive, or a new owner took the pointer: end the
    *  run failed with `reason`, nothing dispatched; clears the pointer. */
   cancel(runId: string, db: HaloDb, sessionId: string, reason: string): void
@@ -99,7 +106,7 @@ function readColumn(db: HaloDb, sessionId: string): ReplyTo | ReportedTo | null 
   try { return JSON.parse(row.replyTo) as ReplyTo | ReportedTo } catch { return null }
 }
 
-/** Who the session owes its wrap-up — null too once a relay report went out. */
+/** Who the session owes its wrap-up — null too once it is only remembered. */
 export function readReplyTo(db: HaloDb, sessionId: string): ReplyTo | null {
   const to = readColumn(db, sessionId)
   return to && !('reported' in to) ? to : null
@@ -122,8 +129,9 @@ export function takeReplyTo(db: HaloDb, sessionId: string, to: ReplyTo, by: stri
   const cur = readReplyTo(db, sessionId)
   if (cur && 'invocation' in cur && getA2ADb()) supersedeInvocation(cur.invocation, by)
   // A cron run still owed here ends failed (no dispatch) instead of losing its
-  // pointer and sitting `running` until the boot recovery.
-  if (cur && 'cron' in cur && _cronDoor?.owns(cur.cron)) _cronDoor.cancel(cur.cron, db, sessionId, `superseded by ${by}`)
+  // pointer and sitting `running` until the boot recovery. (A follow-up's run
+  // has ended: it just loses the pointer.)
+  if (cur && 'cron' in cur && !cur.followUp && _cronDoor?.owns(cur)) _cronDoor.cancel(cur.cron, db, sessionId, `superseded by ${by}`)
   writeReplyTo(db, sessionId, to)
 }
 
@@ -136,19 +144,24 @@ export function clearReplyTo(db: HaloDb, sessionId: string): void {
 }
 
 /** `halo notify` woke this session (or a sub-session of its tree) and its root
- *  owes nobody: owe the relay caller last reported to again, so the woken
- *  turn's result reaches it. Call once the message is in (queued, or its turn
- *  started) — earlier, the end of a turn already running would spend it. */
-export function oweRelayFollowUp(db: HaloDb, sessionId: string): void {
+ *  owes nobody: owe the relay caller / cron job last reported to again, so the
+ *  woken turn's result reaches it. Call once the message is in (queued, or its
+ *  turn started) — earlier, the end of a turn already running would spend it. */
+export function oweFollowUp(db: HaloDb, sessionId: string): void {
   const rootId = sessionId.split('>')[0]
   const to = readColumn(db, rootId)
-  if (to && 'reported' in to) writeReplyTo(db, rootId, { ...to.reported, followUp: true })
+  if (!to || !('reported' in to)) return
+  const owed = { ...to.reported, followUp: true as const }
+  // Another server's job (dev / prod share workspace dbs), or deleted since:
+  // nobody here would ever settle it.
+  if ('cron' in owed && !_cronDoor?.owns(owed)) return
+  writeReplyTo(db, rootId, owed)
 }
 
 /** A person wrote in the session's tree: what it does next is theirs, not the
- *  relay caller's. Only the remembered caller goes — a report still owed is
- *  sent as before. */
-export function forgetReportedCaller(db: HaloDb, sessionId: string): void {
+ *  relay caller's / cron job's. Only the remembered one goes — a report still
+ *  owed is sent as before. */
+export function forgetReported(db: HaloDb, sessionId: string): void {
   const rootId = sessionId.split('>')[0]
   const to = readColumn(db, rootId)
   if (to && 'reported' in to) clearReplyTo(db, rootId)
@@ -187,15 +200,21 @@ export function capReport(report: string, fullTextCall: string): string {
 /** Local end of a session's work (stop / delete / archive) while it owes an
  *  inbound A2A task or a cron run: the task is CANCELED / the run failed, not
  *  completed — stopSession's abort path never sets turnError, so the turn-end
- *  hook alone would report the partial output as a success. Interrupts never
- *  come here (they resume). */
+ *  hook alone would report the partial output as a success. A cron job owed a
+ *  follow-up, or only remembered, is let go (its run has ended). Interrupts
+ *  never come here (they resume). */
 export function cancelOwedForSession(db: HaloDb, sessionId: string, kind: 'stop' | 'delete' | 'archive'): void {
-  const to = readReplyTo(db, sessionId)
+  const to = readColumn(db, sessionId)
   if (!to) return
+  if ('reported' in to) {
+    if ('cron' in to.reported && _cronDoor?.owns({ ...to.reported, followUp: true })) clearReplyTo(db, sessionId)
+    return
+  }
   if ('cron' in to) {
     // Another process's run (dev / prod share workspace dbs): leave it intact.
-    if (!_cronDoor?.owns(to.cron)) return
-    _cronDoor.cancel(to.cron, db, sessionId, CRON_CANCEL_REASON[kind])
+    if (!_cronDoor?.owns(to)) return
+    if (to.followUp) clearReplyTo(db, sessionId)
+    else _cronDoor.cancel(to.cron, db, sessionId, CRON_CANCEL_REASON[kind])
     return
   }
   if (!('a2a' in to) || !getA2ADb()) return
@@ -243,11 +262,11 @@ export async function deliverRelayReport(
   }
 
   if ('cron' in to) {
-    // Cron run: the door records the outcome, clears the pointer and
+    // Cron run: the door records the outcome, settles the pointer and
     // dispatches. Not this process's run (dev vs prod, or a CLI that never
     // loaded the runner): leave the pointer for its owner.
-    if (!_cronDoor?.owns(to.cron)) { console.warn(`[Cron] run ${to.cron} for ${session.id} is not running in this server's cron.db — left for its owner`); return }
-    await _cronDoor.finish(to.cron, db, session)
+    if (!_cronDoor?.owns(to)) { console.warn(`[Cron] ${to.followUp ? `job ${to.jobId}` : `run ${to.cron}`} for ${session.id} is not ${to.followUp ? '' : 'running '}in this server's cron.db — left for its owner`); return }
+    await _cronDoor.finish(to, db, session)
     return
   }
 

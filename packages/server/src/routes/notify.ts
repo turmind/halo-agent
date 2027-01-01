@@ -10,8 +10,9 @@
  *
  * Body `{ workspace, session, text }`. The text goes in as `[Script notice]
  * <text>` through SessionManager.deliverMessage (no reply awaited, no
- * pre-compact evo). A session that already reported to a relay caller owes it
- * the woken turn's result too (relay.ts oweRelayFollowUp). Nothing is stored or retried here: the
+ * pre-compact evo). A session that already reported to a relay caller or
+ * a cron job's targets owes them the woken turn's result too (relay.ts
+ * oweFollowUp). Nothing is stored or retried here: the
  * status code is the caller's whole answer.
  */
 import crypto from 'node:crypto'
@@ -25,7 +26,7 @@ import { NOTIFY_LABEL, NOTIFY_MAX_TEXT_BYTES, NOTIFY_PATH, type NotifyRequest } 
 import { agentSessions } from '../db/schema.js'
 import { localNotifyToken, localNotifyWorkspaceToken } from '../local-notify.js'
 import { isShuttingDown } from '../shutdown.js'
-import { oweRelayFollowUp } from '../agents/relay.js'
+import { oweFollowUp } from '../agents/relay.js'
 import type { SessionManager } from '../agents/session-manager.js'
 
 export interface NotifyRegistry {
@@ -107,7 +108,7 @@ export function createNotifyRoutes(opts: { registry: NotifyRegistry }): Hono {
     const message = `${NOTIFY_LABEL} ${text}`
     try {
       const state = await sm.deliverMessage(session, message, message)
-      oweRelayFollowUp(db, session)
+      oweFollowUp(db, session)
       console.log(`[Notify] ${state === 'queued' ? 'queued into' : 'woke'} ${session} (${ws}, ${bytes} bytes)`)
       return c.json({ ok: true, state })
     } catch (err) {

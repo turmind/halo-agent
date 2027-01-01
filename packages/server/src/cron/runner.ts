@@ -18,6 +18,9 @@
  *     from `cron_jobs`, in-flight runs from `cron_runs` + the session's
  *     `reply_to` — a run cut off by a restart resumes through the run ledger's
  *     nudge and finishes normally (`recoverRuns`)
+ *   - a finished run stays remembered on its session (`{ reported: { cron,
+ *     jobId } }`): a `halo notify` that wakes it — a background job the run
+ *     left — owes the targets that turn's reply too (`finishFollowUp`)
  *
  * Each job runs in one stable session: its own (id = the job id, see
  * effectiveSessionId) by default, or an existing root session picked on the
@@ -34,7 +37,7 @@ import path from 'node:path'
 import { homedir } from 'node:os'
 import { Cron } from 'croner'
 import Database from 'better-sqlite3'
-import { and, eq, gte, inArray, isNull, lt, notInArray, or } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNull, like, lt, notInArray, or } from 'drizzle-orm'
 import { cronEvents, cronJobs, cronRuns, getCronDb } from '../db/cron-db.js'
 import { rawSqlite } from '../db/raw-sqlite.js'
 import { getWorkspaceDb, type HaloDb } from '../db/index.js'
@@ -43,7 +46,7 @@ import { findAndDeleteSessionFile } from '../sessions/session-store.js'
 import { dispatchToTargets, type CronTarget, type DispatchResult } from './dispatcher.js'
 import { broadcast } from '../ws/broadcast.js'
 import { resolveWorkingDir } from '../agents/working-dir.js'
-import { readReplyTo, takeReplyTo, clearReplyTo, setCronRunDoor, type ReplyTo } from '../agents/relay.js'
+import { readReplyTo, writeReplyTo, takeReplyTo, clearReplyTo, setCronRunDoor, type CronFollowUp, type ReplyTo } from '../agents/relay.js'
 import { nudgesSettled } from '../agents/run-ledger.js'
 import type { AgentSessionEvent } from '../agents/agent-events.js'
 import type { ModelErrorKind } from '../agents/model-error.js'
@@ -320,6 +323,10 @@ export const _runs = new Map<string, RunCtx>()
  *  them "not resumed". */
 const _finishing = new Set<string>()
 
+/** runId → its last push still going out (a follow-up ending meanwhile waits
+ *  for it, see afterPush). */
+const _pushes = new Map<string, Promise<void>>()
+
 /** Legacy (cli-child) only: session keys of orphaned pre-in-process cli runs
  *  still being reaped by recoverRuns. A fire on such a session is skipped
  *  until the orphan is gone. Remove with the legacy branch. Exported for tests only. */
@@ -402,6 +409,7 @@ export async function recoverRuns(opts?: { graceMs?: number }): Promise<void> {
       }
     }
   }
+  await settleCutOffFollowUps()
   // Webhook events still waiting (received while the session had another
   // owner, or handed back above): start their runs now.
   for (const jobId of jobsWithPendingEvents()) {
@@ -425,10 +433,11 @@ async function recoverInProcessRun(row: typeof cronRuns.$inferSelect, job: typeo
   // peek, not getOrCreate: a manager the boot sweep didn't build (runtime
   // owned elsewhere, no ledger row) must not be cached here as a non-owner.
   const host = _sessionRegistry?.peek(ws)
-  const sdb = host?.getDb() ?? (fs.existsSync(path.join(ws, '.halo', 'halo.db')) ? getWorkspaceDb(ws).db : null)
+  const sdb = host?.getDb() ?? openWorkspaceDb(ws)
   const to = sdb ? readReplyTo(sdb, sid) : null
-  // Not (or no longer) its pointer: cut off before takeReplyTo, or superseded.
-  if (!to || !('cron' in to) || to.cron !== row.id) {
+  // Not (or no longer) its pointer: cut off before takeReplyTo, superseded, or
+  // past its turn end (a follow-up; only the push was cut off).
+  if (!namesRun(to, row.id)) {
     failRecovered(row, 'interrupted by server restart')
     return 'failed'
   }
@@ -454,6 +463,40 @@ async function recoverInProcessRun(row: typeof cronRuns.$inferSelect, job: typeo
     })
   }
   return 'resumed'
+}
+
+/** A follow-up turn cut off by the restart ends like any other once the ledger
+ *  nudge resumed it. Not resumed (ledger off, archived…) → back to remembered:
+ *  left owed, its session would count as busy forever, every later fire
+ *  delivered into it instead of pushed. */
+async function settleCutOffFollowUps(): Promise<void> {
+  for (const { ws } of getCronDb().selectDistinct({ ws: cronJobs.workspacePath }).from(cronJobs).all()) {
+    try {
+      const host = _sessionRegistry?.peek(ws)
+      const sdb = host?.getDb() ?? openWorkspaceDb(ws)
+      if (!sdb || followUpsOwed(sdb).length === 0) continue
+      if (host) await nudgesSettled(fs.realpathSync(ws))
+      for (const { sessionId, to } of followUpsOwed(sdb)) {
+        if (jobExists(to.jobId) && !host?.hasActiveWorkInTree(sessionId)) remember(sdb, sessionId, to.cron, to.jobId)
+      }
+    } catch (err) {
+      console.warn(`[Cron] recovery: follow-ups in ${ws}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+}
+
+/** The sessions of a workspace that owe a cron job a follow-up. */
+function followUpsOwed(db: HaloDb): Array<{ sessionId: string; to: CronFollowUp }> {
+  return db.select({ id: agentSessions.id }).from(agentSessions).where(like(agentSessions.replyTo, '{"cron":%')).all()
+    .flatMap(({ id }) => {
+      const to = readReplyTo(db, id)
+      return to && 'cron' in to && to.followUp ? [{ sessionId: id, to }] : []
+    })
+}
+
+/** null = no db there (workspace gone, or it never ran). */
+function openWorkspaceDb(workspacePath: string): HaloDb | null {
+  return fs.existsSync(path.join(workspacePath, '.halo', 'halo.db')) ? getWorkspaceDb(workspacePath).db : null
 }
 
 function failRecovered(row: typeof cronRuns.$inferSelect, reason: string): void {
@@ -574,8 +617,24 @@ function untrackRun(runId: string): RunCtx | undefined {
 /** Clear the session's reply_to only while it still names this run — a newer
  *  owner's pointer is not ours to drop. */
 function clearOwnPointer(db: HaloDb, sessionId: string, runId: string): void {
-  const to = readReplyTo(db, sessionId)
-  if (to && 'cron' in to && to.cron === runId) clearReplyTo(db, sessionId)
+  if (namesRun(readReplyTo(db, sessionId), runId)) clearReplyTo(db, sessionId)
+}
+
+/** The pointer of `runId` itself, in flight — not of a follow-up to it. */
+function namesRun(to: ReplyTo | null, runId: string): boolean {
+  return to !== null && 'cron' in to && !to.followUp && to.cron === runId
+}
+
+/** The session owes this run nothing more, but a `halo notify` waking it makes
+ *  it owe the job a follow-up (relay.ts oweFollowUp). Frees the session like
+ *  clearReplyTo. */
+function remember(db: HaloDb, sessionId: string, runId: string, jobId: string): void {
+  writeReplyTo(db, sessionId, { reported: { cron: runId, jobId } })
+  kickWaitingOn(sessionId)
+}
+
+function jobExists(jobId: string): boolean {
+  return getCronDb().select({ id: cronJobs.id }).from(cronJobs).where(eq(cronJobs.id, jobId)).get() !== undefined
 }
 
 function isRunning(runId: string): boolean {
@@ -617,7 +676,7 @@ async function timeoutRun(ctx: RunCtx, timeoutSec: number): Promise<void> {
  *  the job row (targets read now), the session's final reply; the RunCtx only
  *  adds the notices and the timer to clear, so a run resumed after a restart
  *  finishes the same way. Synchronous up to the dispatch: the run is claimed
- *  (`_finishing`) and its pointer cleared before anything can race it. */
+ *  (`_finishing`) and its pointer settled before anything can race it. */
 async function finishRun(runId: string, db: HaloDb, session: { id: string; finalOutput: string; output: string; turnError: string | null; turnErrorKind: ModelErrorKind | null }): Promise<void> {
   if (_finishing.has(runId)) return
   const row = getCronDb().select({ jobId: cronRuns.jobId, status: cronRuns.status, workspacePath: cronRuns.workspacePath })
@@ -626,7 +685,7 @@ async function finishRun(runId: string, db: HaloDb, session: { id: string; final
   _finishing.add(runId)
   const ctx = untrackRun(runId)
   try {
-    clearOwnPointer(db, session.id, runId)
+    remember(db, session.id, runId, row.jobId)
     // The reply: the final one (`finalOutput || output`, as tryReportToParent
     // / finishInvocation) after a webhook run's replies to events its later
     // turns cut short. The run record keeps what `halo cli` printed — the
@@ -643,7 +702,7 @@ async function finishRun(runId: string, db: HaloDb, session: { id: string; final
       failureReason = session.turnError.slice(0, 500)
     } else if (!answer) {
       status = 'failed'
-      failureReason = 'run produced no output (nothing to dispatch)'
+      failureReason = NO_OUTPUT_REASON
     }
     // Its webhook events were processed by a completed turn or not — the
     // dispatch below doesn't change that. Settled before the await, so boot
@@ -682,6 +741,67 @@ async function finishRun(runId: string, db: HaloDb, session: { id: string; final
   }
 }
 
+const NO_OUTPUT_REASON = 'run produced no output (nothing to dispatch)'
+
+/** One run's pushes go out in the order its turns ended: a follow-up can end
+ *  while the run's own push, or the follow-up before it, is still sending —
+ *  and both write the run row. Runs `push` at once when nothing is ahead. */
+function afterPush(runId: string, push: () => Promise<void>): Promise<void> {
+  const ahead = _pushes.get(runId)
+  const p = ahead ? ahead.catch(() => {}).then(push) : push()
+  _pushes.set(runId, p)
+  const done = () => { if (_pushes.get(runId) === p) _pushes.delete(runId) }
+  p.then(done, done)
+  return p
+}
+
+/** The turn a `halo notify` woke after the run ended is over, subtree quiet:
+ *  its reply goes to the job's targets (read now) as is. Outside the run's
+ *  lifecycle — no job guard, timeout or webhook events; the run row gets the
+ *  reply added if it is still there. */
+async function finishFollowUp(to: CronFollowUp, db: HaloDb, session: { id: string; finalOutput: string; output: string; turnError: string | null }): Promise<void> {
+  remember(db, session.id, to.cron, to.jobId)
+  const answer = session.turnError ? '' : (session.finalOutput || session.output).trim()
+  if (!answer) console.log(`[Cron] run ${to.cron} (job ${to.jobId}): follow-up in ${session.id} not pushed — ${session.turnError ?? 'no reply'}`)
+  await afterPush(to.cron, async () => {
+    const cdb = getCronDb()
+    const job = cdb.select().from(cronJobs).where(eq(cronJobs.id, to.jobId)).get()
+    if (!job) return
+    const workspacePath = cdb.select({ ws: cronRuns.workspacePath }).from(cronRuns).where(eq(cronRuns.id, to.cron)).get()?.ws ?? job.workspacePath
+    const targets = answer ? parseTargets(job.targets) : []
+    const results = targets.length > 0 ? await dispatchToTargets(answer, targets, workspacePath) : []
+    if (answer) console.log(`[Cron] run ${to.cron} (job ${to.jobId}): follow-up from ${session.id} pushed to ${results.filter((r) => r.ok).length}/${results.length} target(s)`)
+    recordFollowUp(to, answer, results)
+  })
+}
+
+/** Add a follow-up to its run's row (pruned since → nothing to record). A run
+ *  failed only for having said nothing succeeds once its reply went out (the
+ *  rule finishRun goes by: not when every target failed). `completed_at`
+ *  moves even without a reply: a stateless run's session is deleted with the
+ *  row only if no turn ended in it past that (deleteRunSession). */
+function recordFollowUp(to: CronFollowUp, answer: string, results: DispatchResult[]): void {
+  const db = getCronDb()
+  const row = db.select().from(cronRuns).where(eq(cronRuns.id, to.cron)).get()
+  if (!row) return
+  const now = Date.now()
+  const rescued = answer !== '' && row.failureReason === NO_OUTPUT_REASON && (results.length === 0 || results.some((r) => r.ok))
+  db.update(cronRuns).set({
+    completedAt: now,
+    ...(answer ? {
+      output: row.output ? `${row.output}\n\n${answer}` : answer,
+      dispatchResults: JSON.stringify([...JSON.parse(row.dispatchResults ?? '[]') as DispatchResult[], ...results]),
+    } : {}),
+    ...(rescued ? { status: 'succeeded', failureReason: null } : {}),
+  }).where(eq(cronRuns.id, to.cron)).run()
+  if (!answer) return
+  if (rescued) {
+    db.update(cronJobs).set({ lastRunStatus: 'succeeded', updatedAt: now }).where(and(eq(cronJobs.id, to.jobId), eq(cronJobs.lastRunId, to.cron))).run()
+  }
+  // The admin re-fetches the job list and its runs on this.
+  broadcast({ type: 'cron:run_changed', jobId: to.jobId, runId: to.cron, status: rescued ? 'succeeded' : row.status })
+}
+
 /** The door's `cancel`: the run's session was stopped / deleted / archived
  *  here, or a new owner took its pointer — failed, nothing dispatched. */
 function cancelRun(runId: string, db: HaloDb, sessionId: string, reason: string): void {
@@ -704,8 +824,8 @@ function cancelRun(runId: string, db: HaloDb, sessionId: string, reason: string)
 // can't import the runner: the runner imports relay). `owns` reads cron.db, so
 // a run of another process (dev and prod share workspace dbs) is never ours.
 setCronRunDoor({
-  owns: isRunning,
-  finish: finishRun,
+  owns: (to) => to.followUp ? jobExists(to.jobId) : isRunning(to.cron),
+  finish: (to, db, session) => to.followUp ? finishFollowUp(to, db, session) : afterPush(to.cron, () => finishRun(to.cron, db, session)),
   cancel: cancelRun,
   released: kickWaitingOn,
 })
@@ -742,8 +862,7 @@ function kickWaitingOn(sessionId: string): void {
 export async function startOrInject(jobId: string): Promise<void> {
   const ctx = [..._runs.values()].find((r) => r.jobId === jobId)
   if (ctx) {
-    const to = readReplyTo(ctx.host.getDb(), ctx.sessionId)
-    if (!to || !('cron' in to) || to.cron !== ctx.runId) return
+    if (!namesRun(readReplyTo(ctx.host.getDb(), ctx.sessionId), ctx.runId)) return
     for (const ev of claimPendingEvents(jobId, ctx.runId, ctx.sessionId)) {
       try {
         await injectEvent(ctx, ev, false)
@@ -1548,7 +1667,9 @@ async function pruneOldRuns(jobId: string): Promise<void> {
 /** DELETE /api/cron/jobs/:id: every run row of the job, its stateless runs'
  *  sessions first. */
 export async function deleteJobRuns(jobId: string): Promise<void> {
-  await deleteRuns(getCronDb().select(DOOMED_RUN_COLUMNS).from(cronRuns).where(eq(cronRuns.jobId, jobId)).all())
+  const runs = getCronDb().select(DOOMED_RUN_COLUMNS).from(cronRuns).where(eq(cronRuns.jobId, jobId)).all()
+  dropFollowUps(runs)
+  await deleteRuns(runs)
   getCronDb().delete(cronEvents).where(and(eq(cronEvents.jobId, jobId), isNull(cronEvents.runId))).run()
 }
 
@@ -1558,10 +1679,26 @@ export async function deleteJobRuns(jobId: string): Promise<void> {
  *  connection wrote cron.db, and once at boot). */
 export async function deleteOrphanRuns(): Promise<void> {
   const db = getCronDb()
-  await deleteRuns(db.select(DOOMED_RUN_COLUMNS).from(cronRuns)
-    .where(notInArray(cronRuns.jobId, db.select({ id: cronJobs.id }).from(cronJobs))).all())
+  const runs = db.select(DOOMED_RUN_COLUMNS).from(cronRuns)
+    .where(notInArray(cronRuns.jobId, db.select({ id: cronJobs.id }).from(cronJobs))).all()
+  dropFollowUps(runs)
+  await deleteRuns(runs)
   // Events no run took (pending) of a job that is gone.
   db.delete(cronEvents).where(and(isNull(cronEvents.runId), notInArray(cronEvents.jobId, db.select({ id: cronJobs.id }).from(cronJobs)))).run()
+}
+
+/** The job of these runs is deleted: a session owing it a follow-up owes
+ *  nobody. Here because once the job row is gone, such a pointer looks like
+ *  another server's (the door's `owns`) and would be left owed forever. */
+function dropFollowUps(runs: DoomedRun[]): void {
+  const jobIds = new Set(runs.map((r) => r.jobId))
+  for (const ws of new Set(runs.map((r) => r.workspacePath))) {
+    const db = ws ? openWorkspaceDb(ws) : null
+    if (!db) continue
+    for (const { sessionId, to } of followUpsOwed(db)) {
+      if (jobIds.has(to.jobId)) clearReplyTo(db, sessionId)
+    }
+  }
 }
 
 /** Delete `cron_runs` rows; a stateless run's session goes with its row.
