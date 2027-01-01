@@ -6,7 +6,15 @@ This is the desktop layout. Below 768px wide, or on a phone in landscape, the ad
 
 ## Layout structure
 
-The Explorer tab uses the layout with the docked bottom panel:
+The Explorer tab has three columns by default, with the docked chat / terminal panel (the bottom panel) in the middle:
+
+```
++---+-------------+------------------+---------------------+
+| A |  Sidebar    |  Chat | Terminal |  Canvas             |
++---+-------------+------------------+---------------------+
+```
+
+A button on the chat / terminal bar switches to the **stacked** layout and back:
 
 ```
 +---+-------------+---------------------------+
@@ -24,18 +32,15 @@ The Explorer tab uses the layout with the docked bottom panel:
 +---+--------------+---------------------------+
 ```
 
-This stacked layout is the default. A button on the chat / terminal bar switches to **three columns** and back:
-
-```
-+---+-------------+------------------+---------------------+
-| A |  Sidebar    |  Chat | Terminal |  Canvas             |
-+---+-------------+------------------+---------------------+
-```
-
-- **What moves**: only the docked panel — from below the canvas to between the file tree and the canvas. The session list and the terminal list become rows of tabs on top ([chat.md](chat.md#session-tabs-right-side), [terminal.md](terminal.md#multi-tab))
+- **What moves**: only the docked panel — between the file tree and the canvas, or below the canvas. In three columns the session list and the terminal list are rows of tabs on top ([chat.md](chat.md#session-tabs-right-side), [terminal.md](terminal.md#multi-tab))
 - **Nothing reloads**: canvas previews, unsaved text, terminals and the chat draft all stay as they are
 - **The button** sits left of split view. It is hidden while the panel is floating or maximized and while the canvas is in its own window. The phone layout ignores the setting
-- **Persisted** in `localStorage` (`halo_explorer_layout`: `rows` / `columns`), for all workspaces in this browser
+- **Persisted** per workspace (`halo_explorer_layout`: `rows` = stacked / `columns`), see [Resizable panels](#resizable-panels)
+- **No tabs, no canvas**: while no tab is open in any pane the canvas folds away, its divider too, and the chat / terminal panel takes its place, in either layout. Opening anything (a file, an extension, the face) unfolds it at the workspace's split; closing the last tab folds it again. The saved split isn't touched
+  - Closing the last tab of a maximized canvas leaves maximize
+  - With the panel floating the canvas stays, empty: nothing else is there
+  - In its own window the canvas stays open when empty; brought back without tabs, it is folded
+  - On a reload the tabs to be restored count, so it doesn't fold and unfold. Nothing is drawn until the workspace is known, as layout and widths are its own
 
 Every other tab uses the full height with no docked bottom panel (Skills: SkillsMain = file tree + Canvas).
 
@@ -74,9 +79,10 @@ The bar is icon-only (48px). Resting the **mouse** on an icon for 300 ms shows a
 In modern and soft the sidebar is a card of its own, and the selected icon is drawn as a folder tab joined to it: the icon's highlight takes the card's surface and runs across the gap into the card, with concave corners where it meets it. On the first icon the card's top-left corner goes square instead. With no card on its right — sidebar collapsed, an extension page, the editor maximized — the selected icon falls back to a plain highlight. Agents and Settings, which lay out their own list column, join it too. Classic is unchanged.
 
 ## Resizable panels
-- **Sidebar width**: drag between sidebar and main content
+- **Sidebar width**: drag between sidebar and main content. Explorer, Sessions and the other pages each have their own (`halo_sidebar_split_explorer` / `_sessions` / `_pages`, percent; default 22)
 - **Canvas / chat split**: drag between the canvas and the docked panel, in either layout. Each layout remembers its own (`halo_explorer_split_rows` / `_columns`, the canvas's share in percent; default 65 stacked, 60 in three columns)
-- Sizes persisted via localStorage
+- **Per workspace**: these, the layout, the session and terminal lists' width and collapsed state, and the chat / terminal split view with its ratio. Each workspace keeps its own in `localStorage` under `<key>:<workspace path>`; adjusting one never changes another, in this browser tab or any other. A workspace opened for the first time in a browser copies the latest values set in any workspace (the bare `<key>`, also written on every change) and is marked `halo_layout_seeded:<workspace path>`. What has never been set is the default. Code: admin `shared/workspace-pref.ts`
+- **Not per workspace**: the current Chat / Terminal tab, maximized and floating states, whether the sidebar is open, the theme
 
 ## Bottom panel
 
@@ -84,17 +90,17 @@ Two tabs:
 - **Chat**: the main chat panel
 - **Terminal**: xterm multi-tab terminal
 
-Current tab stored in `editorStore.bottomTab`, maximized state in `editorStore.bottomMaximized`; both persist in `localStorage` (`halo_bottom_tab`, `halo_bottom_maximized`) like the split view, so a refresh comes back on the same tab and still maximized.
+Current tab stored in `editorStore.bottomTab`, maximized state in `editorStore.bottomMaximized`; both persist in `localStorage` (`halo_bottom_tab`, `halo_bottom_maximized`), for all workspaces, so a refresh comes back on the same tab and still maximized.
 
 The middle of the tab bar shows the current tab's title — the session title on Chat ("New session" for a draft, "Untitled session" until it has one), the active terminal's name on Terminal. It is truncated with an ellipsis when it doesn't fit (full text on hover) and hidden when the bar is too narrow.
 
 ### Split view
 A split button (split-square icon, left of maximize) shows Chat and Terminal at once; pressing it again returns to the single view:
 - **Layout**: side by side (Chat left, Terminal right) when the panel's content is at least 720px wide; stacked (Chat on top) when it's narrower — e.g. the 480-wide floating window. The direction follows the width live
-- **Divider**: drag to resize; each pane keeps at least 20%. The ratio is remembered separately for side-by-side and stacked (`localStorage` `halo_bottom_split_ratio_row` / `_column`)
+- **Divider**: drag to resize; each pane keeps at least 20%. The ratio is remembered separately for side-by-side and stacked, per workspace (`halo_bottom_split_ratio_row` / `_column`)
 - **Tab bar**: both tabs show as selected; clicking either one leaves the split and shows just that tab. The centred title reads `<chat title> · <terminal name>`, dropping an empty half
 - **Terminal** mounts as soon as the split opens (it's otherwise mounted on first visit to the Terminal tab)
-- **Persisted** in `localStorage` (`editorStore.bottomSplit`, key `halo_bottom_split`) — survives a refresh. Works docked, maximized and floating
+- **Persisted** per workspace (`editorStore.bottomSplit`, key `halo_bottom_split`) — survives a refresh. Works docked, maximized and floating
 - Switching single ↔ split or flipping the direction never remounts Chat or Terminal — the chat keeps its state and terminals their scroll buffers
 
 ### Floating mode
@@ -113,7 +119,7 @@ The tab bar has a maximize button and, at the far right, a float button. Togglin
 For two screens: **Cmd+Enter** (**Ctrl+Enter** on Windows / Linux) or the button on the canvas header moves the whole canvas, tabs and split panes included, to a second window. Desktop layout only.
 
 - **Main window**: the file tree and the chat / terminal stay, in either layout. A file clicked there opens in the second window, and the chat still knows the open file. A floating panel docks until the canvas is back
-- **Bring it back**: the shortcut in either window, the button on the canvas header or on the chat / terminal bar, or closing the second window. The layout is as it was. Reloading the main window or switching workspace closes the second one too; the move is not remembered
+- **Bring it back**: the shortcut in either window, the button on the canvas header or on the chat / terminal bar, or closing the second window. The layout is as it was, folded if no tab is open. Reloading the main window or switching workspace closes the second one too; the move is not remembered
 - **Where the shortcut works**: moving out needs the Explorer tab; bringing back works from any tab. In the chat input it doesn't send the message. Monaco, the terminal and the Git commit box keep the keys for themselves
 - **Unsaved text** moves along both ways; previews render again in the new window
 - **Blocked** while an extension tab is recording, busy or has unsaved edits, in both directions, with a notice naming the tab. Closing the second window then asks first

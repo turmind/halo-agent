@@ -10,8 +10,8 @@ xterm.js terminal with a node-pty backend, multi-tab, reconnect-resilient.
 - Tabs close independently
 - All tabs on a client share one WebSocket connection (multiplexed by `terminalId`)
 - The tab list is a column of Chrome-style **vertical tabs** on the right of the terminal (same `VerticalTabRow` / `ResizableSidebar` components as the chat session tabs). Each row has a terminal icon and its name, and a ✕ that closes just that terminal; it appears on hover only, and not at all while a single terminal is left. A "+" at the bottom opens a new terminal
-- The list can be **resized** by dragging its left edge (120–480px, default 160px), and **collapsed** to a `w-10` rail of square icons with a "+" at the bottom. Both settings persist globally in `localStorage` (`halo_terminal_sidebar_open`, `halo_terminal_sidebar_width`)
-- In the three-column layout (files | chat + terminal | canvas; not on a phone) the list is a row of **tabs on top** of the terminal instead, sharing its pieces with the chat's session tabs (`shared/components/tab-strip.tsx`): same ✕ rule, a "+" fixed at the right end, sideways scrolling when they don't fit, with the current tab kept in view. Switching layouts never remounts the terminals: screen and scrollback stay, and the size is fitted again
+- The list can be **resized** by dragging its left edge (120–480px, default 160px), and **collapsed** to a `w-10` rail of square icons with a "+" at the bottom. Both settings are kept per workspace (`halo_terminal_sidebar_open`, `halo_terminal_sidebar_width`; [workspace.md](workspace.md#resizable-panels))
+- In the default three-column layout (files | chat + terminal | canvas; not on a phone) the list is a row of **tabs on top** of the terminal instead, sharing its pieces with the chat's session tabs (`shared/components/tab-strip.tsx`): same ✕ rule, a "+" fixed at the right end, sideways scrolling when they don't fit, with the current tab kept in view. Switching layouts never remounts the terminals: screen and scrollback stay, and the size is fitted again
 
 ### Working directory
 

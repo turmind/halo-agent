@@ -5,6 +5,21 @@ Overall interface layout plus the three sidebar features.
 ## Layout
 
 ```
++---+-------------+------------------+---------------------+
+| A |  Sidebar    |  Chat | Terminal |  Editor             |
++---+-------------+------------------+---------------------+
+```
+
+- **Activity Bar** is the leftmost icon column
+- **Sidebar** shows what belongs to the selected icon, e.g. the file tree
+- **Chat / Terminal** (the bottom panel): the header switches between the two
+- **Editor** (the canvas) appears when you open a file and goes away when you close the last tab, leaving its room to the chat
+
+Drag the lines between them to resize.
+
+**Stacked layout**: the layout button at the top right of the Chat / Terminal bar moves Chat and Terminal below the editor; the same button switches back. Sessions and terminals are then listed on the right instead of as tabs on top.
+
+```
 +---+-------------+---------------------------+
 | A |  Sidebar     |  Main Content Area        |
 | c |              |                           |
@@ -17,11 +32,7 @@ Overall interface layout plus the three sidebar features.
 +---+--------------+---------------------------+
 ```
 
-- **Activity Bar** is the leftmost icon column
-- **Sidebar** is resizable
-- **Bottom Panel** is resizable; the header has a Chat / Terminal switch
-
-**Three columns**: the columns button at the top right of the Chat / Terminal bar puts Chat and Terminal between the file tree and the editor; the same button switches back. Sessions and terminals are then tabs on top. Each layout remembers its own widths.
+Each workspace remembers its own layout and sizes, separately for the two layouts. One you open for the first time starts like the one you last adjusted.
 
 The docked Bottom Panel belongs to the Explorer tab; every other tab fills the whole right side (a floating panel stays visible on any tab).
 

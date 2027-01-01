@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Layout and sizes are kept per workspace: stacked or three columns, the canvas / chat split, the sidebar width, the session and terminal lists (width, collapsed) and the chat / terminal split view. They used to be shared by every workspace in the browser. A workspace opened for the first time starts from the latest sizes set anywhere, so existing ones carry over; after that, adjusting one never changes another.
+- Three columns (files | chat | canvas) are the default layout. If you never used the layout button, upgrading moves you from the stacked layout to three columns; the button at the top right of the chat / terminal bar switches back.
+- The canvas folds away while no tab is open, in both layouts, and the chat takes its place. Opening a file, an extension or the face brings it back at the size it had.
+- Bundled guides cover the above. Template v145.
+
+### Fixed
+
+- The sidebar width of Explorer and Sessions went back to the default on every reload. It is now kept.
+- A session dispatched with `relay_send` that left a background job running reported "it's running" as its final result, and what it produced after the job's `halo notify` woke it never reached the dispatcher. Each such wake now sends another `[Relay report · …]`, marked follow-up, until someone else dispatches to the session or a person writes in it. Survives a server restart.
+
 ## [2.5.5] - 2027-01-01
 
 ### Added
