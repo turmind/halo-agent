@@ -22,10 +22,10 @@ import { loadRawMessages, loadSessionMessages } from '../src/sessions/session-st
  * the user pressed esc. No text streamed, no tool pending, queue empty — the
  * session went idle with nothing in the UI or the log, and looked stuck.
  *
- * The notice is for that case only: a cut reply, a marked tool block or a
- * queued message that runs next already tell the user, and the other callers
- * of interruptSession (IM /interrupt answers by itself, relay, a2a, the
- * interrupt_session tool) never ask for it.
+ * A cut reply or a marked tool block already tells the user, so neither gets
+ * the notice; with a message queued it says that one runs next. The other
+ * callers of interruptSession (IM /interrupt answers by itself, relay, a2a,
+ * the interrupt_session tool) never ask for it.
  *
  * Real SessionManager + real WS handler; esc is a real `chat:interrupt` frame.
  */
@@ -180,6 +180,21 @@ describe('admin esc before the call shows any text', () => {
     expect(uiRows('r1')).toEqual(['assistant:Looking.', `system:${NOTICE}`])
   })
 
+  it('a message is queued: the notice says it runs next, and it gets its answer', async () => {
+    const loop = new ScriptedLoop([{ hang: '' }, endTurn('answer')])
+    const events = session('r1', loop)
+    await subscribe('r1')
+    const run = sm.runSession('r1', 'go')
+    await vi.waitFor(() => expect(loop.calls).toBe(1))
+    expect(await sm.sendUserMessage('r1', 'one more thing')).toBe('queued')
+    esc('r1')
+    await run
+    expect(loop.calls).toBe(2)
+    expect(events.filter((e) => e.type === 'system').map((e) => e.text)).toEqual([t('interrupt.done', 'en')])
+    expect(uiRows('r1').at(-1)).toBe('assistant:answer')
+    expect(JSON.stringify(loop.messages)).not.toContain(t('interrupt.done', 'en'))
+  })
+
   it('a sub-session: the notice carries its taskId and lands in its own log', async () => {
     session('r1', new ScriptedLoop([]))
     const loop = new ScriptedLoop([{ hang: '' }])
@@ -209,19 +224,6 @@ describe('no notice when something else already tells the user', () => {
     await run
     expect(notices(events)).toEqual([])
     expect(uiRows('r1')).toEqual(['assistant:Once upon'])
-  })
-
-  it('a message is queued: it runs next and gets its answer', async () => {
-    const loop = new ScriptedLoop([{ hang: '' }, endTurn('answer')])
-    const events = session('r1', loop)
-    await subscribe('r1')
-    const run = sm.runSession('r1', 'go')
-    await vi.waitFor(() => expect(loop.calls).toBe(1))
-    expect(await sm.sendUserMessage('r1', 'one more thing')).toBe('queued')
-    esc('r1')
-    await run
-    expect(loop.calls).toBe(2)
-    expect(notices(events)).toEqual([])
   })
 
   it('a tool is running: its block is marked instead', async () => {

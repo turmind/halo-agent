@@ -2579,9 +2579,9 @@ export class SessionManager implements SessionManagerInternals {
    * deadlock against that re-run.
    *
    * `notice`: UI line for an interrupt that would otherwise leave no trace —
-   * the cut call had shown no text, no tool block gets marked and nothing is
-   * queued to run next, so the session just looked stuck. Passed only by an
-   * entry point that gives the user no feedback of its own (admin esc).
+   * the cut call had shown no text and no tool block gets marked, so the
+   * session just looked stuck. Passed only by an entry point that gives the
+   * user no feedback of its own (admin esc).
    */
   interruptSession(sessionId: string, notice?: string): void {
     // An auto-compact in flight is NOT cancelled: it runs on its own (no)
@@ -2597,7 +2597,7 @@ export class SessionManager implements SessionManagerInternals {
     // UI-only: close out pending tool blocks now — the aborted tool will never
     // emit its real tool_result (runAgentTurn's loop breaks on signal.aborted).
     const marked = this.markPendingToolCallsInterrupted(sessionId)
-    if (notice && marked === 0 && session.callStreamText === '' && session.messageQueue.length === 0) {
+    if (notice && marked === 0 && session.callStreamText === '') {
       this.emitEvent(sessionId, { type: 'system', text: notice, agentName: session.agentName, taskId: session.parentId ? sessionId : undefined })
     }
     console.debug(`[SessionManager] Interrupted session ${sessionId}`)

@@ -842,7 +842,7 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
         return
       }
       // 'en' as in buildSharedCommandContext: the WS carries no UI language.
-      sm.interruptSession(sid, t('interrupt.no_reply', 'en'))
+      sm.interruptSession(sid, t(sm.hasQueuedMessages(sid) ? 'interrupt.done' : 'interrupt.no_reply', 'en'))
     }
 
     /**
