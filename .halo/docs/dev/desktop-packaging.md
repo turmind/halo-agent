@@ -174,7 +174,8 @@ workspace*'s `node_modules` to prod-only as a side effect — the devDep symlink
 break the next `gen-icon` / `tsc` / build with `command not found` /
 `ERR_MODULE_NOT_FOUND`. `stage-runtime.mjs` now runs `pnpm install` right after
 the deploy to restore the full workspace, so this no longer bites. If you ever
-hit a half-pruned tree manually, recover with:
+hit a half-pruned tree manually, recover with (the lockfile-based deploy used
+after 2.5.6 wasn't seen pruning anything; the restore step stays as a guard):
 
 ```bash
 CI=true pnpm install --config.verifyDepsBeforeRun=false
@@ -194,12 +195,19 @@ Still good practice: build server + admin **before** `pnpm dist:arm64`.
    v<version>`. Without it the server falls back to `'dev'`. Same scheme as
    the CLI bundle (`halo --version`: `<version>-<sha>` off-tag, bare for an npm
    release), so a release exe and the npm package report the same version. Dev (`electron .`) computes it live from git instead.
-1. **`pnpm deploy --legacy --prod --config.node-linker=hoisted`** → flattens
+1. **`pnpm deploy --prod --config.node-linker=hoisted
+   --config.inject-workspace-packages=true`** → flattens
    `@turmind/halo-server` (+ the `@turmind/halo-core` workspace dep) into
    `resources/server-runtime/node_modules` as a flat, real-directory tree (no
    `.pnpm` symlink farm), so the app is self-contained. `hoisted` on **every**
    target — see the dangling-self-symlink gotcha for why macOS can't use the
-   default isolated layout.
+   default isolated layout. Versions come from `pnpm-lock.yaml`; see the
+   lockfile gotcha for why not `--legacy`. The deploy rewrites `package.json`
+   (exact versions, a `file://` path on the build host), so the source manifest
+   is copied back and pnpm's own metadata files are deleted.
+   `cli-runtime` is staged before this: the esbuild bundle plus a `pnpm install
+   --frozen-lockfile` of its five externals, from a lockfile generated out of
+   the repo's (importer `packages/server` holds their pinned versions).
 2. **Copy `templates/`** — `pnpm deploy` doesn't pick these up; copied
    explicitly. This is what carries the built-in skills (incl. `send-file`),
    agents, prompts, models into the dmg.
@@ -236,11 +244,34 @@ Still good practice: build server + admin **before** `pnpm dist:arm64`.
    nodejs.org), extract the `node` binary into `resources/`.
 7. **codesign (ad-hoc)** — `codesign --force --sign -` on the node binary for
    Gatekeeper. **We deliberately do NOT `strip`** — see gotcha below.
-8. **Native-addon smoke test** — load the staged better-sqlite3 with the
+8. **Lockfile check** — `assertDepsLocked()` walks both `node_modules`, nested
+   copies and the swapped-in target binaries included, and fails the stage with
+   the name, version and path of every package (except `@turmind/*`) that
+   `pnpm-lock.yaml` doesn't have. Runs on full and fast paths.
+9. **Native-addon smoke test** — load the staged better-sqlite3 with the
    bundled node binary; abort the build if it can't `dlopen` (runs on full and fast paths, skipped when cross-staging). See the
    ABI gotcha below.
 
 ## Gotchas (learned the hard way)
+
+- **Both runtimes must install from `pnpm-lock.yaml` — `pnpm deploy --legacy`
+  with `node-linker=hoisted` doesn't.** pnpm 11's legacy deploy sets
+  `useLockfile: nodeLinker !== "hoisted"`, so it silently re-resolved every
+  range against the registry, and the cli's `npm install --no-package-lock` did
+  the same. Through 2.5.6 the app shipped whatever versions the registry or
+  mirror offered that day: a 2.5.6 stage had 47 of 282 server packages and 5 of
+  47 cli packages outside the lockfile. `inject-workspace-packages=true` selects
+  the lockfile-based deploy. Keep it on the command line: in
+  `pnpm-workspace.yaml` it would change how the dev workspace links its packages.
+  - `HALO_STAGE_FULL=1` is needed once in a checkout last staged by the older
+    script: the deps fingerprint doesn't cover the script, so auto-fast reuses
+    the old tree and the lockfile check stops it.
+  - To stage against another registry, set `pnpm_config_registry` and
+    `npm_config_registry`, and call `node scripts/stage-runtime.mjs …`
+    directly: `pnpm run` drops `npm_config_registry`, so `npm pack` and `npx`
+    would still use the default one.
+  - Files in a staged `node_modules` are hard links into the pnpm store and every
+    other checkout on the machine. Never edit one in place; replace it.
 
 - **Each runtime's `node_modules` is its own `extraResources` entry — don't
   fold them back.** Since electron-builder 26, the copy filter
@@ -284,7 +315,7 @@ Still good practice: build server + admin **before** `pnpm dist:arm64`.
 
 - **better-sqlite3's ABI must match the BUNDLED node (`NODE_VERSION` in
   `stage-runtime.mjs`, currently v22.23.5 / ABI 127), not
-  the build host's node.** `pnpm deploy` / `npm install` hard-link whatever
+  the build host's node.** `pnpm deploy` hard-links whatever
   `.node` the build host's *active* node produced. If a homebrew/nvm node 23
   (ABI 131) shadows the pinned 22 on the build machine, the staged
   `better_sqlite3.node` is ABI 131 — but the app runs it on the bundled node 22,
@@ -580,6 +611,12 @@ Still good practice: build server + admin **before** `pnpm dist:arm64`.
   Rule of thumb: after adding any dependency, check the staged tree with
   `find resources/{server,cli}-runtime -type f | awk '{print length($0)}' |
   sort -rn | head -1` — keep the longest relative path well under ~200.
+  Installing from the lockfile raised it from 181 to **193** (counted from
+  `$INSTDIR`): the lockfile holds several `@opentelemetry` 2.x versions, so
+  `exporter-metrics-otlp-http` gets nested `resources` / `sdk-metrics` copies.
+  By the prefix above, the uninstaller's rename then crosses MAX_PATH for user
+  names of about 14 characters and up. Aligning those versions in the lockfile
+  removes the nesting.
 
 - **The same "Halo cannot be closed" prompt, second cause: an orphaned bundled
   `node.exe` the installer can't see.** `installer.nsh customCheckAppRunning`
