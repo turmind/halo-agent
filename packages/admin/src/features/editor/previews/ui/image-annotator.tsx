@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { MoveUpRight, PenLine, Send, Square, Trash2, Undo2, X } from 'lucide-react'
+import { useHostWindow } from '@/shared/host-window'
 import { cn } from '@/shared/utils'
 import { useT } from '@/shared/i18n'
 import {
@@ -60,6 +61,7 @@ export function ImageAnnotator({ src, name, viewStyle, panning, onClose }: {
     return () => { alive.current = false }
   }, [])
 
+  const hostWin = useHostWindow()
   // Window capture phase, stopped there: Esc closes this board before the
   // canvas's Esc-to-un-maximize sees it; Ctrl/Cmd+Z undoes. Neither fires while
   // focus is in a field — the board isn't modal, and the chat textarea / Monaco
@@ -69,16 +71,16 @@ export function ImageAnnotator({ src, name, viewStyle, panning, onClose }: {
       const esc = e.key === 'Escape'
       const undo = e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey
       if (!esc && !undo) return
-      const el = document.activeElement as HTMLElement | null
+      const el = hostWin.document.activeElement as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.closest('.monaco-editor'))) return
       e.preventDefault()
       e.stopImmediatePropagation()
       if (esc) onClose()
       else dispatch({ type: 'undo' })
     }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+    hostWin.addEventListener('keydown', onKey, true)
+    return () => hostWin.removeEventListener('keydown', onKey, true)
+  }, [onClose, hostWin])
 
   const toImage = (e: ReactPointerEvent) => clientToImage(e.clientX, e.clientY, boardRef.current!.getBoundingClientRect(), nat!.w, nat!.h)
 

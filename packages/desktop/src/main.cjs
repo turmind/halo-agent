@@ -6,6 +6,7 @@ const net = require('node:net')
 const os = require('node:os')
 const http = require('node:http')
 const { isLocalUrl, canOpenExternally, isLocalFrame } = require('./url-policy.cjs')
+const { CANVAS_WINDOW_NAME, canvasWindowOptions } = require('./canvas-window.cjs')
 
 // Override "Electron" branding in dev. In packaged builds, macOS reads the
 // app name from Info.plist (CFBundleName), populated from electron-builder's
@@ -409,6 +410,21 @@ function createWindow() {
   // no flash of empty window between the two.
   win.webContents.once('did-finish-load', () => closeSplash())
   if (!app.isPackaged || process.env.HALO_DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' })
+  bindPageHandlers(win)
+  // The canvas moved to its own window. Its page runs in this one's renderer,
+  // so it can't outlive it.
+  win.webContents.on('did-create-window', (child, { frameName }) => {
+    if (frameName !== CANVAS_WINDOW_NAME) return
+    bindPageHandlers(child, win)
+    win.once('closed', () => { if (!child.isDestroyed()) child.destroy() })
+  })
+  return win
+}
+
+// What a window showing admin UI needs from the shell: leave confirmation,
+// right-click menu, links to the system browser, shortcuts. `opener` = the
+// main window a second-window canvas belongs to (itself for a main window).
+function bindPageHandlers(win, opener = win) {
   // Admin UI only registers beforeunload+preventDefault while a tab would lose
   // something (a recording in progress, unsaved edits, a busy tab); a workspace
   // switch (`location.href = ...`) suppresses it entirely. So this event only
@@ -433,7 +449,17 @@ function createWindow() {
     const template = buildContextMenuTemplate(params, app.getLocale().toLowerCase().startsWith('zh'))
     if (template.length) Menu.buildFromTemplate(template).popup({ window: win })
   })
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (url === 'about:blank' && frameName === CANVAS_WINDOW_NAME) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          title: 'Halo',
+          backgroundColor: '#0a0a0a',
+          ...canvasWindowOptions(screen.getAllDisplays(), screen.getDisplayMatching(win.getBounds()).id),
+        },
+      }
+    }
     // about:blank = window.open('') from the renderer (e.g. the print helper,
     // which writes HTML into the popup) — must stay in-app, and openExternal
     // on it would fail anyway.
@@ -475,13 +501,13 @@ function createWindow() {
     }
     // Cmd/Ctrl+W → close the active editor tab. The renderer owns tab state,
     // so just forward; it calls halo:close-window back when no tab is open
-    // (restoring the platform-standard "close window" meaning of Cmd+W).
+    // (restoring the platform-standard "close window" meaning of Cmd+W) —
+    // or takes the canvas back when pressed in its second window.
     if (key === 'w') {
       event.preventDefault()
-      win.webContents.send('halo:close-shortcut')
+      opener.webContents.send('halo:close-shortcut', win !== opener)
     }
   })
-  return win
 }
 
 // A URL from page content (a clicked link, window.open) leaves the app only

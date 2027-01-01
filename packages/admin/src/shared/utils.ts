@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { activeWindow } from './host-window'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -49,9 +50,10 @@ export function promptInput(message: string, defaultValue?: string): Promise<str
  * await this. Resolves true on confirm, false on cancel.
  */
 export function confirmAction(message: string): Promise<boolean> {
-  const w = window as unknown as { haloConfirm?: (m: string) => Promise<boolean> }
+  const win = activeWindow()
+  const w = win as unknown as { haloConfirm?: (m: string) => Promise<boolean> }
   if (typeof w.haloConfirm === 'function') return w.haloConfirm(message)
-  return Promise.resolve(window.confirm(message))
+  return Promise.resolve(win.confirm(message))
 }
 
 /**

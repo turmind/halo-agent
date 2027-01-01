@@ -29,6 +29,10 @@ import { loadFileTree } from '@/features/explorer/use-file-tree'
 import { addRecentWorkspace } from '@/features/explorer/use-recent-workspaces'
 import { migrateWorkspaceUiState } from './workspace-storage'
 import { readExplorerSplit, saveExplorerSplit } from './explorer-split'
+import { toggleCanvasWindow, useCanvasWindow } from './canvas-window'
+import { isCanvasShortcut } from './canvas-window-logic'
+import { HostWindow } from '@/shared/host-window'
+import { IS_MAC } from '@/features/terminal/terminal-clipboard'
 import { useGitDecorationsSync, useIsRepo } from '@/features/explorer/git-decorations'
 import { api } from '@/shared/api-client'
 import { getLanguageFromPath, cn, confirmAction } from '@/shared/utils'
@@ -43,7 +47,7 @@ import { SourceControlSidebar } from '@/features/source-control/source-control-s
 import { SourceControlMain } from '@/features/source-control/source-control-main'
 import { QuickToggles, useQuickToggleItems } from '@/features/workspace/quick-toggles'
 import { MobileShell, type MobileEntry } from '@/features/workspace/mobile-shell'
-import { useIsMobile } from '@/shared/use-is-mobile'
+import { isMobileViewport, useIsMobile } from '@/shared/use-is-mobile'
 import { HoverTip } from '@/shared/components/hover-tip'
 import { FolderTree, Bot, MessageSquare, Settings2, Zap, MessageCircle, Sparkles, Clock, GitBranch, SquareTerminal } from 'lucide-react'
 import { useI18n } from '@/shared/i18n'
@@ -108,7 +112,7 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   const [sessionsMounted, setSessionsMounted] = useState(activeTab === 'sessions')
   if (activeTab === 'sessions' && !sessionsMounted) setSessionsMounted(true)
   const [pathInput, setPathInput] = useState('')
-  const [showQuickOpen, setShowQuickOpen] = useState(false)
+  const [quickOpenIn, setQuickOpenIn] = useState<Window | null>(null)
 
   // Quick toggles (network / notify-on-finish / pin / keep-awake) — one list
   // drives the activity-bar entry's status segments, panel rows and tooltip.
@@ -129,7 +133,9 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   // "Agent replied" toast over an immersive viewer (filled by the effect
   // below). Newest session first; `title` belongs to sessionIds[0]. Gone
   // with immersive, and ~8s after the latest reply.
-  const immersive = useImmersive()
+  const canvasWindow = useCanvasWindow((s) => s.win)
+  const canvasNotice = useCanvasWindow((s) => s.notice)
+  const immersive = useImmersive() && !canvasWindow
   const [replyToast, setReplyToast] = useState<{ sessionIds: string[]; title?: string } | null>(null)
   if (!immersive && replyToast) setReplyToast(null)
   useEffect(() => {
@@ -140,6 +146,7 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   const backToChat = (sessionId: string) => {
     setReplyToast(null)
     exitImmersive({ refocus: false })
+    if (useCanvasWindow.getState().win) window.focus()
     openTab(sessionId)
     useEditorStore.getState().setBottomTab('chat')
     // The exact chat must be visible, including the phone's separate Chat tab.
@@ -288,10 +295,20 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   // Global keyboard shortcuts
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      const from = e.view ?? window
+      // Ctrl/Cmd + Enter → canvas to a second window; back from either one
+      if (isCanvasShortcut(e, IS_MAC) && (canvasWindow || (activeTab === 'explorer' && !isMobileViewport()))) {
+        e.preventDefault()
+        e.stopPropagation()
+        // After this event: while one with Ctrl / Cmd held is being handled,
+        // Chromium turns window.open() into a background tab.
+        setTimeout(() => toggleCanvasWindow(from), 0)
+        return
+      }
       // Ctrl/Cmd + P → Quick Open
       if ((e.metaKey || e.ctrlKey) && e.key === 'p') {
         e.preventDefault()
-        setShowQuickOpen((v) => !v)
+        setQuickOpenIn((v) => (v ? null : from))
       }
       // Ctrl/Cmd + ` → Switch to terminal tab (no-op in split view: both show)
       if ((e.metaKey || e.ctrlKey) && e.key === '`') {
@@ -308,9 +325,10 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
       }
     }
     // Use capture phase to intercept Cmd+W before Monaco or browser handles it
-    window.addEventListener('keydown', handleKeyDown, true)
-    return () => window.removeEventListener('keydown', handleKeyDown, true)
-  }, [closeActiveTab])
+    const windows = [window, ...(canvasWindow ? [canvasWindow] : [])]
+    for (const w of windows) w.addEventListener('keydown', handleKeyDown, true)
+    return () => { for (const w of windows) w.removeEventListener('keydown', handleKeyDown, true) }
+  }, [closeActiveTab, canvasWindow, activeTab])
 
   // Desktop shell Cmd/Ctrl+W: main.cjs swallows the native accelerator in
   // before-input-event and forwards over IPC (window.haloCloseShortcut,
@@ -319,31 +337,35 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   // browser — there Alt+W applies (browsers reserve Cmd+W for the tab).
   useEffect(() => {
     const bridge = (window as unknown as {
-      haloCloseShortcut?: { onTrigger: (fn: () => void) => void; closeWindow: () => void }
+      haloCloseShortcut?: { onTrigger: (fn: (fromCanvas?: boolean) => void) => void; closeWindow: () => void }
     }).haloCloseShortcut
     if (!bridge) return
-    bridge.onTrigger(() => {
-      if (!closeActiveTab()) bridge.closeWindow()
+    bridge.onTrigger((fromCanvas) => {
+      if (closeActiveTab()) return
+      const { win } = useCanvasWindow.getState()
+      if (fromCanvas && win) toggleCanvasWindow(win)
+      else bridge.closeWindow()
     })
   }, [closeActiveTab])
 
   // ESC exits editor maximize — skip when focus is in Monaco / inputs / QuickOpen so they can handle ESC first
   useEffect(() => {
+    const win = canvasWindow ?? window
     function handleEsc(e: KeyboardEvent) {
       if (e.key !== 'Escape') return
       if (!useEditorStore.getState().maximized) return
-      const el = document.activeElement as HTMLElement | null
+      const el = win.document.activeElement as HTMLElement | null
       if (el) {
         const tag = el.tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable) return
         if (el.closest('.monaco-editor')) return
       }
-      if (showQuickOpen) return
+      if (quickOpenIn) return
       useEditorStore.getState().setMaximized(false)
     }
-    window.addEventListener('keydown', handleEsc)
-    return () => window.removeEventListener('keydown', handleEsc)
-  }, [showQuickOpen])
+    win.addEventListener('keydown', handleEsc)
+    return () => win.removeEventListener('keydown', handleEsc)
+  }, [quickOpenIn, canvasWindow])
 
   // Listen for cross-component navigation events (e.g. "Test" button in agent management)
   useEffect(() => {
@@ -533,8 +555,10 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     .filter((t) => t.position !== 'bottom')
     .filter((t) => t.id !== 'source-control' || isRepo !== false)
   const bottomTabs = tabs.filter((t) => t.position === 'bottom')
-  const maximized = useEditorStore((s) => s.maximized)
-  const bottomFloating = useEditorStore((s) => s.bottomFloating)
+  // With the canvas in its own window, `maximized` is that window's business and
+  // the chat stays docked: it is all there is beside the file tree.
+  const maximized = useEditorStore((s) => s.maximized) && !canvasWindow
+  const bottomFloating = useEditorStore((s) => s.bottomFloating) && !canvasWindow
   const bottomMaximized = useEditorStore((s) => s.bottomMaximized)
   // Explorer's sidebar follows sidebarOpen; non-Explorer tabs use sidebarOpen + their own tab-has-sidebar flag
   const explorerSidebarVisible = sidebarOpen && !maximized
@@ -578,7 +602,7 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
   const [floatingBottomSlot, setFloatingBottomSlot] = useState<HTMLDivElement | null>(null)
   // Phone layout (< 768px): MobileShell replaces everything below; the one
   // BottomPanel moves into its slot like into any other.
-  const isMobile = useIsMobile()
+  const isMobile = useIsMobile() && !canvasWindow
   const [mobileBottomSlot, setMobileBottomSlot] = useState<HTMLDivElement | null>(null)
   const activeBottomSlot = isMobile ? mobileBottomSlot : bottomFloating ? floatingBottomSlot : bottomMaximized ? overlayBottomSlot : dockedBottomSlot
   useLayoutEffect(() => {
@@ -693,7 +717,7 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
           sidebar={
             <ExplorerSidebar projectId={projectId} pathInput={pathInput} onPathInputChange={setPathInput} onOpenFolder={handleOpenFolder} onOpenPath={openFolderPath} activeProject={activeProject} />
           }
-          main={<CanvasVisible.Provider value={isExplorer}><ExplorerMainArea projectId={projectId} showBottom={!bottomFloating && !maximized} bottomSlotRef={setDockedBottomSlot} /></CanvasVisible.Provider>}
+          main={<CanvasVisible.Provider value={isExplorer || !!canvasWindow}><ExplorerMainArea projectId={projectId} showBottom={!bottomFloating && !maximized} bottomSlotRef={setDockedBottomSlot} /></CanvasVisible.Provider>}
         />
       </div>
 
@@ -740,8 +764,18 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
       )}
 
       {/* Quick Open (Ctrl+P) */}
-      {showQuickOpen && (
-        <QuickOpen onSelect={handleQuickOpenSelect} onClose={() => setShowQuickOpen(false)} />
+      {quickOpenIn && createPortal(
+        <HostWindow.Provider value={quickOpenIn}>
+          <QuickOpen onSelect={handleQuickOpenSelect} onClose={() => setQuickOpenIn(null)} />
+        </HostWindow.Provider>,
+        quickOpenIn.document.body,
+      )}
+
+      {canvasNotice && createPortal(
+        <div role="status" className="fixed bottom-6 left-1/2 z-[80] max-w-[min(480px,90vw)] -translate-x-1/2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--foreground)] shadow-lg">
+          {t(canvasNotice.key, { name: canvasNotice.name })}
+        </div>,
+        canvasNotice.win.document.body,
       )}
 
       {/* Floating Chat + Terminal panel — the panel itself is portaled into
@@ -833,31 +867,33 @@ function ExplorerMainArea({ projectId, showBottom, bottomSlotRef }: { projectId:
   const groupRef = useRef<ImperativePanelGroupHandle | null>(null)
   const layout = useEditorStore((s) => s.explorerLayout)
   const columns = layout === 'columns'
-  // The group reports its default sizes through onLayout as it mounts, so they
-  // have to be the saved ones already.
+  const canvasHost = useCanvasWindow((s) => s.host)
+  const moved = canvasHost !== null
   const [initialSplit] = useState(() => readExplorerSplit(layout))
 
   // One PanelGroup for both layouts — only its direction flips, so the canvas
   // and the chat / terminal slot never remount. Hence no `autoSaveId`: the
   // library loads a saved split on mount only, so each layout's is kept here.
   useLayoutEffect(() => {
-    groupRef.current?.setLayout(showBottom ? readExplorerSplit(layout) : [100, 0])
-  }, [showBottom, layout])
+    groupRef.current?.setLayout(moved ? [0, 100] : showBottom ? readExplorerSplit(layout) : [100, 0])
+  }, [showBottom, layout, moved])
+  // Saved on the user's own resize only: hiding a side reports sizes too.
+  const saveSplit = () => { if (groupRef.current) saveExplorerSplit(layout, groupRef.current.getLayout()) }
 
   return (
     <PanelGroup
       ref={groupRef}
       direction={columns ? 'horizontal' : 'vertical'}
-      onLayout={(sizes) => saveExplorerSplit(layout, sizes)}
       className="h-full"
     >
-      <Panel defaultSize={initialSplit[0]} minSize={20} data-ui="dock">
-        <EditorPanel projectId={projectId} mode="editor-only" />
+      <Panel defaultSize={initialSplit[0]} minSize={moved ? 0 : 20} data-ui="dock">
+        <EditorPanel projectId={projectId} mode="editor-only" host={canvasHost} />
       </Panel>
-      <PanelResizeHandle data-ui="gap" className={cn(
+      <PanelResizeHandle data-ui="gap" disabled={moved} onDragging={(on) => { if (!on) saveSplit() }} onKeyUp={saveSplit} className={cn(
         'bg-[var(--border)] hover:bg-[var(--primary)] transition-colors',
         columns ? 'w-px hover:w-1' : 'h-px hover:h-1',
         !showBottom && 'pointer-events-none opacity-0',
+        moved && 'hidden',
       )} />
       <Panel defaultSize={initialSplit[1]} minSize={0} collapsible data-ui="dock">
         <div ref={bottomSlotRef} className={cn('h-full', !showBottom && 'hidden')} />

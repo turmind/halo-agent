@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { api } from '@/shared/api-client'
 import { useProjectStore } from '@/shared/stores/project-store'
 import { File, FileCode, FileJson, FileText } from 'lucide-react'
+import { useHostWindow } from '@/shared/host-window'
 import { cn } from '@/shared/utils'
 
 interface QuickOpenProps {
@@ -98,6 +99,7 @@ export function QuickOpen({ onSelect, onClose }: QuickOpenProps) {
     [matches, selectedIndex, onSelect, onClose],
   )
 
+  const hostWin = useHostWindow()
   useEffect(() => {
     function handleClick(e: MouseEvent) {
       const target = e.target as HTMLElement
@@ -105,9 +107,9 @@ export function QuickOpen({ onSelect, onClose }: QuickOpenProps) {
         onClose()
       }
     }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [onClose])
+    hostWin.document.addEventListener('mousedown', handleClick)
+    return () => hostWin.document.removeEventListener('mousedown', handleClick)
+  }, [onClose, hostWin])
 
   return (
     <div className="fixed inset-0 z-50 flex justify-center pt-[15vh]">

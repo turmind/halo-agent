@@ -10,6 +10,7 @@ import { ImmersivePane, ImmersiveScope, claimImmersive, exitImmersive, offerImme
 import { useEditorStore } from '@/shared/stores/editor-store'
 import { useI18n } from '@/shared/i18n'
 import { isMobileViewport } from '@/shared/use-is-mobile'
+import { useHostWindow } from '@/shared/host-window'
 import { cn } from '@/shared/utils'
 import { canvasKey, canvasTitle, focusCanvasChat, onCanvasFrame, type CanvasView } from './canvas-logic'
 
@@ -27,21 +28,22 @@ export function ExtensionCanvasPanel({ view }: { view: CanvasView }) {
   const available = visible && !!info && !backendPending(info)
   const immersive = available && pane === key
   const hostRef = useRef<HTMLDivElement>(null)
+  const hostWin = useHostWindow()
   useEffect(() => available && scope === key ? offerImmersive() : undefined, [available, scope, key])
   useEffect(() => {
     if (!immersive) return
     const release = claimImmersive()
     let ownedFullscreen = false
     let disposed = false
-    if (takeFullscreenArm() && !isMobileViewport() && document.documentElement.requestFullscreen && !document.fullscreenElement) {
-      void document.documentElement.requestFullscreen().then(() => {
+    if (takeFullscreenArm() && !isMobileViewport() && hostWin.document.documentElement.requestFullscreen && !hostWin.document.fullscreenElement) {
+      void hostWin.document.documentElement.requestFullscreen().then(() => {
         ownedFullscreen = true
-        if (disposed && document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {})
+        if (disposed && hostWin.document.fullscreenElement === hostWin.document.documentElement) void hostWin.document.exitFullscreen().catch(() => {})
       }).catch(() => {})
     }
-    const onFullscreen = () => { if (ownedFullscreen && !document.fullscreenElement) exitImmersive() }
+    const onFullscreen = () => { if (ownedFullscreen && !hostWin.document.fullscreenElement) exitImmersive() }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.fullscreenElement) { e.preventDefault(); exitImmersive() }
+      if (e.key === 'Escape' && !hostWin.document.fullscreenElement) { e.preventDefault(); exitImmersive() }
     }
     // Same-origin sandboxed page: capture Esc while keyboard focus is in it.
     let frameWindow: Window | null = null
@@ -54,19 +56,19 @@ export function ExtensionCanvasPanel({ view }: { view: CanvasView }) {
     }
     hostRef.current?.addEventListener('load', bindFrame, true)
     bindFrame()
-    document.addEventListener('fullscreenchange', onFullscreen)
-    window.addEventListener('keydown', onKey, true)
+    hostWin.document.addEventListener('fullscreenchange', onFullscreen)
+    hostWin.addEventListener('keydown', onKey, true)
     const host = hostRef.current
     return () => {
       disposed = true
       release()
       host?.removeEventListener('load', bindFrame, true)
       try { frameWindow?.removeEventListener('keydown', onKey, true) } catch { /* navigated */ }
-      document.removeEventListener('fullscreenchange', onFullscreen)
-      window.removeEventListener('keydown', onKey, true)
-      if (ownedFullscreen && document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {})
+      hostWin.document.removeEventListener('fullscreenchange', onFullscreen)
+      hostWin.removeEventListener('keydown', onKey, true)
+      if (ownedFullscreen && hostWin.document.fullscreenElement === hostWin.document.documentElement) void hostWin.document.exitFullscreen().catch(() => {})
     }
-  }, [immersive])
+  }, [immersive, hostWin])
   if (!visible) return null
   return <div ref={hostRef} data-extension-canvas={view.extensionId} data-immersive={immersive || undefined} className={cn('flex h-full flex-col bg-[var(--background)]', immersive && 'fixed inset-0 z-[70] h-dvh')}>
     {immersive && <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-xs">

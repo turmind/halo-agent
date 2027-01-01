@@ -205,7 +205,7 @@ window.haloReveal = {
 // One ipc listener, replace-on-register callback: a React effect re-running
 // onTrigger must not stack a second listener.
 let closeShortcutFn = null
-ipcRenderer.on('halo:close-shortcut', () => { if (closeShortcutFn) closeShortcutFn() })
+ipcRenderer.on('halo:close-shortcut', (_e, fromCanvas) => { if (closeShortcutFn) closeShortcutFn(fromCanvas) })
 window.haloCloseShortcut = {
   onTrigger: (fn) => { closeShortcutFn = fn },
   closeWindow: () => ipcRenderer.invoke('halo:close-window'),

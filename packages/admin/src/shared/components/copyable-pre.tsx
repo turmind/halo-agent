@@ -17,8 +17,9 @@ export function CopyablePre({ node, children }: React.ComponentProps<'pre'> & Ex
   const [copied, setCopied] = useState(false)
   const code = node?.children[0]
   const text = code?.type === 'element' ? code.children.map((c) => (c.type === 'text' ? c.value : '')).join('').replace(/\n$/, '') : ''
-  const handleCopy = () => {
-    navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {})
+  // The button's own window: the clipboard refuses a document without focus.
+  const handleCopy = (e: React.MouseEvent) => {
+    e.currentTarget.ownerDocument.defaultView!.navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {})
   }
   return (
     <div className="relative group">

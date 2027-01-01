@@ -1,5 +1,6 @@
 'use client'
 
+import { postToFrame, useHostWindow } from '@/shared/host-window'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ExtensionInfo } from '@turmind/halo-core/protocol'
 import { api, signInRequired } from '@/shared/api-client'
@@ -150,6 +151,7 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
   const hostTheme = useMemo(() => readHostTheme(), [theme])
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const capabilities = grantedCapabilities(info.capabilities, !!readOnly)
+  const hostWin = useHostWindow()
   const stateRef = useRef<HostState>(initialHostState(capabilities, info.bundle))
   // Bundle write / append, serialized per file so appends land in request order (§3).
   const fsQueueRef = useRef(createKeyedQueue())
@@ -223,7 +225,7 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
   const applyEffect = (eff: HostEffect) => {
     switch (eff.type) {
       case 'post':
-        iframeRef.current?.contentWindow?.postMessage(eff.frame, '*', eff.transfer ?? [])
+        postToFrame(iframeRef.current, eff.frame, eff.transfer ?? [])
         return
       case 'load':
         void (async () => {
@@ -325,8 +327,8 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
         // The viewer's own fullscreen (the iframe is this document's
         // fullscreen element) would cover the picker: drop back one level —
         // to our immersive <html> fullscreen, or to none.
-        const fs = document.fullscreenElement
-        if (fs && fs !== document.documentElement) void document.exitFullscreen().catch(() => { /* already left */ })
+        const fs = hostWin.document.fullscreenElement
+        if (fs && fs !== hostWin.document.documentElement) void hostWin.document.exitFullscreen().catch(() => { /* already left */ })
         // The picker speaks absolute paths; `start` may be workspace-relative.
         const ws = toSlash(projectId).replace(/(.)\/$/, '$1')
         const rel = eff.start ?? (info.bundle ? path : path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
@@ -430,9 +432,9 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
       // A (re)loaded extension starts out of immersive: tell it when the tab already is.
       if (e.data.type === 'ready' && immersiveRef.current) run(onImmersiveChange(stateRef.current, true, ctxRef.current))
     }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [run])
+    hostWin.addEventListener('message', onMessage)
+    return () => hostWin.removeEventListener('message', onMessage)
+  }, [run, hostWin])
 
   useEffect(() => {
     run(onThemeChange(stateRef.current, hostTheme.theme, hostTheme.themeVars))
@@ -451,7 +453,7 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
     clearSaveTimer()
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null
-      if (stateRef.current.dirty && !stateRef.current.saving) window.alert(`Extension "${info.name}" did not respond to the save request.`)
+      if (stateRef.current.dirty && !stateRef.current.saving) hostWin.alert(`Extension "${info.name}" did not respond to the save request.`)
     }, SAVE_TIMEOUT_MS)
   }, [run, info.name])
 
@@ -532,19 +534,19 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
     // immersive too — one Esc, one exit.
     let entered = false
     let done = false
-    const root = document.documentElement
-    if (takeFullscreenArm() && !document.fullscreenElement && root.requestFullscreen) {
+    const root = hostWin.document.documentElement
+    if (takeFullscreenArm() && !hostWin.document.fullscreenElement && root.requestFullscreen) {
       root.requestFullscreen().then(() => {
         entered = true
-        if (done) void document.exitFullscreen().catch(() => { /* already left */ })
+        if (done) void hostWin.document.exitFullscreen().catch(() => { /* already left */ })
       }, () => { /* refused (no activation / policy): immersive without it */ })
     }
     // A user Esc fully exits every fullscreen level; when the viewer had its
     // own (an emulator — then our iframe is the parent's fullscreenElement)
     // that Esc was meant for the viewer, so immersive stays.
-    let prevFs = document.fullscreenElement
+    let prevFs = hostWin.document.fullscreenElement
     const onFullscreen = () => {
-      const now = document.fullscreenElement
+      const now = hostWin.document.fullscreenElement
       const viewerHadIt = prevFs !== null && prevFs !== root
       prevFs = now
       if (!entered || now) return
@@ -555,23 +557,23 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
     const onMove = (e: PointerEvent) => { if (e.pointerType === 'mouse') pill.move(e.clientY) }
     const onLeave = () => pill.move(Infinity)
     const onDown = (e: PointerEvent) => { if (e.pointerType !== 'mouse') pill.tap(e.clientY) }
-    document.addEventListener('fullscreenchange', onFullscreen)
-    window.addEventListener('pointermove', onMove)
+    hostWin.document.addEventListener('fullscreenchange', onFullscreen)
+    hostWin.addEventListener('pointermove', onMove)
     root.addEventListener('mouseleave', onLeave)
-    window.addEventListener('pointerdown', onDown, true)
+    hostWin.addEventListener('pointerdown', onDown, true)
     return () => {
       done = true
-      document.removeEventListener('fullscreenchange', onFullscreen)
-      window.removeEventListener('pointermove', onMove)
+      hostWin.document.removeEventListener('fullscreenchange', onFullscreen)
+      hostWin.removeEventListener('pointermove', onMove)
       root.removeEventListener('mouseleave', onLeave)
-      window.removeEventListener('pointerdown', onDown, true)
+      hostWin.removeEventListener('pointerdown', onDown, true)
       pill.dispose()
       release()
-      if (entered && document.fullscreenElement === root) void document.exitFullscreen().catch(() => { /* already left */ })
+      if (entered && hostWin.document.fullscreenElement === root) void hostWin.document.exitFullscreen().catch(() => { /* already left */ })
       // Keys keep going to the viewer, not to the vanished exit control.
       if (takeRefocus()) focusFrame()
     }
-  }, [immersive, pill])
+  }, [immersive, pill, hostWin])
 
   // Same-origin iframe (allow-same-origin): its keys / pointer never reach
   // this window, so Esc and the top band are watched inside it, per document.

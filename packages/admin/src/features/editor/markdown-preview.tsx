@@ -1,5 +1,6 @@
 'use client'
 
+import { useHostWindow } from '@/shared/host-window'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown, { type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -147,6 +148,7 @@ export function MarkdownPreview({ content, filePath, projectId }: MarkdownPrevie
     })
   }
 
+  const hostWin = useHostWindow()
   // Mirror Monaco's selection-tracking: when the user highlights rendered
   // markdown text, push it into the same `selectedText` slot on the editor
   // store so the chat panel's "add selection" affordance picks it up. Without
@@ -158,7 +160,7 @@ export function MarkdownPreview({ content, filePath, projectId }: MarkdownPrevie
     const setSelectedText = useEditorStore.getState().setSelectedText
 
     function onSelectionChange() {
-      const sel = window.getSelection()
+      const sel = hostWin.getSelection()
       if (!sel || sel.rangeCount === 0) return
       const range = sel.getRangeAt(0)
       const inside = !!root && root.contains(range.commonAncestorContainer)
@@ -186,14 +188,14 @@ export function MarkdownPreview({ content, filePath, projectId }: MarkdownPrevie
       setSelectedText(text, null)
     }
 
-    document.addEventListener('selectionchange', onSelectionChange)
+    hostWin.document.addEventListener('selectionchange', onSelectionChange)
     return () => {
-      document.removeEventListener('selectionchange', onSelectionChange)
+      hostWin.document.removeEventListener('selectionchange', onSelectionChange)
       // Clear store selection when this preview unmounts (e.g. switching
       // files) so a stale selection from a closed preview doesn't linger.
       setSelectedText(null, null)
     }
-  }, [useEditorStore])
+  }, [useEditorStore, hostWin])
 
   // Heading renderers that pull the next slug from the document-order counter
   // and stamp it as the element id, so the outline's scrollIntoView lands.

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { useHostWindow } from '@/shared/host-window'
 import { useScopedEditorStore, type EditorTab } from '@/shared/stores/editor-store'
 import { cn } from '@/shared/utils'
 import {
@@ -56,14 +57,15 @@ interface TabContextMenuProps {
 function TabContextMenu({ x, y, path, groupIdx, onClose, onCloseTab }: TabContextMenuProps) {
   const useEditorStore = useScopedEditorStore()
   const menuRef = useRef<HTMLDivElement>(null)
+  const hostWin = useHostWindow()
 
   useEffect(() => {
     function handler(e: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose()
     }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [onClose])
+    hostWin.document.addEventListener('mousedown', handler)
+    return () => hostWin.document.removeEventListener('mousedown', handler)
+  }, [onClose, hostWin])
 
   const store = useEditorStore.getState()
   const groupPaths = store.groups[groupIdx]?.tabs ?? []

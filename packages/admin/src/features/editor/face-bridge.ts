@@ -20,6 +20,7 @@
  * the handler chat-handlers installs, behind the loop gate below.
  */
 
+import { postToFrame } from '@/shared/host-window'
 import { readHostTheme } from '@/shared/theme/palette'
 import type { Lang } from '@/shared/i18n'
 
@@ -31,7 +32,7 @@ const faceIframes = new Set<HTMLIFrameElement>()
 /** HtmlPreview (face) calls this on mount; the returned fn unregisters on unmount. */
 export function registerFaceIframe(el: HTMLIFrameElement): () => void {
   faceIframes.add(el)
-  ensureListener()
+  listenIn(el.ownerDocument?.defaultView ?? window)
   return () => { faceIframes.delete(el) }
 }
 
@@ -40,7 +41,7 @@ export function registerFaceIframe(el: HTMLIFrameElement): () => void {
 export function postToFace(payload: string): void {
   for (const el of faceIframes) {
     try {
-      el.contentWindow?.postMessage({ haloFace: payload }, '*')
+      postToFrame(el, { haloFace: payload })
     } catch {
       /* iframe torn down mid-iteration — ignore */
     }
@@ -60,13 +61,13 @@ export function requestFaceIntro(): void { introPending = true }
  *  switch is not something the agent needs to hear about. */
 export function postFaceTheme(el: HTMLIFrameElement): void {
   const { theme, themeVars } = readHostTheme()
-  try { el.contentWindow?.postMessage({ haloFaceTheme: { scheme: theme, vars: themeVars } }, '*') } catch { /* torn down */ }
+  try { postToFrame(el, { haloFaceTheme: { scheme: theme, vars: themeVars } }) } catch { /* torn down */ }
 }
 
 /** Tell one face the admin's UI language (`{ haloFaceLang }`); it only
  *  remembers it for the next intro — a switch replays nothing, no receipt. */
 export function postFaceLang(el: HTMLIFrameElement, lang: Lang): void {
-  try { el.contentWindow?.postMessage({ haloFaceLang: lang }, '*') } catch { /* torn down */ }
+  try { postToFrame(el, { haloFaceLang: lang }) } catch { /* torn down */ }
 }
 
 /** HtmlPreview (face) calls this on iframe load. Theme and language go first:
@@ -77,7 +78,7 @@ export function faceLoaded(el: HTMLIFrameElement, lang: Lang): void {
   postFaceLang(el, lang)
   if (!introPending) return
   introPending = false
-  try { el.contentWindow?.postMessage({ haloFace: 'self.intro()' }, '*') } catch { /* torn down */ }
+  try { postToFrame(el, { haloFace: 'self.intro()' }) } catch { /* torn down */ }
 }
 
 // ── Receipts ───────────────────────────────────────────────────────────
@@ -159,11 +160,12 @@ export function handleFaceMessage(data: unknown, source: unknown): void {
   }
 }
 
-let listening = false
-function ensureListener(): void {
-  if (listening || typeof window === 'undefined') return
-  listening = true
-  window.addEventListener('message', (e) => handleFaceMessage(e.data, e.source))
+// A frame posts to the window it is in — the canvas may be in a second one.
+const listening = new WeakSet<Window>()
+function listenIn(win: Window): void {
+  if (listening.has(win)) return
+  listening.add(win)
+  win.addEventListener('message', (e) => handleFaceMessage(e.data, e.source))
 }
 
 /** Test-only: reset module state between cases. */

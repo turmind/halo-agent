@@ -1,8 +1,10 @@
+import { activeWindow } from '@/shared/host-window'
+
 /**
  * Shared print helper — opens a pop-up window with HTML content and triggers print.
  */
 export function printHtml(title: string, bodyHtml: string, bodyStyle = 'font-family:sans-serif;padding:40px;max-width:800px;margin:0 auto') {
-  const win = window.open('', '_blank')
+  const win = activeWindow().open('', '_blank')
   if (!win) return
   win.document.write(
     `<!DOCTYPE html><html><head><title>${escapeHtml(title)}</title><style>body{${bodyStyle}}img{max-width:100%}</style></head><body>${bodyHtml}</body></html>`,

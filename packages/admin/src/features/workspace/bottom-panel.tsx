@@ -7,7 +7,9 @@ import { wsClient } from '@/shared/ws-client'
 import { useEditorStore } from '@/shared/stores/editor-store'
 import { cn } from '@/shared/utils'
 import { useIsMobile } from '@/shared/use-is-mobile'
-import { Columns3, LayoutPanelLeft, Maximize2, Minimize2, PictureInPicture2, SquareSplitHorizontal, X } from 'lucide-react'
+import { IS_MAC } from '@/features/terminal/terminal-clipboard'
+import { toggleCanvasWindow, useCanvasWindow } from './canvas-window'
+import { Columns3, LayoutPanelLeft, Maximize2, Minimize2, MonitorDown, PictureInPicture2, SquareSplitHorizontal, X } from 'lucide-react'
 import { useT } from '@/shared/i18n'
 
 type BottomTab = 'chat' | 'terminal'
@@ -55,6 +57,7 @@ export function BottomPanel({ floating = false, dragHandleRef }: BottomPanelProp
   const columns = useEditorStore((s) => s.explorerLayout === 'columns')
   const setExplorerLayout = useEditorStore((s) => s.setExplorerLayout)
   const isMobile = useIsMobile()
+  const canvasMoved = useCanvasWindow((s) => s.win !== null)
   // Lazy-mount the terminal: until the user clicks the Terminal tab (or
   // opens the split) we don't render TerminalPanel at all, which means no
   // PTY is spawned and no `terminal:start`/`terminal:reattach` traffic. Once
@@ -181,8 +184,19 @@ export function BottomPanel({ floating = false, dragHandleRef }: BottomPanelProp
           </div>
         )}
         <div className="flex-1" />
-        {/* Docked only: floating / maximized / phone have no place in either layout. */}
-        {!floating && !bottomMaximized && !isMobile && (
+        {/* Docked only: floating / maximized / phone have no place in either
+            layout, and with the canvas moved both look the same. */}
+        {canvasMoved && (
+          <button
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => toggleCanvasWindow(window)}
+            title={t('canvasWindow.return', { key: IS_MAC ? '⌘↵' : 'Ctrl+Enter' })}
+            className="rounded p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
+          >
+            <MonitorDown className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {!floating && !bottomMaximized && !isMobile && !canvasMoved && (
           <button
             onMouseDown={(e) => e.stopPropagation()}
             onClick={() => setExplorerLayout(columns ? 'rows' : 'columns')}

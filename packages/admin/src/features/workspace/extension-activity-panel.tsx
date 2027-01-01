@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ExtensionClientFrame, ExtensionHostFrame, ExtensionInfo } from '@turmind/halo-core/protocol'
 import { Puzzle } from 'lucide-react'
+import { postToFrame, useHostWindow } from '@/shared/host-window'
 import { cn } from '@/shared/utils'
 import { useTheme } from '@/shared/theme'
 import { readHostTheme } from '@/shared/theme/palette'
@@ -81,6 +82,7 @@ function PageFrame({ info, title, onFrame, onInsert, onBusy, onFocusChat, onImme
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `theme` is the DOM-change signal, not an input
   const hostTheme = useMemo(() => readHostTheme(), [theme])
   const iframeRef = useRef<HTMLIFrameElement>(null)
+  const hostWin = useHostWindow()
   const stateRef = useRef(initialActivityState())
   const readyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Bumped by Retry: re-runs the mount effect (src went null meanwhile, so
@@ -109,7 +111,7 @@ function PageFrame({ info, title, onFrame, onInsert, onBusy, onFocusChat, onImme
     for (const eff of step.effects) {
       switch (eff.type) {
         case 'post':
-          iframeRef.current?.contentWindow?.postMessage(eff.frame, '*')
+          postToFrame(iframeRef.current, eff.frame)
           break
         case 'ready':
           if (readyTimerRef.current) { clearTimeout(readyTimerRef.current); readyTimerRef.current = null }
@@ -166,12 +168,12 @@ function PageFrame({ info, title, onFrame, onInsert, onBusy, onFocusChat, onImme
       if (!isClientFrame(e.data)) return
       run(onFrameRef.current(stateRef.current, e.data, ctxRef.current))
       if (e.data.type === 'ready' && canvasRef.current.immersive !== undefined) {
-        iframeRef.current?.contentWindow?.postMessage({ haloExt: 1, type: 'immersive', on: canvasRef.current.immersive }, '*')
+        postToFrame(iframeRef.current, { haloExt: 1, type: 'immersive', on: canvasRef.current.immersive })
       }
     }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [run])
+    hostWin.addEventListener('message', onMessage)
+    return () => hostWin.removeEventListener('message', onMessage)
+  }, [run, hostWin])
 
   useEffect(() => {
     run(onActivityThemeChange(stateRef.current, hostTheme.theme, hostTheme.themeVars))
@@ -183,13 +185,13 @@ function PageFrame({ info, title, onFrame, onInsert, onBusy, onFocusChat, onImme
 
   useEffect(() => {
     if (immersive === undefined || !stateRef.current.ready) return
-    iframeRef.current?.contentWindow?.postMessage({ haloExt: 1, type: 'immersive', on: immersive }, '*')
+    postToFrame(iframeRef.current, { haloExt: 1, type: 'immersive', on: immersive })
   }, [immersive])
 
   useEffect(() => {
     if (!closeRequested) return
     const frame: ExtensionHostFrame = { haloExt: 1, type: 'close-request' }
-    iframeRef.current?.contentWindow?.postMessage(frame, '*')
+    postToFrame(iframeRef.current, frame)
   }, [closeRequested])
 
   const retry = () => {

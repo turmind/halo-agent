@@ -279,6 +279,7 @@ export function SourceControlSidebar() {
         <textarea
           value={message}
           onChange={(e) => setMessage(e.target.value)}
+          data-own-mod-enter
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); void commit() }
           }}

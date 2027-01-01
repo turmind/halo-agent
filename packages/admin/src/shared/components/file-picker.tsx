@@ -1,5 +1,6 @@
 'use client'
 
+import { useHostWindow } from '@/shared/host-window'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight, CornerLeftUp, File, Folder, FolderGit2, Home, X } from 'lucide-react'
@@ -58,6 +59,7 @@ export function FilePicker({ workspace, accept, start, onDone }: Props) {
   const [typed, setTyped] = useState('')
   const [home, setHome] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const hostWin = useHostWindow()
   const panelRef = useRef<HTMLDivElement>(null)
   const doneRef = useRef(false)
   const finish = useCallback((file: PickedFile | null) => {
@@ -115,8 +117,8 @@ export function FilePicker({ workspace, accept, start, onDone }: Props) {
       else if (e.key === 'Backspace') { if (parent !== null) open(parent, false) }
       else if (rows[selected]) activate(rows[selected])
     }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    hostWin.addEventListener('keydown', onKey, true)
+    return () => hostWin.removeEventListener('keydown', onKey, true)
   })
 
   useEffect(() => {
@@ -215,6 +217,6 @@ export function FilePicker({ workspace, accept, start, onDone }: Props) {
         </div>
       </div>
     </div>,
-    document.body,
+    hostWin.document.body,
   )
 }

@@ -20,7 +20,13 @@ import { getExtensionHost } from './previews/extension-host-logic'
 import { isContentChange, tabRefresh, versionedUrl } from './file-refresh'
 import { ImmersivePane, ImmersiveScope, armImmersiveFullscreen, useImmersive } from './immersive'
 import { useFileUpload } from './use-file-upload'
+import { createPortal } from 'react-dom'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
+import { activeWindow, HostWindow } from '@/shared/host-window'
+import { toggleCanvasWindow } from '@/features/workspace/canvas-window'
+import { IS_MAC } from '@/features/terminal/terminal-clipboard'
+import { currentPlatform } from './previews/registry'
+import { rememberPaneSizes, WindowPane, WindowPaneGroup, WindowPaneHandle } from './window-panes'
 import { api } from '@/shared/api-client'
 import { wsClient } from '@/shared/ws-client'
 import { onWsReconnect } from '@/shared/ws-reconnect'
@@ -33,8 +39,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Maximize2,
-  Minimize2,
-} from 'lucide-react'
+  Minimize2, MonitorDown, MonitorUp } from 'lucide-react'
 import { useT } from '@/shared/i18n'
 
 /** Locate a node in the file tree by its workspace-relative path and report
@@ -127,9 +132,12 @@ interface EditorPanelProps {
   /** Show the maximize button in the header. Defaults true. Skills pass false
    *  since it's a nested editor where fullscreen makes no sense. */
   showMaximize?: boolean
+  /** Main canvas only: the element in the second window it is drawn in, null
+   *  while docked. Omitted = this panel can't be moved. */
+  host?: HTMLElement | null
 }
 
-export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: EditorPanelProps) {
+export function EditorPanel({ projectId, mode = 'full', showMaximize = true, host }: EditorPanelProps) {
   const t = useT()
   const useEditorStore = useScopedEditorStore()
   const tabs = useEditorStore((s) => s.tabs)
@@ -143,6 +151,9 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
   // viewer covers the viewport; this panel's chrome is class-hidden under it.
   // Gated on showMaximize — nested editors never offer maximize.
   const immersive = useImmersive() && showMaximize && maximized
+  const hostWin = host?.ownerDocument.defaultView ?? null
+  const PaneGroup = hostWin ? WindowPaneGroup : PanelGroup
+  const Pane = hostWin ? WindowPane : Panel
   const splitEnabled = mode === 'editor-only'
   const [showSidebar, setShowSidebar] = useState(true)
   // Per-pane Diff + Edit/Preview state — keyed by group.id so each pane has
@@ -551,9 +562,10 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
   useEffect(() => {
     if (mode === 'tree-only') return
     const onFocus = () => refreshActiveTab()
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [refreshActiveTab, mode])
+    const windows = [window, ...(hostWin ? [hostWin] : [])]
+    for (const w of windows) w.addEventListener('focus', onFocus)
+    return () => { for (const w of windows) w.removeEventListener('focus', onFocus) }
+  }, [refreshActiveTab, mode, hostWin])
 
   // Reconnect reconciliation — a `change` event lost while the socket was down
   // leaves an open tab stale (see shared/ws-reconnect). Active tab only: the
@@ -661,7 +673,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
       try {
         buf = await externalBuffer(filePath, projectId, await api.fs.stat(filePath), true)
       } catch { buf = 'missing' }
-      if (typeof buf === 'string') { window.alert(t(`pathLink.${buf}`)); return }
+      if (typeof buf === 'string') { activeWindow().alert(t(`pathLink.${buf}`)); return }
       useEditorStore.getState().closeTab(filePath)
       useEditorStore.getState().openFile(filePath, buf.content, buf.language, buf.mtime, { size: buf.size, readOnly: true })
       return
@@ -1236,7 +1248,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
 
   const showTreeSidebar = mode === 'full' && showSidebar
 
-  return (
+  const panel = (
     <div data-ui="editor" className="flex h-full flex-col bg-[var(--background)]">
       {/* Panel header */}
       <div data-ui="bar" className={cn('flex h-10 shrink-0 items-center justify-between border-b border-[var(--border)] px-3', immersive && 'hidden')}>
@@ -1269,7 +1281,30 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
           {/* Edit/Preview + Diff toggles live in each pane's TabBar so split
               panes can independently flip between rendered + raw views. The
               Maximize button stays here — it operates on the whole panel. */}
-          {showMaximize && (
+          {host !== undefined && (
+            <button
+              onClick={(e) => toggleCanvasWindow(e.currentTarget.ownerDocument.defaultView!)}
+              title={t(host ? 'canvasWindow.return' : 'canvasWindow.open', { key: IS_MAC ? '⌘↵' : 'Ctrl+Enter' })}
+              className="rounded p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
+            >
+              {host ? <MonitorDown className="h-4 w-4" /> : <MonitorUp className="h-4 w-4" />}
+            </button>
+          )}
+          {/* A browser opens a window full screen only from a click in it; the
+              desktop shell does it itself (or leaves the OS window controls). */}
+          {hostWin && currentPlatform() === 'web' && (
+            <button
+              onClick={() => {
+                const doc = hostWin.document
+                void (doc.fullscreenElement ? doc.exitFullscreen() : doc.documentElement.requestFullscreen()).catch(() => { /* refused */ })
+              }}
+              title={t('mobile.fullscreen')}
+              className="rounded p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </button>
+          )}
+          {showMaximize && !host && (
           <button
             onClick={() => {
               const s = useEditorStore.getState()
@@ -1287,7 +1322,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
       </div>
 
       {/* Content area */}
-      <PanelGroup direction="horizontal" autoSaveId={showTreeSidebar ? 'halo-editor-tree' : undefined}>
+      <PaneGroup direction="horizontal" autoSaveId={showTreeSidebar ? 'halo-editor-tree' : undefined}>
         {showTreeSidebar && (
           <>
           <Panel defaultSize={20} minSize={10} maxSize={40}>
@@ -1319,8 +1354,8 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
         {/* Editor main area — 1 or 2 panes (groups). When `splitEnabled` is
             false (e.g. scoped Skills editor) we still render via this same
             structure but groups.length is always 1. */}
-        <Panel defaultSize={80} minSize={40}>
-          <PanelGroup direction="horizontal" autoSaveId="halo-editor-panes" key={groups.length}>
+        <Pane defaultSize={80} minSize={40}>
+          <PaneGroup direction="horizontal" autoSaveId="halo-editor-panes" onLayout={rememberPaneSizes} key={groups.length}>
             {groups.map((group, gi) => {
               const paneTabs = group.tabs
                 .map((p) => buffers[p])
@@ -1329,7 +1364,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
               const paneFile = paneTabs.find((t) => t.path === paneActive)
               const isFocused = gi === activeGroupIdx
               return (
-                <Panel key={group.id} defaultSize={100 / groups.length} minSize={20}>
+                <Pane key={group.id} defaultSize={100 / groups.length} minSize={20}>
                   <div
                     className={cn('flex h-full flex-col overflow-hidden', isFocused && groups.length > 1 && 'ring-1 ring-inset ring-[var(--primary)]/30', immersive && !isFocused && 'hidden')}
                     onMouseDown={() => useEditorStore.getState().setActiveGroup(gi)}
@@ -1496,15 +1531,15 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
                     </ImmersivePane.Provider>
                     </ImmersiveScope.Provider>
                   </div>
-                </Panel>
+                </Pane>
               )
             }).flatMap((node, i, arr) => i < arr.length - 1
-              ? [node, <PanelResizeHandle key={`rh-${i}`} className="w-px bg-[var(--border)] hover:w-1 hover:bg-[var(--primary)] transition-colors" />]
+              ? [node, hostWin ? <WindowPaneHandle key={`rh-${i}`} /> : <PanelResizeHandle key={`rh-${i}`} className="w-px bg-[var(--border)] hover:w-1 hover:bg-[var(--primary)] transition-colors" />]
               : [node],
             )}
-          </PanelGroup>
-        </Panel>
-      </PanelGroup>
+          </PaneGroup>
+        </Pane>
+      </PaneGroup>
 
       {/* Context menu (for full mode with sidebar tree) */}
       {ctxMenu && (
@@ -1524,4 +1559,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true }: E
       )}
     </div>
   )
+  // This component stays mounted in the main tree (view modes, listeners, the
+  // path opener); only the DOM below is rebuilt in the other window.
+  return host ? createPortal(<HostWindow.Provider value={hostWin}>{panel}</HostWindow.Provider>, host) : panel
 }
