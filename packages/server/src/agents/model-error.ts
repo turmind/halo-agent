@@ -8,9 +8,9 @@
  */
 
 /** `'refusal'` and `'output_limit'` (cut off at the output token limit past the
- *  automatic continuations) are never returned by classifyModelError: each is
- *  an HTTP 200 stop, set as the turn's error kind by SessionManager's `stop`
- *  handler, never thrown into the retry loop. */
+ *  automatic continuations, or with nothing but thinking) are never returned by
+ *  classifyModelError: each is an HTTP 200 stop, set as the turn's error kind by
+ *  SessionManager's `stop` handler, never thrown into the retry loop. */
 export type ModelErrorKind =
   | 'context_overflow' | 'account' | 'throttle' | 'server_error'
   | 'network' | 'empty_response' | 'corrupted' | 'multimodal_4xx' | 'fatal'

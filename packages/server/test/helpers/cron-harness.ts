@@ -28,6 +28,8 @@ export interface StubTurn {
   error?: string
   /** stopReason 'max_tokens' → a root `system` notice (Response truncated). */
   truncated?: boolean
+  /** The same stop after a response that was all thinking: no reply. */
+  thinkingOnly?: boolean
   /** stopReason 'refusal' (an HTTP 200 stop) instead of a reply → turnErrorKind 'refusal'. */
   refusal?: boolean
   /** Hold the turn until this resolves (an abort ends it early). */
@@ -72,6 +74,10 @@ function stubAgent(h: CronHarness) {
       }
       if (turn.error) throw new Error(turn.error)
       if (turn.truncated) yield { type: 'stop', stopReason: 'max_tokens' }
+      if (turn.thinkingOnly) {
+        yield { type: 'stop', stopReason: 'max_tokens', thinkingOnly: true }
+        return
+      }
       if (turn.refusal) {
         yield { type: 'stop', stopReason: 'refusal', stopDetails: { category: 'harmful', explanation: 'nope' } }
         return

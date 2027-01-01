@@ -134,6 +134,15 @@ describe('in-process cron output = halo cli stdout for the same events', () => {
     expect(sent).toEqual([])
   })
 
+  it('the output limit used up by thinking: the run fails for that reason, nothing dispatched', async () => {
+    h.turns.push({ thinkingOnly: true })
+    const { run } = await runInProcess('cron-p8')
+    expect(run.status).toBe('failed')
+    expect(run.failureReason).toBe('Output token limit used up by thinking, no reply was written')
+    expect(run.output).toMatch(/^ℹ️ .+Thinking used up the output token limit — no reply was written\..+$/)
+    expect(sent).toEqual([])
+  })
+
   it('an out-of-band notice mid-run (notifySystem): left out by both', async () => {
     let release!: () => void
     h.turns.push({ reply: 'The report.', gate: new Promise<void>((r) => { release = r }) })

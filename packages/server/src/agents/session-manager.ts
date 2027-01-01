@@ -1713,11 +1713,19 @@ export class SessionManager implements SessionManagerInternals {
 
       case 'stop': {
         if (event.stopReason === 'max_tokens') {
-          console.warn(`[SessionManager] Session ${session.id} hit the output token limit again after ${MAX_OUTPUT_CONTINUES} automatic continuations, giving up`)
-          this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Response truncated: output token limit reached again after ${MAX_OUTPUT_CONTINUES} automatic continuations — the task is NOT finished.` })
-          // An HTTP 200 like a refusal: without this the reports took the
+          // An HTTP 200 like a refusal: without turnError the reports took the
           // cut-off turn as a normal wrap-up.
-          session.turnError = `Response truncated: output token limit reached again after ${MAX_OUTPUT_CONTINUES} automatic continuations`
+          if (event.thinkingOnly) {
+            // finalOutput: the pieces of this reply written before it, if any.
+            const outcome = session.finalOutput ? 'the reply is incomplete' : 'no reply was written'
+            console.warn(`[SessionManager] Session ${session.id} used up the output token limit thinking, stopping`)
+            this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Thinking used up the output token limit — ${outcome}. Raise maxTokens in the agent's model settings; if it is already at the model's maximum, lower the thinking effort or switch models.` })
+            session.turnError = `Output token limit used up by thinking, ${outcome}`
+          } else {
+            console.warn(`[SessionManager] Session ${session.id} hit the output token limit again after ${MAX_OUTPUT_CONTINUES} automatic continuations, giving up`)
+            this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Response truncated: output token limit reached again after ${MAX_OUTPUT_CONTINUES} automatic continuations — the task is NOT finished.` })
+            session.turnError = `Response truncated: output token limit reached again after ${MAX_OUTPUT_CONTINUES} automatic continuations`
+          }
           session.turnErrorKind = 'output_limit'
         }
         if (event.stopReason === 'refusal') {
@@ -2448,8 +2456,8 @@ export class SessionManager implements SessionManagerInternals {
       // it its own bubble.
       if (session.messageQueue.length === 0) {
         // A refusal / account error fails the same way on the same history /
-        // config, and a turn cut off at the output limit has used up its
-        // continuations — a kick turn would only burn more model calls. Other
+        // config, and a turn that stopped at the output limit would most likely
+        // hit it again — a kick turn would only burn more model calls. Other
         // turnErrors (e.g. throttle retries exhausted) may clear, so they kick.
         const deterministicFail = session.turnErrorKind === 'refusal' || session.turnErrorKind === 'account' || session.turnErrorKind === 'output_limit'
         if (session.selfKick && !session.interruptRequested && !deterministicFail) {
@@ -3880,12 +3888,10 @@ export class SessionManager implements SessionManagerInternals {
     const content = raw[i].content as ContentBlock[]
     let from = j
     for (let b = content[from - 1]; b && (b.type === 'image' || (b.type === 'text' && b.text.startsWith('[image removed: '))); b = content[from - 1]) from--
-    const later = content.slice(j + 1)
-    if (later.some((b) => b.type === 'text' && !b.text.startsWith('[image removed: ') && !isOutputLimitNote(b.text))) {
-      const after = withoutLeadingNotes({ role: 'user', content: later }).content as ContentBlock[]
-      return [...raw.slice(0, i), { ...raw[i], content: [...content.slice(0, from), ...after] }, ...raw.slice(i + 1)]
+    const rest = [...content.slice(0, from), ...content.slice(j + 1)]
+    if (content.slice(j + 1).some((b) => b.type === 'text' && !b.text.startsWith('[image removed: '))) {
+      return [...raw.slice(0, i), { ...raw[i], content: rest }, ...raw.slice(i + 1)]
     }
-    const rest = [...content.slice(0, from), ...later.filter((b) => b.type !== 'text' || !isOutputLimitNote(b.text))]
     let end = raw.length
     for (let k = i + 1; k < raw.length; k++) {
       if (isRawTurnStart(raw[k])) { end = k; break }

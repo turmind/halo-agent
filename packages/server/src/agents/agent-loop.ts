@@ -55,11 +55,8 @@ const OUTPUT_LIMIT_NOTE_PREFIX = '[System] Your last response hit the output tok
 /** What the loop tells the model before it continues a reply cut off mid-text. */
 export const OUTPUT_LIMIT_TEXT_NOTE = `${OUTPUT_LIMIT_NOTE_PREFIX} and was cut off. Continue from exactly where it stopped: do not repeat anything, apologize or start over — the pieces are joined into one reply as they are. A newer message after this one takes priority.`
 
-/** Same, for a response that left nothing in the history (all of it thinking). */
-export const OUTPUT_LIMIT_THINKING_NOTE = `${OUTPUT_LIMIT_NOTE_PREFIX}: all of it went into thinking and nothing was kept. Do not plan the whole solution again. Do the first step now — write its result to a file or give it directly — then go on one step at a time. A newer message after this one takes priority.`
-
-/** A text block of a user message that is one of the two notes above: part of
- *  the turn it landed in, not a user message of its own. */
+/** A text block that is the note above (by its start: histories outlive its
+ *  wording): part of the turn it landed in, not a user message of its own. */
 export function isOutputLimitNote(text: string): boolean {
   return text.startsWith(OUTPUT_LIMIT_NOTE_PREFIX)
 }
@@ -158,6 +155,8 @@ export interface AgentEvent {
   ttftMs?: number
   /** On 'stop' and 'usage' events: the model call's stop reason. */
   stopReason?: StopReason
+  /** On a 'max_tokens' 'stop': the last response was all thinking, so it was not continued. */
+  thinkingOnly?: boolean
   /** For 'stop' events with stopReason 'refusal': Anthropic's stop_details. */
   stopDetails?: StopDetails
   usage?: {
@@ -228,22 +227,6 @@ export abstract class AgentLoop {
     onDelta?: (delta: ModelDelta) => void,
   ): Promise<ModelCallResult>
 
-  /** Coalesce into a trailing user message rather than pushing a second one:
-   *  Anthropic rejects consecutive same-role messages. A dangling user turn
-   *  can be left by an aborted turn (the model call died before it produced
-   *  any text — an abort mid-stream lands the partial as an assistant turn,
-   *  see the model-call `finally` in run()), a response that was all thinking,
-   *  or parked by stopSession's queue-preservation fold — what comes next must
-   *  merge into it. */
-  private landUser(content: ContentBlock[]): void {
-    const last = this.messages[this.messages.length - 1]
-    if (last?.role === 'user' && Array.isArray(last.content)) {
-      last.content.push(...content)
-    } else {
-      this.messages.push({ role: 'user', content })
-    }
-  }
-
   /**
    * Main agent loop — call LLM, execute tools, repeat.
    * Yields AgentEvent after each complete model call and tool execution.
@@ -281,11 +264,24 @@ export abstract class AgentLoop {
     const userContent: ContentBlock[] = typeof input === 'string'
       ? [{ type: 'text', text: input }]
       : input
-    // Empty = resume: the caller already landed this turn's input on an earlier
-    // attempt (SessionManager's retry after a mid-turn model failure) —
-    // nothing to push, go straight to the next model call on the existing
-    // history.
-    if (userContent.length > 0) this.landUser(userContent)
+    // Coalesce into a trailing user message rather than pushing a second one:
+    // Anthropic rejects consecutive same-role messages. A dangling user turn
+    // can be left by an aborted turn (the model call died before it produced
+    // any text — an abort mid-stream lands the partial as an assistant turn,
+    // see the model-call `finally` below), by a response that was all thinking,
+    // or parked by stopSession's queue-preservation fold — the next run must
+    // merge into it.
+    const last = this.messages[this.messages.length - 1]
+    if (userContent.length === 0) {
+      // Resume: the caller already landed this turn's input on an earlier
+      // attempt (SessionManager's retry after a mid-turn model failure) —
+      // nothing to push, go straight to the next model call on the existing
+      // history.
+    } else if (last?.role === 'user' && Array.isArray(last.content)) {
+      last.content.push(...userContent)
+    } else {
+      this.messages.push({ role: 'user', content: userContent })
+    }
     const limit = options?.outputLimit
 
     while (true) {
@@ -390,12 +386,13 @@ export abstract class AgentLoop {
         (b): b is ContentBlock & { type: 'tool_use' } => b.type === 'tool_use',
       )
       const cutOff = result.stopReason === 'max_tokens' && limit !== undefined
-      const continues = cutOff && limit.continues < MAX_OUTPUT_CONTINUES
-      // Cut off with nothing but thinking (or blank text): no assistant turn to
-      // keep — a thinking-only one is rejected by Chat Completions providers.
-      const nothingKept = cutOff && toolUseBlocks.length === 0 && result.text.trim() === ''
+      // Cut off with nothing but thinking (or blank text): the limit is too small
+      // for this much thinking, so going on would end the same way. No assistant
+      // turn to keep — a thinking-only one is rejected by Chat Completions providers.
+      const thinkingOnly = cutOff && toolUseBlocks.length === 0 && result.text.trim() === ''
+      const continues = cutOff && !thinkingOnly && limit.continues < MAX_OUTPUT_CONTINUES
 
-      if (result.assistantBlocks.length > 0 && !nothingKept) {
+      if (result.assistantBlocks.length > 0 && !thinkingOnly) {
         this.messages.push({ role: 'assistant', content: result.assistantBlocks })
         options?.onAssistantLanded?.()
       }
@@ -407,7 +404,7 @@ export abstract class AgentLoop {
       // A cut-off reply is final only once the loop stops continuing it; the
       // text before a cut-off tool call is mid-turn filler, as before any other.
       const final = result.stopReason !== 'tool_use' && !continues && !(cutOff && toolUseBlocks.length > 0)
-      const text = nothingKept ? '' : result.text
+      const text = thinkingOnly ? '' : result.text
       const held = limit?.held ?? ''
       if (limit) {
         if (continues && toolUseBlocks.length === 0) limit.held = held + text
@@ -459,13 +456,13 @@ export abstract class AgentLoop {
         if (continues) {
           // The "not run" results above already tell the model what to do.
           if (toolUseBlocks.length === 0) {
-            this.landUser([{ type: 'text', text: nothingKept ? OUTPUT_LIMIT_THINKING_NOTE : OUTPUT_LIMIT_TEXT_NOTE }])
+            this.messages.push({ role: 'user', content: [{ type: 'text', text: OUTPUT_LIMIT_TEXT_NOTE }] })
           }
           limit.continues++
           yield { type: 'output_continue', attempt: limit.continues }
           continue
         }
-        yield { type: 'stop', stopReason: result.stopReason as StopReason }
+        yield { type: 'stop', stopReason: result.stopReason as StopReason, ...(thinkingOnly ? { thinkingOnly } : {}) }
         return
       }
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import {
-  AgentLoop, MAX_OUTPUT_CONTINUES, OUTPUT_LIMIT_TEXT_NOTE, OUTPUT_LIMIT_THINKING_NOTE,
+  AgentLoop, MAX_OUTPUT_CONTINUES, OUTPUT_LIMIT_TEXT_NOTE,
   type AnthropicMessage, type ContentBlock, type ModelCallResult, type ModelDelta, type ToolDef,
 } from '../src/agents/agent-loop.js'
 import { SessionManager } from '../src/agents/session-manager.js'
@@ -24,7 +24,8 @@ import { TelegramResponder } from '../src/channels/telegram/event-adapter.js'
 /**
  * A response cut off at the output token limit (`max_tokens`) is continued in
  * the same turn, at most MAX_OUTPUT_CONTINUES times in a row, and a turn that
- * still can't finish reports "not finished" instead of a normal wrap-up.
+ * still can't finish reports "not finished" instead of a normal wrap-up. One
+ * that was all thinking is not continued: the limit is too small for it.
  *
  * Before: the turn ended there, turnError stayed null, and a parent whose
  * sub-agent spent the whole budget thinking got `completed / (no output)` and
@@ -115,8 +116,10 @@ const roles = (m: AnthropicMessage[]) => m.map((x) => x.role).join(',')
 const alternates = (m: AnthropicMessage[]) => m.every((x, i) => i === 0 || x.role !== m[i - 1].role)
 const notice = (n: number) => `⚠️ [Default] Output token limit reached — continuing automatically (${n}/${MAX_OUTPUT_CONTINUES}).`
 const GAVE_UP = 'Response truncated: output token limit reached again after 2 automatic continuations'
+const ALL_THINKING = 'Output token limit used up by thinking'
+const thinkingNotice = (outcome: string) => `⚠️ [Default] Thinking used up the output token limit — ${outcome}. Raise maxTokens in the agent's model settings; if it is already at the model's maximum, lower the thinking effort or switch models.`
 
-describe('the three ways to continue', () => {
+describe('the two ways to continue', () => {
   it('cut off mid-text: the text stays, a note follows, the reply is the pieces joined as they are', async () => {
     const agent = new ScriptedLoop([cut('The ans'), cut('wer is '), reply('42.')])
     const s = session('s1', agent)
@@ -150,21 +153,6 @@ describe('the three ways to continue', () => {
     expect(notices()).toEqual([notice(1)])
   })
 
-  it.each([
-    ['not in the blocks (Claude)', thinkingOnly()],
-    ['a thinking block (Chat Completions)', { ...thinkingOnly(), assistantBlocks: [{ type: 'thinking', thinking: 'planning…' } as unknown as ContentBlock] }],
-    ['with blank text', { ...thinkingOnly(), text: '\n\n', assistantBlocks: [text('\n\n')] }],
-  ])('all thinking, %s: the note joins the user message, no second one in a row', async (_name, first) => {
-    const agent = new ScriptedLoop([first, reply('Step one done.')])
-    const s = session('s1', agent)
-    await sm.runSession('s1', 'q')
-
-    expect(roles(agent.seen[1])).toBe('user')
-    expect((agent.seen[1][0].content as ContentBlock[]).at(-1)).toEqual(text(OUTPUT_LIMIT_THINKING_NOTE))
-    expect(s.finalOutput).toBe('Step one done.')
-    expect(s.turnError).toBeNull()
-  })
-
   it('a cut-off reply whose continuation calls a tool was filler', async () => {
     const agent = new ScriptedLoop([cut('I will '), toolTurn('work', 'check.'), reply('All good.')], [okTool()])
     const s = session('s1', agent)
@@ -182,6 +170,55 @@ describe('the three ways to continue', () => {
     expect(assistant.map((m) => m.content)).toEqual(['The answer.'])
     // `streamed` keeps the empty piece from being pushed to the admin as a chat frame.
     expect(events.filter((e) => e.type === 'stream').at(-1)).toMatchObject({ text: '', final: true, finalText: 'The answer.', streamed: true })
+  })
+})
+
+describe('all thinking: not continued', () => {
+  it.each([
+    ['not in the blocks (Claude)', thinkingOnly()],
+    ['a thinking block (Chat Completions)', { ...thinkingOnly(), assistantBlocks: [{ type: 'thinking', thinking: 'planning…' } as unknown as ContentBlock] }],
+    ['with blank text', { ...thinkingOnly(), text: '\n\n', assistantBlocks: [text('\n\n')] }],
+  ])('%s: one model call, the turn says so, the model is told nothing', async (_name, first) => {
+    const agent = new ScriptedLoop([first, reply('never')])
+    const s = session('s1', agent)
+    await sm.runSession('s1', 'q')
+
+    expect(agent.calls).toBe(1)
+    expect(s.turnError).toBe(`${ALL_THINKING}, no reply was written`)
+    expect(s.turnErrorKind).toBe('output_limit')
+    expect(s.output).toBe('')
+    expect(notices()).toEqual([thinkingNotice('no reply was written')])
+    expect(agent.messages).toHaveLength(1)
+    expect(JSON.stringify(agent.messages)).not.toContain('output token limit')
+  })
+
+  it.each([
+    ['the first continuation', [cut('half')], 'half'],
+    ['the last one', [cut('a'), cut('b')], 'ab'],
+  ])('%s is all thinking: stopped, what was written is still the reply', async (_name, before, written) => {
+    const agent = new ScriptedLoop([...before, thinkingOnly(), reply('never')])
+    const s = session('s1', agent)
+    const sent: string[] = []
+    const im = new TelegramResponder({ sendText: async (t: string) => { sent.push(t) }, sendMedia: async () => {} } as never)
+    sm.registerEventListener('s1', (e) => im.handle(e))
+    await sm.runSession('s1', 'q')
+    await im.close()
+
+    expect(agent.calls).toBe(before.length + 1)
+    expect(s.turnError).toBe(`${ALL_THINKING}, the reply is incomplete`)
+    expect(s.turnErrorKind).toBe('output_limit')
+    expect(s.finalOutput).toBe(written)
+    expect(notices().at(-1)).toBe(thinkingNotice('the reply is incomplete'))
+    expect(sent).toContain(written)
+  })
+
+  it('after a tool ran: stopped, the text before the tool is no reply', async () => {
+    const agent = new ScriptedLoop([toolTurn('work', 'Looking.'), thinkingOnly(), reply('never')], [okTool()])
+    const s = session('s1', agent)
+    await sm.runSession('s1', 'q')
+    expect(agent.calls).toBe(2)
+    expect(s.turnError).toBe(`${ALL_THINKING}, no reply was written`)
+    expect(s.finalOutput).toBe('')
   })
 })
 
@@ -210,15 +247,6 @@ describe('the count', () => {
     await sm.runSession('s2', 'q')
     expect(b.turnErrorKind).toBe('output_limit')
     expect(b.finalOutput).toBe('ab')
-  })
-
-  it('gives up on blank text: nothing was written', async () => {
-    const reports = captureReports()
-    session('p', new ScriptedLoop([]))
-    const child = session('p>c', new ScriptedLoop([cut('\n\n'), cut('\n\n'), cut('\n\n')]), 'p')
-    await sm.runSession('p>c', 'q')
-    expect(child.output).toBe('')
-    expect(reports[0].text).toContain('(no output)')
   })
 
   it('continuation ends in an error: what was written is still the reply', async () => {
@@ -331,14 +359,16 @@ describe('who gets the reply', () => {
     expect(reports[0].text).not.toContain('ABORTED')
   })
 
-  it('the parent, given up with nothing written: told it ran out of output, not "re-dispatch"', async () => {
+  it('the parent, nothing written (all thinking): told it ran out of output, not "re-dispatch"', async () => {
     const reports = captureReports()
     session('p', new ScriptedLoop([]))
-    session('p>c', new ScriptedLoop([thinkingOnly(), thinkingOnly(), thinkingOnly()]), 'p')
+    session('p>c', new ScriptedLoop([thinkingOnly()]), 'p')
     await sm.runSession('p>c', 'q')
     const t = reports[0].text
     expect(t).toContain('[SUB-AGENT ABORTED')
-    expect(t).toContain(GAVE_UP)
+    expect(t).toContain(`Error: ${ALL_THINKING}, no reply was written.`)
+    expect(t).not.toContain('maxTokens')
+    expect(t).not.toContain('continuations')
     expect(t).toContain('do not re-send the same request')
     expect(t).toContain('write content to files first')
     expect(t).not.toContain('to let it resume')
@@ -427,9 +457,24 @@ describe('the history afterwards', () => {
   })
 
   it.each([
+    ['all thinking', () => [thinkingOnly()], 'user', ['first', 'second']],
+    ['cut-off text, then all thinking', () => [cut('half'), thinkingOnly()], 'user,assistant,user', [OUTPUT_LIMIT_TEXT_NOTE, 'second']],
+  ])('the message after a turn that stopped (%s) is answered on a valid history', async (_name, script, shape, last) => {
+    session('s1', new ScriptedLoop(script()))
+    await send('first')
+    const agent = new ScriptedLoop([reply('On it.')])
+    const s = reseat(agent)
+    await send('second')
+    expect(roles(agent.seen[0])).toBe(shape)
+    expect((agent.seen[0].at(-1)!.content as Array<{ text: string }>).map((b) => b.text)).toEqual(last.map((t) => expect.stringContaining(t)))
+    expect(s.turnError).toBeNull()
+    expect(s.finalOutput).toBe('On it.')
+  })
+
+  it.each([
     ['cut-off text', () => [cut('half'), reply(' done')]],
-    ['all thinking', () => [thinkingOnly(), reply('done')]],
-    ['given up on thinking', () => [thinkingOnly(), thinkingOnly(), thinkingOnly()]],
+    ['all thinking', () => [thinkingOnly()]],
+    ['cut-off text, then all thinking', () => [cut('half'), thinkingOnly()]],
   ])('deleting a continued turn (%s) takes all of it, and only it', async (_name, script) => {
     session('s1', new ScriptedLoop([reply('r0')]))
     await send('first')
@@ -450,8 +495,11 @@ describe('the history afterwards', () => {
     expect(roles(left)).toBe('user,assistant,user,assistant')
   })
 
-  it('deleting the turn after a given-up one keeps the earlier one', async () => {
-    session('s1', new ScriptedLoop([thinkingOnly(), thinkingOnly(), thinkingOnly()]))
+  it.each([
+    ['all thinking', () => [thinkingOnly()]],
+    ['cut-off text, then all thinking', () => [cut('half'), thinkingOnly()]],
+  ])('deleting the turn after one that stopped (%s) keeps the earlier one', async (_name, script) => {
+    session('s1', new ScriptedLoop(script()))
     await send('first')
     reseat(new ScriptedLoop([reply('r1')]))
     await send('second')
@@ -470,7 +518,9 @@ describe('the history afterwards', () => {
     ] as never)
     ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.delete('s1')
     writeRawLog(rawLogPath((sm as unknown as { sessionDir(a: string): string }).sessionDir('default'), 's1'), [
-      { role: 'user', content: [text('q'), text(OUTPUT_LIMIT_THINKING_NOTE)] },
+      { role: 'user', content: [text('q')] },
+      { role: 'assistant', content: [text('half')] },
+      { role: 'user', content: [text(OUTPUT_LIMIT_TEXT_NOTE)] },
       { role: 'assistant', content: [text('done')] },
     ])
     expect(await sm.deleteExchange('s1', 0, 0)).toBe('deleted')
