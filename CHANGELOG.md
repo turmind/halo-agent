@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- A reply cut off at the model's output token limit now continues automatically. Halo goes on in the same turn, up to twice in a row (the count starts over once a tool has run), and delivers the pieces as one reply; the chat shows a line for each continuation. When the whole limit went into thinking and nothing was written, the model is told to do the first step instead of planning everything again.
+
+### Changed
+
+- `halo cli` exits 1 when a reply is still cut off after the automatic continuations. The text is printed as before.
+- OpenTelemetry packages updated to 2.12.2 / 0.223.3. This is a precaution: the release includes upstream fixes for GHSA-773w-m6cf-ww8g and GHSA-qrww-3xmv-qhgm, in features Halo does not use (parsing incoming baggage headers, host resource detection).
+- The bundled cron skill and tools reference cover the above and the scheduled-task fix below. Template v146.
+
+### Fixed
+
+- A session cut off at the output token limit was reported as `completed`, often with `(no output)`, so the caller sent the same request again. If it is still cut off after continuing, the parent agent, relay, goal or A2A caller is now told that the task is not finished and should be split up. A scheduled task pushes whatever was written and fails only if there was nothing.
+- Scheduled tasks: when a run leaves a background job behind and the job wakes the session with `halo notify`, the reply of that turn is now pushed to the task's targets too and added to the same run record. Before, only the first "it's running" message was sent. This also works after a server restart, and ends when someone writes in the session, stops it, or something else takes it over.
+- The desktop app now ships exactly the dependency versions in `pnpm-lock.yaml`, transitive ones included. Both bundled runtimes used to re-resolve version ranges at packaging time, so versions depended on the day and the registry mirror, and the lockfile's security floors were not enforced. Packaging now fails if any bundled package is not in the lockfile.
+
 ## [2.5.6] - 2027-01-01
 
 ### Changed
