@@ -264,7 +264,7 @@ The job ends exactly like an A2A task: relay's turn-end hook
 (`deliverRelayReport`, after the quiet gate — the root's whole subtree idle)
 calls `finishInvocation`, then clears `reply_to`. `finishInvocation` is a
 guarded UPDATE on `running` (first writer wins): it stores `state` (`error`
-when the turn ended in an error — a model refusal or a reply still cut off at
+when the turn ended in an error — a model refusal or a reply cut off at
 the output limit included (`result` keeps the text), so the hook sees
 `HALO_RUN_STATUS=error` — else `ok`), `finished_at`, `result` and
 `result_files` in one statement, wakes the waiters, then starts the hook.
