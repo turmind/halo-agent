@@ -209,20 +209,6 @@ describe('startOrInject — batching', () => {
     expect(sent).toEqual(['first\n\nboth handled'])
   })
 
-  it('… and the first turn\'s reply, continued past the output limit, is dispatched whole', async () => {
-    insertJob('cron-cont')
-    let release!: () => void
-    h.turns.push({ gate: new Promise<void>((r) => { release = r }), reply: 'two', finalText: 'one two' }, { reply: 'handled' })
-    const auth = { authorization: `Bearer ${SECRET}` }
-    expect((await post('cron-cont', '{"n":1}', { ...auth, 'x-request-id': 'c1' })).status).toBe(202)
-    await until(() => h.inputs.length === 1)
-    expect((await post('cron-cont', '{"n":2}', { ...auth, 'x-request-id': 'c2' })).status).toBe(202)
-    await until(() => eventsOf('cron-cont').every((e) => e.state === 'injected' && e.stamp))
-    release()
-    await until(() => settled('cron-cont'))
-    expect(sent).toEqual(['one two\n\nhandled'])
-  })
-
   it('three events, the third arriving during the merged turn: every turn\'s reply is dispatched (batch-boundary complete is not an idle point)', async () => {
     insertJob('cron-three')
     let release1!: () => void

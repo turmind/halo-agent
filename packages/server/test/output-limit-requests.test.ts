@@ -2,17 +2,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { AnthropicAgent } from '../src/agents/anthropic-agent.js'
 import { OpenAIAgent } from '../src/agents/openai-agent.js'
 import { MantleAgent } from '../src/agents/mantle-agent.js'
-import { OUTPUT_LIMIT_TEXT_NOTE, type AgentEvent } from '../src/agents/agent-loop.js'
+import type { AgentEvent } from '../src/agents/agent-loop.js'
 import { toChatMessages } from '../src/agents/openai-chat-format.js'
 import { sseResponse } from './helpers/sse-response.js'
 
 /**
- * The request each wire format sends when a reply cut off at the output token
- * limit is continued: the real runtimes over a stubbed `fetch`. What must hold
- * is that it is valid — no two messages of one role in a row (Anthropic), no
- * assistant message with neither content nor tool_calls (Chat Completions) —
- * and that it ends on the note. After a response that was all thinking nothing
- * is sent until the next user message, whose request must be valid too.
+ * The request each wire format sends after a response cut off at the output
+ * token limit: the real runtimes over a stubbed `fetch`. Nothing is sent until
+ * the next user message, and that request must be valid — no two messages of
+ * one role in a row (Anthropic), no assistant message with neither content nor
+ * tool_calls (Chat Completions).
  */
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -31,7 +30,7 @@ function stubFetch(responses: unknown[][]): Body[] {
 
 async function run(agent: { run: AnthropicAgent['run'] }, input = 'q'): Promise<AgentEvent[]> {
   const events: AgentEvent[] = []
-  for await (const e of agent.run(input, { outputLimit: { continues: 0, held: '' } })) events.push(e)
+  for await (const e of agent.run(input)) events.push(e)
   return events
 }
 
@@ -56,12 +55,16 @@ const responsesApi = (output: unknown[], incomplete: boolean) => [{
 const message = (text: string) => ({ type: 'message', id: 'm', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text }] })
 
 describe('Anthropic Messages', () => {
-  it('cut off in text: roles alternate, the note comes last', async () => {
+  it('cut off in text: one request; the next message follows the text written', async () => {
     const bodies = stubFetch([claude('text', 'half', 'max_tokens'), claude('text', ' done', 'end_turn')])
-    await run(new AnthropicAgent({ ...base, modelId: 'claude-opus-4-8' }))
+    const agent = new AnthropicAgent({ ...base, modelId: 'claude-opus-4-8' })
+    expect((await run(agent)).at(-1)).toEqual({ type: 'stop', stopReason: 'max_tokens' })
+    expect(bodies).toHaveLength(1)
+    await run(agent, 'go on')
     const msgs = bodies[1].messages!
-    expect(msgs.map((m) => m.role).join(',')).toBe('user,assistant,user')
-    expect((msgs.at(-1)!.content as Array<{ text: string }>).at(-1)!.text).toBe(OUTPUT_LIMIT_TEXT_NOTE)
+    expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+    expect(JSON.stringify(msgs[1].content)).toContain('half')
+    expect(JSON.stringify(msgs[2].content)).toContain('go on')
   })
 
   it('all thinking: one request; the next message makes one user message of two blocks', async () => {
@@ -76,12 +79,16 @@ describe('Anthropic Messages', () => {
 })
 
 describe('Chat Completions', () => {
-  it('cut off in text: the note comes last', async () => {
+  it('cut off in text: one request; the next message follows the text written', async () => {
     const bodies = stubFetch([chat({ content: 'half' }, 'length'), chat({ content: ' done' }, 'stop')])
-    await run(new OpenAIAgent({ ...base, modelId: 'm' }))
+    const agent = new OpenAIAgent({ ...base, modelId: 'm' })
+    expect((await run(agent)).at(-1)).toEqual({ type: 'stop', stopReason: 'max_tokens' })
+    expect(bodies).toHaveLength(1)
+    await run(agent, 'go on')
     const msgs = bodies[1].messages!
-    expect(msgs.map((m) => m.role).join(',')).toBe('system,user,assistant,user')
-    expect(JSON.stringify(msgs.at(-1)!.content)).toContain(OUTPUT_LIMIT_TEXT_NOTE)
+    expect(msgs.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user'])
+    expect(JSON.stringify(msgs[2].content)).toContain('half')
+    expect(JSON.stringify(msgs[3].content)).toContain('go on')
   })
 
   it('all reasoning: one request; no empty assistant message in the next one', async () => {
@@ -104,11 +111,14 @@ describe('Chat Completions', () => {
 })
 
 describe('Responses API (Mantle)', () => {
-  it('cut off in text: continued, the note comes last', async () => {
+  it('cut off in text: one request; the next message follows the text written', async () => {
     const bodies = stubFetch([responsesApi([message('half')], true), responsesApi([message(' done')], false)])
-    const events = await run(new MantleAgent({ ...base, modelId: 'openai.gpt-5' }))
-    expect(JSON.stringify(bodies[1].input!.at(-1))).toContain(OUTPUT_LIMIT_TEXT_NOTE)
-    expect(events.at(-1)).toEqual({ type: 'stop', stopReason: 'end_turn' })
+    const agent = new MantleAgent({ ...base, modelId: 'openai.gpt-5' })
+    expect((await run(agent)).at(-1)).toEqual({ type: 'stop', stopReason: 'max_tokens' })
+    expect(bodies).toHaveLength(1)
+    await run(agent, 'go on')
+    expect(JSON.stringify(bodies[1].input!.at(-2))).toContain('half')
+    expect(JSON.stringify(bodies[1].input!.at(-1))).toContain('go on')
   })
 
   it('cut off with nothing at all: one request', async () => {

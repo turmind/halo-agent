@@ -46,21 +46,6 @@ export const ERROR_REPLY_MARKER = '\n\n[reply cut off here by an error — the t
  *  alone, the run keeps going until the process exits. */
 export const SHUTDOWN_REPLY_MARKER = '\n\n[reply cut off here by a server restart — the text above is what was shown before it]'
 
-/** Responses in a row cut off at the output token limit that the loop continues
- *  on its own before the turn gives up; a tool that ran starts the count over. */
-export const MAX_OUTPUT_CONTINUES = 2
-
-const OUTPUT_LIMIT_NOTE_PREFIX = '[System] Your last response hit the output token limit'
-
-/** What the loop tells the model before it continues a reply cut off mid-text. */
-export const OUTPUT_LIMIT_TEXT_NOTE = `${OUTPUT_LIMIT_NOTE_PREFIX} and was cut off. Continue from exactly where it stopped: do not repeat anything, apologize or start over — the pieces are joined into one reply as they are. A newer message after this one takes priority.`
-
-/** A text block that is the note above (by its start: histories outlive its
- *  wording): part of the turn it landed in, not a user message of its own. */
-export function isOutputLimitNote(text: string): boolean {
-  return text.startsWith(OUTPUT_LIMIT_NOTE_PREFIX)
-}
-
 // ── Types ────────────────────────────────────────────────────────────
 
 /** A single block in a tool result. Mirrors Anthropic's tool_result content shape. */
@@ -113,16 +98,6 @@ export type StopReason = 'end_turn' | 'tool_use' | 'max_tokens' | 'stop_sequence
 /** Anthropic's `stop_details` — only present when stop_reason is 'refusal'. */
 export interface StopDetails { category: string | null; explanation: string | null }
 
-/** Auto-continue state of one turn, owned by the caller so a retried `run()`
- *  goes on counting where the failed one stopped. */
-export interface OutputLimitState {
-  /** Continuations since the last tool that ran. */
-  continues: number
-  /** Text of the cut-off replies so far — the head of the final reply. Left
-   *  non-empty when the run ended before that reply did. */
-  held: string
-}
-
 /**
  * Events emitted per loop iteration. `text_delta` / `thinking_delta` are
  * yielded DURING a model call by streaming providers (one per chunk); the
@@ -130,20 +105,13 @@ export interface OutputLimitState {
  * before, so consumers that only care about `final` never see deltas.
  */
 export interface AgentEvent {
-  type: 'text' | 'thinking' | 'text_delta' | 'thinking_delta' | 'tool_call' | 'tool_result' | 'usage' | 'output_continue' | 'stop'
+  type: 'text' | 'thinking' | 'text_delta' | 'thinking_delta' | 'tool_call' | 'tool_result' | 'usage' | 'stop'
   text?: string
   /** For 'text' events: true only on the wrap-up reply (stopReason !== 'tool_use'),
-   *  i.e. the model is done and won't call another tool (nor continue a reply
-   *  cut off at the output limit). Lets consumers persist
+   *  i.e. the model is done and won't call another tool. Lets consumers persist
    *  only the final summary into session.output, dropping mid-turn filler text
    *  emitted before tool calls. UI streaming ignores this and shows all text. */
   final?: boolean
-  /** On a final 'text' event that ends an auto-continued reply: the whole reply,
-   *  every piece in order; `text` is the last piece alone ('' when that call
-   *  added none). */
-  finalText?: string
-  /** For 'output_continue' events: which continuation this is (1-based). */
-  attempt?: number
   toolName?: string
   toolUseId?: string
   toolInput?: unknown
@@ -155,7 +123,7 @@ export interface AgentEvent {
   ttftMs?: number
   /** On 'stop' and 'usage' events: the model call's stop reason. */
   stopReason?: StopReason
-  /** On a 'max_tokens' 'stop': the last response was all thinking, so it was not continued. */
+  /** On a 'max_tokens' 'stop': the response was all thinking, no reply was written. */
   thinkingOnly?: boolean
   /** For 'stop' events with stopReason 'refusal': Anthropic's stop_details. */
   stopDetails?: StopDetails
@@ -253,12 +221,6 @@ export abstract class AgentLoop {
        * a second copy of a reply the history already holds.
        */
       onAssistantLanded?: () => void
-      /**
-       * Continue on its own when a response is cut off at the output token
-       * limit (up to MAX_OUTPUT_CONTINUES in a row). Absent (self-compact): the
-       * run stops at the first one.
-       */
-      outputLimit?: OutputLimitState
     },
   ): AsyncGenerator<AgentEvent> {
     const userContent: ContentBlock[] = typeof input === 'string'
@@ -282,7 +244,6 @@ export abstract class AgentLoop {
     } else {
       this.messages.push({ role: 'user', content: userContent })
     }
-    const limit = options?.outputLimit
 
     while (true) {
       if (options?.cancelSignal?.aborted) return
@@ -385,12 +346,10 @@ export abstract class AgentLoop {
       const toolUseBlocks = result.assistantBlocks.filter(
         (b): b is ContentBlock & { type: 'tool_use' } => b.type === 'tool_use',
       )
-      const cutOff = result.stopReason === 'max_tokens' && limit !== undefined
-      // Cut off with nothing but thinking (or blank text): the limit is too small
-      // for this much thinking, so going on would end the same way. No assistant
-      // turn to keep — a thinking-only one is rejected by Chat Completions providers.
-      const thinkingOnly = cutOff && toolUseBlocks.length === 0 && result.text.trim() === ''
-      const continues = cutOff && !thinkingOnly && limit.continues < MAX_OUTPUT_CONTINUES
+      // Cut off at the output limit with nothing but thinking (or blank text): no
+      // assistant turn to keep — a thinking-only one is rejected by Chat
+      // Completions providers.
+      const thinkingOnly = result.stopReason === 'max_tokens' && toolUseBlocks.length === 0 && result.text.trim() === ''
 
       if (result.assistantBlocks.length > 0 && !thinkingOnly) {
         this.messages.push({ role: 'assistant', content: result.assistantBlocks })
@@ -401,19 +360,8 @@ export abstract class AgentLoop {
         yield { type: 'thinking', text: result.thinking }
       }
 
-      // A cut-off reply is final only once the loop stops continuing it; the
-      // text before a cut-off tool call is mid-turn filler, as before any other.
-      const final = result.stopReason !== 'tool_use' && !continues && !(cutOff && toolUseBlocks.length > 0)
-      const text = thinkingOnly ? '' : result.text
-      const held = limit?.held ?? ''
-      if (limit) {
-        if (continues && toolUseBlocks.length === 0) limit.held = held + text
-        // Giving up on a cut-off tool call leaves `held` to the caller: a reply
-        // that will get no final 'text' event.
-        else if (!cutOff || continues || final) limit.held = ''
-      }
-      if (text || (final && held)) {
-        yield { type: 'text', text, final, ...(final && held ? { finalText: held + text } : {}) }
+      if (result.text && !thinkingOnly) {
+        yield { type: 'text', text: result.text, final: result.stopReason !== 'tool_use' }
       }
 
       // tool_calls MUST be emitted before usage. The ui-log-builder rotates
@@ -440,7 +388,8 @@ export abstract class AgentLoop {
         // arguments may be cut off, and a truncated one parses to `{}`). Answer
         // each one now so the UI's tool_call closes and conversation-repair
         // doesn't pair it with its "interrupted — do not retry" marker, which
-        // is for a call that was actually started.
+        // is for a call that was actually started. The turn still stops here —
+        // auto-continuing could loop on the same truncation.
         if (result.stopReason === 'max_tokens' && toolUseBlocks.length > 0) {
           const notRun = toolUseBlocks.map((tu) => ({
             name: tu.name,
@@ -452,15 +401,6 @@ export abstract class AgentLoop {
           for (const r of notRun) {
             yield { type: 'tool_result', toolName: r.name, toolUseId: r.id, toolResult: r.content, toolResultFull: r.content, durationMs: 0 }
           }
-        }
-        if (continues) {
-          // The "not run" results above already tell the model what to do.
-          if (toolUseBlocks.length === 0) {
-            this.messages.push({ role: 'user', content: [{ type: 'text', text: OUTPUT_LIMIT_TEXT_NOTE }] })
-          }
-          limit.continues++
-          yield { type: 'output_continue', attempt: limit.continues }
-          continue
         }
         yield { type: 'stop', stopReason: result.stopReason as StopReason, ...(thinkingOnly ? { thinkingOnly } : {}) }
         return
@@ -526,8 +466,6 @@ export abstract class AgentLoop {
             resultText = resultContent
             isError = true
           } else {
-            // A call that ran is progress; one answered "not run" above isn't.
-            if (limit) limit.continues = 0
             try {
               const raw = await toolDef.callback(tu.input, options?.cancelSignal)
               if (typeof raw === 'string') {

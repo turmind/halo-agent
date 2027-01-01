@@ -68,10 +68,6 @@ export interface AgentSessionEvent {
    *  slack/feishu) and the cli use it to deliver the reply only; streaming UIs
    *  (admin WS, web SSE) ignore it and show all text. */
   final?: boolean
-  /** On a final `stream` that ends a reply continued past the output token
-   *  limit: the whole reply; `text` is its last piece ('' when there is none).
-   *  Whoever delivers only the final reply reads `finalText ?? text`. */
-  finalText?: string
   /** For `stream` / `thinking` events: the text was already delivered
    *  incrementally via `stream_delta` / `thinking_delta` during the model call
    *  (streaming provider). UI consumers (ui-log-builder, WS notifications) skip

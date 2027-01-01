@@ -358,7 +358,7 @@ describe('deliverGoalRound', () => {
     writeGoalState(sm.getDb(), 'goal_a', s0)
 
     const host = stubHost()
-    await deliverGoalRound(host, workerShape('w1', { finalOutput: 'half a plan', turnError: 'Response truncated', turnErrorKind: 'output_limit' }))
+    await deliverGoalRound(host, workerShape('w1', { finalOutput: 'half a plan', turnError: 'Output token limit reached, the response was cut off', turnErrorKind: 'output_limit' }))
     const text = host.deliveries[0].text
     expect(text).toContain('[WORKER ABORTED')
     expect(text).toContain('do not re-send the same request')

@@ -129,8 +129,8 @@ describe('in-process cron output = halo cli stdout for the same events', () => {
     h.turns.push({ reply: '', truncated: true })
     const { run } = await runInProcess('cron-p7')
     expect(run.status).toBe('failed')
-    expect(run.failureReason).toBe('Response truncated: output token limit reached again after 2 automatic continuations')
-    expect(run.output).toMatch(/^ℹ️ .+Response truncated.+$/)
+    expect(run.failureReason).toBe('Output token limit reached, the response was cut off')
+    expect(run.output).toMatch(/^ℹ️ .+Output token limit reached — the response was cut off.+$/)
     expect(sent).toEqual([])
   })
 

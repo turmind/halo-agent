@@ -108,27 +108,16 @@ afterEach(() => {
 })
 
 describe('halo cli and the output token limit', () => {
-  it('a reply continued past the limit → the whole reply, exit 0', async () => {
-    const replies = [sseReply('The ans', 'max_tokens'), sseReply('wer is 42.', 'end_turn')]
-    stubModel(() => replies.shift()!)
+  it('cut off → one model call, exit 1, the text written is printed', async () => {
+    stubModel(sseReply('The ans', 'max_tokens'))
 
     const code = await runOnce('json')
     const out = JSON.parse(stdout)
 
-    expect(code).toBe(0)
-    expect(out.text).toBe('The answer is 42.')
-    expect(out.error).toBeNull()
-  })
-
-  it('still cut off after 2 continuations → exit 1, the text written is printed', async () => {
-    stubModel(sseReply('bit ', 'max_tokens'))
-
-    const code = await runOnce('json')
-    const out = JSON.parse(stdout)
-
+    expect(fetch).toHaveBeenCalledTimes(1)
     expect(code).toBe(1)
-    expect(out.text).toBe('bit bit bit ')
-    expect(out.error).toContain('output token limit reached again after 2 automatic continuations')
+    expect(out.text).toBe('The ans')
+    expect(out.error).toBe('Output token limit reached, the response was cut off')
   })
 })
 

@@ -189,7 +189,7 @@ export function onAgentEvent(session: SpanSessionContext, event: AgentEvent): vo
   switch (event.type) {
     case 'text':
       turn.allText += event.text ?? ''
-      if (event.final) turn.finalText += event.finalText ?? event.text ?? ''
+      if (event.final) turn.finalText += event.text ?? ''
       return
     case 'tool_call':
       turn.cycleToolCalls.push({ id: event.toolUseId ?? '', name: event.toolName ?? '', args: event.toolInput })

@@ -53,7 +53,7 @@ export class ChunkedResponder {
       case 'stream':
         // Only the wrap-up reply (`final`) reaches the chat. The filler the
         // model emits before a tool call stays in the web UI, not here.
-        if (event.final) this.append(event.finalText ?? event.text ?? '')
+        if (event.final && event.text) this.append(event.text)
         break
       case 'system':
         if (event.text) {

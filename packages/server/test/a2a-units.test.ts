@@ -216,7 +216,7 @@ describe('task state machine', () => {
 
   it('cut off at the output limit: FAILED with the "split the work" hint, the text written attached', () => {
     const t = createTask({ workspace: '/w', contextId: 'a2a_acc_4', accountId: 'acc', messageId: null })
-    completeTask(t.id, { finalOutput: 'half', output: 'half', turnError: 'Response truncated', turnErrorKind: 'output_limit' })
+    completeTask(t.id, { finalOutput: 'half', output: 'half', turnError: 'Output token limit reached, the response was cut off', turnErrorKind: 'output_limit' })
     const row = getTask(t.id)!
     expect(row.state).toBe('failed')
     expect(row.status_text).toContain('do not re-send the same request')

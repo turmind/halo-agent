@@ -577,7 +577,7 @@ function trackRun(base: Pick<RunCtx, 'runId' | 'jobId' | 'sessionId' | 'workspac
     if (e.type === 'system' && e.text && !e.agentName && !e.outOfBand) ctx.notices.push(e.text)
     else if (e.type === 'stream') {
       ctx.idleFinal = ''
-      if (e.final) ctx.turnFinal += e.finalText ?? e.text ?? ''
+      if (e.final && e.text) ctx.turnFinal += e.text
     }
     // A retried model call: what it streamed is dropped.
     else if (e.type === 'call_discarded') ctx.turnFinal = ''

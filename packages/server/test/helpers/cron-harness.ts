@@ -20,13 +20,11 @@ import { setCronSessionRegistry, stopCronDaemon, _inflight, _runs, _inflightSess
 export interface StubTurn {
   /** The final reply (`text` event flagged final). Empty = no closing reply. */
   reply?: string
-  /** The whole reply when it was continued past the output limit (`reply` = its last piece). */
-  finalText?: string
   /** Mid-turn (non-final) text before the reply. */
   stream?: string
   /** Throw this from the stream (an unrecoverable model error → turnError). */
   error?: string
-  /** stopReason 'max_tokens' → a root `system` notice (Response truncated). */
+  /** stopReason 'max_tokens' → a root `system` notice (Output token limit reached). */
   truncated?: boolean
   /** The same stop after a response that was all thinking: no reply. */
   thinkingOnly?: boolean
@@ -83,7 +81,7 @@ function stubAgent(h: CronHarness) {
         return
       }
       const reply = turn.reply ?? `ok: ${h.inputs.length}`
-      if (reply) yield { type: 'text', text: reply, final: true, ...(turn.finalText ? { finalText: turn.finalText } : {}) }
+      if (reply) yield { type: 'text', text: reply, final: true }
     },
   }
 }
