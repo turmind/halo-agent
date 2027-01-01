@@ -23,7 +23,7 @@ One full-screen view at a time, with a top bar (title, back, actions) and a bott
 - Leaving the canvas ends a maximized canvas.
 - Jumps from inside a page (path links, an agent's **Test**, links into a Settings section) land on the matching entry.
 - **Remembers where you were.** The current view (chat / files / sessions / more, or the canvas) is kept in `localStorage` (`halo_mobile_view`) and restored after a reload. A canvas that was maximized restores onto the canvas.
-- Chat and Terminal share one slot. Chat sits under the Chat entry, Terminal under More. The desktop's split view, floating window and maximized panel preferences are left as they are and simply not used on the phone.
+- Chat and Terminal share one slot. Chat sits under the Chat entry, Terminal under More. The desktop's three-column layout, split view, floating window and maximized panel preferences are left as they are and simply not used on the phone.
 
 ## Touch
 

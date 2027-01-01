@@ -133,11 +133,15 @@ Canvas (including Monaco instances, file tree, and open tab contents) stays moun
 - **The viewer can ask for it.** A viewer extension can also enter or leave immersive by itself (e.g. its own full-screen button on an iPhone, which has no element fullscreen). The request is honoured only while its tab is the focused pane's active tab, and since the request is not a click it never enters real fullscreen.
 - Editable extensions (`save`) and ordinary files keep the plain maximize described above.
 
+### Second window
+The header button left of maximize, or Cmd/Ctrl + Enter, moves the canvas to a second window and back. There the header has a **Full screen** button (browser only) in place of maximize. Behaviour and limits: [workspace.md](workspace.md#canvas-in-a-second-window).
+
 ## Shortcuts
 
 | Shortcut | Action |
 |---|---|
 | Cmd/Ctrl + P | Quick Open (fuzzy file search) |
 | Cmd/Ctrl + S | Save current tab |
-| Alt + W | Close current tab (Cmd+W cannot be overridden in browsers; the desktop app uses Cmd/Ctrl + W, and closes the window when no tab is open) |
+| Cmd/Ctrl + Enter | Move the canvas to a second window, or bring it back (not while focus is in Monaco) |
+| Alt + W | Close current tab (Cmd+W cannot be overridden in browsers; the desktop app uses Cmd/Ctrl + W, and with no tab open closes the window — or, in the second window, brings the canvas back) |
 | Esc | Exit maximized Canvas (when not inside an input / Monaco / Quick Open); also exits the immersive viewer, including from inside it |

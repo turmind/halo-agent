@@ -21,6 +21,8 @@ Overall interface layout plus the three sidebar features.
 - **Sidebar** is resizable
 - **Bottom Panel** is resizable; the header has a Chat / Terminal switch
 
+**Three columns**: the columns button at the top right of the Chat / Terminal bar puts Chat and Terminal between the file tree and the editor; the same button switches back. Sessions and terminals are then tabs on top. Each layout remembers its own widths.
+
 The docked Bottom Panel belongs to the Explorer tab; every other tab fills the whole right side (a floating panel stays visible on any tab).
 
 ## Activity Bar tabs
@@ -140,15 +142,26 @@ See [requirements/settings.md](../requirements/settings.md), [secrets-and-creden
 |---|---|
 | `Cmd/Ctrl + P` | Quick Open |
 | `Cmd/Ctrl + S` | Save file |
+| `Cmd/Ctrl + Enter` | Move the canvas to a second window, or bring it back |
 | `Alt + W` | Close editor tab (browser; the desktop app uses `Cmd/Ctrl + W`) |
 | `Cmd/Ctrl + \`` | Switch the bottom panel between Chat and Terminal (no-op in split view) |
 | `Esc` | Leave editor maximize |
 
 ## Bottom panel switching
 
-Two tabs in the header: Chat / Terminal, plus split, maximize and float / dock buttons. A refresh keeps the panel as you left it — same tab, split view and maximized state.
+Two tabs in the header: Chat / Terminal, plus layout, split, maximize and float / dock buttons. A refresh keeps the panel as you left it — same tab, split view and maximized state.
 
 **Split view** shows Chat and Terminal at once — side by side, or stacked when the panel is narrow (e.g. floating); drag the divider to resize. It stays on across refreshes; click either tab to go back to a single view.
+
+## Canvas on a second screen
+
+Press `Cmd+Enter` (`Ctrl+Enter` on Windows / Linux), or the screen button at the top right of the canvas, to move the editor with all its tabs to a second window. The file tree and the chat stay in the main one, and files you click there open in the second window. Press it again in either window, or close the second window, to bring the canvas back. Unsaved text comes along both ways, and previews render again in the new window.
+
+- **Chrome / Edge**: open Halo over HTTPS or on localhost and allow window management when asked; the window then fills the other screen. Use its full-screen button for real full screen
+- **Safari / Firefox**, or Halo over plain HTTP: drag the window to the other screen yourself
+- **Desktop app**: opens full screen on the other display
+- The shortcut does nothing while you are typing in the code editor, the terminal or the Git commit box — use the button, or click elsewhere first
+- An extension that is recording, busy or has unsaved edits has to finish or be saved first
 
 ## Login / logout
 

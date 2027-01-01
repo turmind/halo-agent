@@ -114,13 +114,13 @@ Reaching `compressAt` (default 90%, setting `general.compact.compress_at`) auto-
 
 ## Session history
 
-Your sessions are listed as vertical tabs on the right edge of the chat panel:
+Your sessions are listed as vertical tabs on the right edge of the chat panel. In the [three-column layout](workspace.md#layout) they are a row of tabs on top instead, with **+** and a dropdown of the full list at its right end:
 - Lists the workspace's main sessions, newest first; scroll down to load older ones
 - Click a tab to show that session. The one you left keeps running and streaming in its own tab. A dot before the title shows its state: pulsing amber while it works, blue when new output arrived in the background, no dot otherwise (including sessions not opened since the page loaded)
 - **+** (or `/session new`) opens a fresh tab; the session is created when you send its first message
 - A trigger that starts a new session every run shows its runs as one collapsed group, e.g. `08:30美股补拉 (10)`. Click it to open or close it. Its dot turns amber while any run works, and it is highlighted when it hides the session you're on
-- Hover a tab to rename it (pencil) or delete it (trash icon, after a confirmation) — deletion can't be undone
-- Drag the list's left edge to make it wider or narrower, or collapse it to a thin strip of initials — hover a square for its title and state; the button at the top opens the full list again
+- Right-click a tab (long-press on touch) to rename or delete it — deletion asks first and can't be undone
+- On the right edge, drag the list's left edge to make it wider or narrower, or collapse it to a thin strip of initials — hover a square for its title and state; the button at the top opens the full list again
 - After a refresh, the session you were on reopens
 
 For full inspection, use the Activity Bar's "Sessions" tab — Debug mode lets you inspect tool calls, system prompts, usage, etc.

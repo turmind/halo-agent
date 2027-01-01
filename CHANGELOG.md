@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Three-column layout: a button on the chat / terminal bar puts Chat and Terminal between the file tree and the canvas (was: always below it), and back. Each layout keeps its own widths, and switching reloads nothing. In three columns the session list and the terminal list are rows of tabs on top; the session row has "+" and a dropdown with the full list. Desktop layout only; stacked stays the default.
+- The canvas can move to a second window, for two screens: Cmd/Ctrl+Enter or the button on the canvas header, and the same (or closing the window) to bring it back. Tabs, split panes and unsaved text move along; the file tree and the chat stay in the main window. Chrome / Edge place it on the other screen (HTTPS or localhost, needs the window-management permission), the desktop app opens it full screen there, Safari / Firefox open a window to drag over. An extension that is recording, busy or has unsaved edits blocks the move.
+
+### Changed
+
+- The recent-workspaces list keeps 20 entries (was 8) and grows to 70% of the window height before it scrolls.
+- Bundled guides cover the new layout and the second window. Template v144.
+
+### Fixed
+
+- Esc while the agent is still thinking left no trace in the chat, so the session looked stuck. It now shows "⏸ Interrupted — send a message to continue", or that the queued messages are being processed, in the UI language.
+
 ## [2.5.4] - 2026-12-24
 
 ### Changed

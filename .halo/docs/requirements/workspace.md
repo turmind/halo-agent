@@ -24,6 +24,19 @@ The Explorer tab uses the layout with the docked bottom panel:
 +---+--------------+---------------------------+
 ```
 
+This stacked layout is the default. A button on the chat / terminal bar switches to **three columns** and back:
+
+```
++---+-------------+------------------+---------------------+
+| A |  Sidebar    |  Chat | Terminal |  Canvas             |
++---+-------------+------------------+---------------------+
+```
+
+- **What moves**: only the docked panel — from below the canvas to between the file tree and the canvas. The session list and the terminal list become rows of tabs on top ([chat.md](chat.md#session-tabs-right-side), [terminal.md](terminal.md#multi-tab))
+- **Nothing reloads**: canvas previews, unsaved text, terminals and the chat draft all stay as they are
+- **The button** sits left of split view. It is hidden while the panel is floating or maximized and while the canvas is in its own window. The phone layout ignores the setting
+- **Persisted** in `localStorage` (`halo_explorer_layout`: `rows` / `columns`), for all workspaces in this browser
+
 Every other tab uses the full height with no docked bottom panel (Skills: SkillsMain = file tree + Canvas).
 
 The Bottom Panel (Chat + Terminal) can also be **floated** into a draggable window that survives activity-tab switching, or **maximized** over the whole viewport — see "Bottom panel" below.
@@ -62,7 +75,7 @@ In modern and soft the sidebar is a card of its own, and the selected icon is dr
 
 ## Resizable panels
 - **Sidebar width**: drag between sidebar and main content
-- **Bottom panel height**: drag between main content and bottom panel
+- **Canvas / chat split**: drag between the canvas and the docked panel, in either layout. Each layout remembers its own (`halo_explorer_split_rows` / `_columns`, the canvas's share in percent; default 65 stacked, 60 in three columns)
 - Sizes persisted via localStorage
 
 ## Bottom panel
@@ -95,10 +108,31 @@ The tab bar has a maximize button and, at the far right, a float button. Togglin
 - **Agent "Test" button** dispatches `halo:navigate → explorer` to surface Chat; this jump is suppressed while floating since Chat is already globally visible
 - **Close (✕) button** on the float window's tab bar docks it back
 
+## Canvas in a second window
+
+For two screens: **Cmd+Enter** (**Ctrl+Enter** on Windows / Linux) or the button on the canvas header moves the whole canvas, tabs and split panes included, to a second window. Desktop layout only.
+
+- **Main window**: the file tree and the chat / terminal stay, in either layout. A file clicked there opens in the second window, and the chat still knows the open file. A floating panel docks until the canvas is back
+- **Bring it back**: the shortcut in either window, the button on the canvas header or on the chat / terminal bar, or closing the second window. The layout is as it was. Reloading the main window or switching workspace closes the second one too; the move is not remembered
+- **Where the shortcut works**: moving out needs the Explorer tab; bringing back works from any tab. In the chat input it doesn't send the message. Monaco, the terminal and the Git commit box keep the keys for themselves
+- **Unsaved text** moves along both ways; previews render again in the new window
+- **Blocked** while an extension tab is recording, busy or has unsaved edits, in both directions, with a notice naming the tab. Closing the second window then asks first
+- **Which screen**:
+  - Chrome / Edge with a second screen attached, over HTTPS or on localhost: asks once for the window-management permission, then fills the other screen. That is not full screen; the **Full screen** button on the canvas header is
+  - Safari, Firefox, plain HTTP, or permission denied: an ordinary window to drag over by hand
+  - Desktop app: full screen on the first other display, an ordinary window when there is none
+  - Pop-up blocked: a notice says so and the canvas stays
+- **Known limits**:
+  - A file-less extension tab reports no busy state, so it never blocks the move
+  - Keyboard focus stays in the second window. **Back to chat** from an extension shows the session and puts the caret in the chat input, but typing goes there only after switching to the main window
+
+How it works: [design/canvas-extensions.md](../design/canvas-extensions.md#canvas-in-a-second-window).
+
 ## Shortcuts
 
 | Shortcut | Action |
 |---|---|
+| Cmd/Ctrl + Enter | Move the canvas to a second window, or bring it back |
 | Cmd/Ctrl + P | Quick Open (fuzzy file search) |
 | Cmd/Ctrl + S | Save current file |
 | Cmd/Ctrl + ` | Toggle the bottom panel between Chat and Terminal (does nothing in split view) |
