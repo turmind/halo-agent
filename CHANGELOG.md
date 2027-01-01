@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.5.7] - 2027-01-01
+
 ### Added
 
 - A reply cut off at the model's output token limit now continues automatically. Halo goes on in the same turn, up to twice in a row (the count starts over once a tool has run), and delivers the pieces as one reply; the chat shows a line for each continuation. A response that spent the whole limit on thinking is not continued: the turn stops there, and the chat says which settings to change (maxTokens, thinking effort or the model).
@@ -1511,7 +1513,8 @@ Initial public release.
 - Bubblewrap sandbox with `full` / `workspace` / `readonly` access levels.
 - "Express Self" particle face driven by runtime `<<<SHOW>>>` markers.
 
-[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.6...HEAD
+[Unreleased]: https://github.com/turmind/halo-agent/compare/v2.5.7...HEAD
+[2.5.7]: https://github.com/turmind/halo-agent/compare/v2.5.6...v2.5.7
 [2.5.6]: https://github.com/turmind/halo-agent/compare/v2.5.5...v2.5.6
 [2.5.5]: https://github.com/turmind/halo-agent/compare/v2.5.4...v2.5.5
 [2.5.4]: https://github.com/turmind/halo-agent/compare/v2.5.3...v2.5.4
