@@ -13,7 +13,7 @@ VS Code-style file tree sidebar with multi-select, drag-drop, right-click menu.
 ### Path input
 - Explorer top bar has a path input + 📁🔍 picker button
 - Pressing Enter calls `GET /api/fs/exists?path=...` first — a miss (or a non-directory) shows an alert, no switch
-- **Recent-workspaces dropdown**: focusing the input shows the most-recently-used list; typing filters it by substring. The current workspace is left out. Each row shows the folder name + full path; clicking one switches to it; a hover "×" removes a single entry. Entries are recorded only after a switch validates the path (so invalid paths never land), in canonical resolved form, MRU-ordered and deduped, capped at 8. Persisted in localStorage (`halo_recent_workspaces`)
+- **Recent-workspaces dropdown**: focusing the input shows the most-recently-used list; typing filters it by substring. The current workspace is left out. Each row shows the folder name + full path; clicking one switches to it; a hover "×" removes a single entry. Entries are recorded only after a switch validates the path (so invalid paths never land), in canonical resolved form, MRU-ordered and deduped, capped at 20. The list grows to 70% of the window height (10+ rows on a normal window), then scrolls. Persisted in localStorage (`halo_recent_workspaces`)
 
 ### Desktop windows (multi-window)
 Desktop app only — the browser has one tab per window natively.
