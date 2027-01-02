@@ -8,6 +8,8 @@
  *     → returns { connected, botToken, accountId, baseUrl, userId } on success
  */
 import { randomUUID } from 'node:crypto'
+import { config } from '../../config.js'
+import { t, type Lang } from '../shared/i18n.js'
 import { DEFAULT_BOT_TYPE, QR_BASE_URL, fetchQRCode, pollQRStatus } from './api.js'
 
 interface ActiveLogin {
@@ -47,13 +49,14 @@ export interface WaitLoginResult {
   message: string
 }
 
-export async function startLogin(opts?: { sessionKey?: string; force?: boolean }): Promise<StartLoginResult> {
+export async function startLogin(opts?: { sessionKey?: string; force?: boolean; lang?: Lang }): Promise<StartLoginResult> {
   const sessionKey = opts?.sessionKey || randomUUID()
+  const lang = opts?.lang ?? config.language
   purge()
 
   const existing = activeLogins.get(sessionKey)
   if (!opts?.force && existing && isFresh(existing)) {
-    return { qrcodeUrl: existing.qrcodeUrl, message: '二维码已就绪', sessionKey }
+    return { qrcodeUrl: existing.qrcodeUrl, message: t('wechat.login_qr_ready', lang), sessionKey }
   }
 
   try {
@@ -66,19 +69,20 @@ export async function startLogin(opts?: { sessionKey?: string; force?: boolean }
       currentBaseUrl: QR_BASE_URL,
     })
     console.log(`[WeChat] QR generated sessionKey=${sessionKey}`)
-    return { qrcodeUrl: qr.qrcode_img_content, message: '使用微信扫描二维码以完成连接', sessionKey }
+    return { qrcodeUrl: qr.qrcode_img_content, message: t('wechat.login_scan', lang), sessionKey }
   } catch (err) {
     console.log(`[WeChat] startLogin error: ${err instanceof Error ? err.message : String(err)}`)
-    return { message: `生成二维码失败: ${String(err)}`, sessionKey }
+    return { message: t('wechat.login_qr_failed', lang, { error: String(err) }), sessionKey }
   }
 }
 
-export async function waitLogin(params: { sessionKey: string; timeoutMs?: number }): Promise<WaitLoginResult> {
+export async function waitLogin(params: { sessionKey: string; timeoutMs?: number; lang?: Lang }): Promise<WaitLoginResult> {
+  const lang = params.lang ?? config.language
   const login = activeLogins.get(params.sessionKey)
-  if (!login) return { connected: false, message: '没有进行中的登录，请先生成二维码' }
+  if (!login) return { connected: false, message: t('wechat.login_none', lang) }
   if (!isFresh(login)) {
     activeLogins.delete(params.sessionKey)
-    return { connected: false, message: '二维码已过期，请重新生成' }
+    return { connected: false, message: t('wechat.login_qr_expired', lang) }
   }
 
   const timeoutMs = Math.max(params.timeoutMs ?? 480_000, 1000)
@@ -103,7 +107,7 @@ export async function waitLogin(params: { sessionKey: string; timeoutMs?: number
           qrRefreshCount++
           if (qrRefreshCount > MAX_QR_REFRESH) {
             activeLogins.delete(params.sessionKey)
-            return { connected: false, message: '登录超时：二维码多次过期' }
+            return { connected: false, message: t('wechat.login_expired_repeatedly', lang) }
           }
           try {
             const fresh = await fetchQRCode(QR_BASE_URL, DEFAULT_BOT_TYPE)
@@ -112,13 +116,13 @@ export async function waitLogin(params: { sessionKey: string; timeoutMs?: number
             login.startedAt = Date.now()
           } catch (err) {
             activeLogins.delete(params.sessionKey)
-            return { connected: false, message: `刷新二维码失败: ${String(err)}` }
+            return { connected: false, message: t('wechat.login_refresh_failed', lang, { error: String(err) }) }
           }
           break
         case 'confirmed':
           if (!status.ilink_bot_id) {
             activeLogins.delete(params.sessionKey)
-            return { connected: false, message: '登录失败：服务器未返回 ilink_bot_id' }
+            return { connected: false, message: t('wechat.login_no_bot_id', lang) }
           }
           activeLogins.delete(params.sessionKey)
           console.log(`[WeChat] Login confirmed bot_id=${status.ilink_bot_id}`)
@@ -128,20 +132,20 @@ export async function waitLogin(params: { sessionKey: string; timeoutMs?: number
             accountId: status.ilink_bot_id,
             baseUrl: status.baseurl,
             userId: status.ilink_user_id,
-            message: '连接成功',
+            message: t('wechat.login_connected', lang),
           }
       }
     } catch (err) {
       console.log(`[WeChat] poll error: ${err instanceof Error ? err.message : String(err)}`)
       activeLogins.delete(params.sessionKey)
-      return { connected: false, message: `登录失败: ${String(err)}` }
+      return { connected: false, message: t('wechat.login_failed', lang, { error: String(err) }) }
     }
 
     await new Promise((r) => setTimeout(r, 1000))
   }
 
   activeLogins.delete(params.sessionKey)
-  return { connected: false, message: '登录超时，请重试' }
+  return { connected: false, message: t('wechat.login_timeout', lang) }
 }
 
 /** Public: get the current QR URL for a sessionKey (for polling-style UI). */

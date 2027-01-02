@@ -116,7 +116,8 @@ export type WsServerMessage =
   // A failed model call is being retried: drop the text / thinking blocks it
   // streamed under `turnId` from the live bubble (the server dropped them too).
   | { type: 'chat:discard'; turnId: string; sessionId?: string | null }
-  | { type: 'chat:system'; text: string; taskId?: string; agentName?: string; sessionId?: string | null }
+  // `compactStart`: the notice announces a compact (see SessionMessage.compactStart).
+  | { type: 'chat:system'; text: string; taskId?: string; agentName?: string; compactStart?: boolean; sessionId?: string | null }
   | { type: 'chat:user'; text: string; sessionId?: string | null }
   | { type: 'chat:usage'; contextTokens: number; outputTokens: number; turnId?: string; modelId?: string; usage?: WsUsageData; sessionId?: string | null }
   // sub-agent / tool events

@@ -81,6 +81,10 @@ export interface AgentSessionEvent {
    *  Stream-terminating consumers (web-channel SSE, ACP) must NOT end on it —
    *  the root session is still running and more output follows. */
   batchBoundary?: boolean
+  /** For `system` events: the notice announces a compact (auto or manual). The
+   *  WS layer turns it into `compact:started`, the UI log and the admin keep it
+   *  on the row — the wording depends on the language, so nobody reads that. */
+  compactStart?: boolean
   /** For `system` events: the notice closes an auto-compact whose LLM summary
    *  failed and fell back to the local compact. The success path ends with a
    *  `compacted` event; this is the WS layer's cue to emit the matching

@@ -1,3 +1,4 @@
+import { isCompactStartNotice } from '@turmind/halo-core/protocol'
 import type { WsClient } from '../ws-client-types'
 import type { ChatMessage } from '@/shared/types'
 import { noteLinkDrop, forEachChatStore, getActiveChatStore, type ChatStoreApi } from '@/features/chat/chat-store'
@@ -467,18 +468,16 @@ export function registerChatHandlers(wsClient: WsClient): () => void {
       // /compact path falls back to that 0). The frontend's running
       // `contextTokens` (from chat:usage) is the more accurate value
       // at this moment, so swap it in for the user-facing string.
+      // The notice is worded in the server's language, so only the number is
+      // replaced: `(0K` / `（0K`.
       let text = msg.text
-      if (!msg.taskId) {
-        const m = text.match(/^Compacting context \((\d+)K tokens\)…$/)
-        if (m) {
-          store.setCompacting(true)
-          scheduleCompactingFallback(tabStore)
-          if (m[1] === '0') {
-            const ctxTokens = tabStore.getState().contextTokens
-            if (ctxTokens > 0) {
-              text = `Compacting context (~${Math.round(ctxTokens / 1000)}K tokens)…`
-            }
-          }
+      const compactStart = isCompactStartNotice({ content: text, compactStart: msg.compactStart })
+      if (!msg.taskId && compactStart) {
+        store.setCompacting(true)
+        scheduleCompactingFallback(tabStore)
+        const ctxTokens = tabStore.getState().contextTokens
+        if (ctxTokens > 0) {
+          text = text.replace(/([(（])0K/, `$1~${Math.round(ctxTokens / 1000)}K`)
         }
       }
       store.addMessage({
@@ -491,6 +490,7 @@ export function registerChatHandlers(wsClient: WsClient): () => void {
         // into the root conversation flow.
         taskId: msg.taskId,
         agentName: msg.agentName,
+        ...(compactStart ? { compactStart } : {}),
       })
     }),
   )
@@ -509,7 +509,7 @@ export function registerChatHandlers(wsClient: WsClient): () => void {
   // Manual /compact emits these via `onProgress` (handler.ts), in this
   // sequence: started → summarizing → done. The first two flip the ring
   // immediately, before the `chat:system` preflight even arrives — without
-  // them the ring relied solely on the regex match below, which races with
+  // them the ring relied solely on that notice (`compactStart`), which races with
   // the LLM call and felt like "/compact 没效果" when the compact finished
   // in <1s.
   // State flips, not news — no unread dot. (`compact:progress` isn't in the

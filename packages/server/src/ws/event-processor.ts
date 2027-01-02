@@ -10,6 +10,8 @@ import type { WsServerMessage } from '@turmind/halo-core/protocol'
 import type { OrchestratorEvent } from '../agents/agent-events.js'
 import type { UIState } from '../sessions/ui-log-builder.js'
 import { buildUsageData } from '../sessions/ui-log-builder.js'
+import { config } from '../config.js'
+import { t } from '../channels/shared/i18n.js'
 
 // ── Utility functions ────────────────────────────────────────────────
 
@@ -114,10 +116,10 @@ export function sendWsNotification(
       // `compactSession` onProgress to wire up. Co-emit `compact:started` here
       // so the admin token-ring flips blue immediately, same path the manual
       // /compact path takes via handler.ts.
-      if (!taskId && /^Compacting context \(\d+K tokens\)…$/.test(event.text ?? '')) {
+      if (!taskId && event.compactStart) {
         sendJson(ctx.ws, { type: 'compact:started', sessionId })
       }
-      sendJson(ctx.ws, { type: 'chat:system', text: event.text ?? '', taskId, agentName, sessionId })
+      sendJson(ctx.ws, { type: 'chat:system', text: event.text ?? '', taskId, agentName, sessionId, ...(event.compactStart ? { compactStart: true } : {}) })
       // The matching close for that `compact:started` when the auto-compact's
       // LLM summary failed (local fallback) — success closes via `compacted` below.
       // Without it the ring stayed blue and chat:send kept being queued.
@@ -151,7 +153,7 @@ export function sendWsNotification(
       // the sub-agent's success message into the root conversation.
       if (!taskId) {
         sendJson(ctx.ws, { type: 'compact:done', sessionId })
-        sendJson(ctx.ws, { type: 'session:compacted', contextTokens: event.totalTokens ?? state.contextTokens, sessionId })
+        sendJson(ctx.ws, { type: 'session:compacted', message: t('ws.compacted', config.language), contextTokens: event.totalTokens ?? state.contextTokens, sessionId })
       }
       break
   }

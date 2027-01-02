@@ -91,6 +91,14 @@ export interface SessionMessage {
   // A user row carrying a compaction's summary (emitted mid-turn by the
   // compactors). Not the start of a turn: the UI archive never cuts there.
   compactSummary?: boolean
+  // A notification row announcing a compact in progress. Rows written before
+  // 2.5.9 have only the English wording — read both with isCompactStartNotice.
+  compactStart?: boolean
+}
+
+/** Whether a notification row announces a compact in progress. */
+export function isCompactStartNotice(msg: Pick<SessionMessage, 'content' | 'compactStart'>): boolean {
+  return msg.compactStart === true || /^Compacting context \(~?\d+K tokens\)…$/.test(msg.content)
 }
 
 /** Infer MessageType from legacy messages that lack the type field */

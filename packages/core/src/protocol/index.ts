@@ -8,7 +8,7 @@
  * package root.
  */
 export type { ToolCallEntry, ContentBlockEntry, MessageType, SessionMessage } from './session-message.js'
-export { inferMessageType } from './session-message.js'
+export { inferMessageType, isCompactStartNotice } from './session-message.js'
 export type {
   WsClientMessage,
   WsServerMessage,

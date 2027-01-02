@@ -187,7 +187,7 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
       channelLabel: 'WS',
       activeOverrides: wsActiveOverrides,
       workspacePath: client.projectId ? (resolveProjectPath(client.projectId) ?? '') : '',
-      lang: 'en',
+      lang: config.language,
     }
   }
 
@@ -221,13 +221,13 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
     if (!sm) { sendJson(ws, { type: 'error', error: 'No workspace context for exchange:delete', sessionId: targetSessionId }); return }
 
     const result = await sm.deleteExchange(targetSessionId, msg.userOrdinal, msg.archiveCount ?? 0)
-    if (result === 'running') { sendJson(ws, { type: 'error', error: 'Cannot delete while the agent is running', sessionId: targetSessionId }); return }
-    if (result === 'compacting') { sendJson(ws, { type: 'error', error: 'Cannot delete while compacting', sessionId: targetSessionId }); return }
+    if (result === 'running') { sendJson(ws, { type: 'error', error: t('ws.delete_running', config.language), sessionId: targetSessionId }); return }
+    if (result === 'compacting') { sendJson(ws, { type: 'error', error: t('ws.delete_compacting', config.language), sessionId: targetSessionId }); return }
     // `code` marks this as an expected refusal, not a failure: the admin renders
     // it as a plain notice instead of an `Error:` bubble (see chat-handlers).
-    if (result === 'archived') { sendJson(ws, { type: 'error', code: 'archived', error: 'This session archived history since it was opened — reopen it to delete individual turns.', sessionId: targetSessionId }); return }
-    if (result === 'raw_unmatched') { sendJson(ws, { type: 'error', code: 'raw_unmatched', error: 'This turn can\'t be deleted on its own: it is a compaction summary, or the model\'s copy of it was merged with other messages or can\'t be located. Nothing was deleted.', sessionId: targetSessionId }); return }
-    if (result === 'not_found' || result === 'no_exchange') { sendJson(ws, { type: 'error', error: 'Exchange not found', sessionId: targetSessionId }); return }
+    if (result === 'archived') { sendJson(ws, { type: 'error', code: 'archived', error: t('ws.delete_archived', config.language), sessionId: targetSessionId }); return }
+    if (result === 'raw_unmatched') { sendJson(ws, { type: 'error', code: 'raw_unmatched', error: t('ws.delete_raw_unmatched', config.language), sessionId: targetSessionId }); return }
+    if (result === 'not_found' || result === 'no_exchange') { sendJson(ws, { type: 'error', error: t('ws.delete_not_found', config.language), sessionId: targetSessionId }); return }
 
     // Tell the subscribed client (this connection) which rows are now deleted
     // when one of its chat tabs holds the very session that changed — ids
@@ -511,7 +511,7 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
               const sid = msg.sessionId === undefined ? frameSessionId(client, msg) : await bindOrCreateSession(client, msg)
               const sm = client.sessionManager
               if (!sm || !sid) {
-                sendJson(ws, { type: 'error', error: 'No active session' })
+                sendJson(ws, { type: 'error', error: t('ws.no_session', config.language) })
                 break
               }
 
@@ -521,17 +521,17 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
                 sm.compactSession(sid, {
                   onProgress: (status) => sendJson(ws, { type: `compact:${status}`, sessionId: sid }),
                 }).then((result) => {
-                  if (result === 'no_session') sendJson(ws, { type: 'error', error: 'No active session to compact', sessionId: sid })
-                  else if (result === 'running') sendJson(ws, { type: 'error', error: 'Cannot compact while agent is running', sessionId: sid })
-                  else if (result === 'already') sendJson(ws, { type: 'error', error: 'Compact already in progress', sessionId: sid })
+                  if (result === 'no_session') sendJson(ws, { type: 'error', error: t('ws.compact_no_session', config.language), sessionId: sid })
+                  else if (result === 'running') sendJson(ws, { type: 'error', error: t('ws.compact_running', config.language), sessionId: sid })
+                  else if (result === 'already') sendJson(ws, { type: 'error', error: t('ws.compact_already', config.language), sessionId: sid })
                   else if (result === 'nothing') {
                     const state = sm.getCachedUIState(sid)
-                    sendJson(ws, { type: 'session:compacted', message: 'Nothing to compact', contextTokens: state?.contextTokens ?? 0, sessionId: sid })
+                    sendJson(ws, { type: 'session:compacted', message: t('ws.compact_nothing', config.language), contextTokens: state?.contextTokens ?? 0, sessionId: sid })
                   }
                   // 'compacted' result: event-processor sends session:compacted via emitted event
                   // 'cancelled': its emitted "Compact cancelled" notice is the whole reply
                 }).catch((err) => {
-                  sendJson(ws, { type: 'error', error: `Compact failed: ${err instanceof Error ? err.message : String(err)}`, sessionId: sid })
+                  sendJson(ws, { type: 'error', error: t('ws.compact_failed', config.language, { error: err instanceof Error ? err.message : String(err) }), sessionId: sid })
                 })
                 break
               }
@@ -559,7 +559,7 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
                   sendJson(ws, { type: 'session:switched', sessionId: result.switchTo, fromSessionId: sid })
                 }
               } else {
-                sendJson(ws, { type: 'error', error: `Unknown command: ${cmdName}`, sessionId: sid })
+                sendJson(ws, { type: 'error', error: t('ws.unknown_command', config.language, { cmd: cmdName }), sessionId: sid })
               }
             }
           }
@@ -783,8 +783,8 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
         // An auto-compact runs inside a turn — the message waits for the turn
         // to yield after the compact, not for the compact alone (manual /compact).
         const queuedText = sm.isSessionRunning(sid)
-          ? 'Context compacting, message queued — will process after the compact and the current step finish.'
-          : 'Context compacting, message queued — will process after compact completes.'
+          ? t('ws.queued_compact_turn', config.language)
+          : t('ws.queued_compact', config.language)
         sendJson(ws, { type: 'chat:queued', reason: 'compact', message: queuedText, sessionId: sid })
         return
       }
@@ -841,7 +841,7 @@ export function setupWebSocketHandler(deps: WsHandlerDeps): void {
         sendJson(ws, { type: 'chat:stopped', sessionId: sid })
         return
       }
-      sm.interruptSession(sid, t(sm.hasQueuedMessages(sid) ? 'interrupt.done' : 'interrupt.no_reply', getLang({ language: msg.lang })))
+      sm.interruptSession(sid, t(sm.hasQueuedMessages(sid) ? 'interrupt.done' : 'interrupt.no_reply', getLang({ language: msg.lang ?? config.language })))
     }
 
     /**

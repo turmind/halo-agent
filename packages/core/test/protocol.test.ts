@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { inferMessageType, type SessionMessage } from '../src/protocol/index.js'
+import { inferMessageType, isCompactStartNotice, type SessionMessage } from '../src/protocol/index.js'
 
 /**
  * `inferMessageType` moved here from packages/server/src/sessions/session-types.ts
@@ -28,5 +28,22 @@ describe('inferMessageType', () => {
     expect(inferMessageType(msg({ role: 'system', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, cacheReadInputTokens: 0 } }))).toBe('usage')
     expect(inferMessageType(msg({ role: 'system', systemPrompt: 'You are…' }))).toBe('context')
     expect(inferMessageType(msg({ role: 'system' }))).toBe('notification')
+  })
+})
+
+describe('isCompactStartNotice', () => {
+  it('reads the field, whatever the language', () => {
+    expect(isCompactStartNotice({ content: '正在压缩上下文（32K tokens）…', compactStart: true })).toBe(true)
+    expect(isCompactStartNotice({ content: 'Compacting context (32K tokens)…', compactStart: true })).toBe(true)
+  })
+
+  it('still recognizes the English rows written before the field existed', () => {
+    expect(isCompactStartNotice({ content: 'Compacting context (32K tokens)…' })).toBe(true)
+    expect(isCompactStartNotice({ content: 'Compacting context (~32K tokens)…' })).toBe(true)
+  })
+
+  it('no other notice matches', () => {
+    expect(isCompactStartNotice({ content: 'Auto-compacted 12 older messages' })).toBe(false)
+    expect(isCompactStartNotice({ content: '已自动压缩 12 条较早的消息' })).toBe(false)
   })
 })

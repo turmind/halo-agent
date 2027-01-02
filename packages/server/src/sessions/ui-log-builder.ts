@@ -544,6 +544,7 @@ export function applyEvent(
       target.messageLog.push({
         id: genId(), type: 'notification', role: 'system',
         content: event.text ?? '', timestamp: Date.now(), agentName: 'System',
+        ...(event.compactStart ? { compactStart: true } : {}),
       })
       result.persist = 'debounce'
       break

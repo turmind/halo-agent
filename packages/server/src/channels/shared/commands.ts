@@ -441,23 +441,22 @@ export function execSwitch(ctx: CommandContext, arg: string): CommandResult {
   return { text: t('switch.done', ctx.lang, { idx, time: ts, desc: (target.description || '').slice(0, 40) }), switchTo: target.id }
 }
 
-export function formatContextInfo(info: Awaited<ReturnType<SessionManager['getSessionContext']>> & {}): string {
+export function formatContextInfo(info: Awaited<ReturnType<SessionManager['getSessionContext']>> & {}, lang: Lang): string {
   const pct = info.maxContextTokens > 0
     ? ((info.contextTokens / info.maxContextTokens) * 100).toFixed(1)
     : '?'
   const lines: string[] = [
-    `**Workspace:** ${info.workspace}`,
-    `**Agent:** ${info.agentId}`,
-    `**Model:** ${info.modelId}`,
-    `**Thinking:** ${info.thinkingEffort}`,
-    `**Context:** ~${(info.contextTokens / 1000).toFixed(1)}K / ${(info.maxContextTokens / 1000).toFixed(0)}K (${pct}%)`,
-    `**Messages:** ${info.messageCount}`,
+    t('context.info_head', lang, {
+      workspace: info.workspace, agent: info.agentId, model: info.modelId, thinking: info.thinkingEffort,
+      used: (info.contextTokens / 1000).toFixed(1), max: (info.maxContextTokens / 1000).toFixed(0), pct,
+      messages: info.messageCount,
+    }),
   ]
   if (info.meta.toolNames.length > 0) {
-    lines.push(`**Tools:** ${info.meta.toolNames.join(', ')}`)
+    lines.push(t('info.tools', lang, { value: info.meta.toolNames.join(', ') }))
   }
   if (info.meta.skillNames.length > 0) {
-    lines.push(`**Skills:** ${info.meta.skillNames.join(', ')}`)
+    lines.push(t('info.skills', lang, { value: info.meta.skillNames.join(', ') }))
   }
   if (info.meta.mdFiles.length > 0) {
     lines.push('**Markdown:**')
@@ -511,7 +510,7 @@ export async function execContext(ctx: CommandContext): Promise<CommandResult> {
   if (!active) return { text: t('context.no_session', ctx.lang) }
   const info = await ctx.sm.getSessionContext(active)
   if (!info) return { text: t('context.not_loaded', ctx.lang) }
-  return { text: formatContextInfo(info) }
+  return { text: formatContextInfo(info, ctx.lang) }
 }
 
 /**
@@ -963,11 +962,11 @@ export async function execAgentDesc(ctx: CommandContext, arg: string): Promise<C
   const agent = resolveAgent(agents, arg)
   if (!agent) return { text: t('agent.not_found', ctx.lang, { name: arg }) }
   const lines = [
-    `**${agent.name}** (${agent.id}) ${agent.scope === 'workspace' ? '[ws]' : '[global]'}`,
+    `**${agent.name}** (${agent.id}) ${agent.scope === 'workspace' ? '[ws]' : ctx.lang === 'zh' ? '[全局]' : '[global]'}`,
     agent.description ? `\n${agent.description}` : '',
-    `\n**Model:** ${agent.model}`,
-    agent.tools.length ? `**Tools:** ${agent.tools.join(', ')}` : '',
-    agent.skills.length ? `**Skills:** ${agent.skills.join(', ')}` : '',
+    `\n${t('info.model', ctx.lang, { value: agent.model })}`,
+    agent.tools.length ? t('info.tools', ctx.lang, { value: agent.tools.join(', ') }) : '',
+    agent.skills.length ? t('info.skills', ctx.lang, { value: agent.skills.join(', ') }) : '',
   ].filter(Boolean)
   return { text: lines.join('\n') }
 }
@@ -1066,7 +1065,7 @@ export function execSkillDesc(ctx: CommandContext, arg: string): CommandResult {
   const skill = resolveSkill(skills, arg)
   if (!skill) return { text: t('skill.not_found', ctx.lang, { name: arg }) }
   const lines = [
-    `**${skill.name}** (${skill.id}) ${skill.scope === 'global' ? '[global]' : skillScopeTag(skill, ctx.lang)}`,
+    `**${skill.name}** (${skill.id}) ${skillScopeTag(skill, ctx.lang)}`,
     skill.description ? `\n${skill.description}` : '',
     skill.disabled ? `\n⚠ ${ctx.lang === 'zh' ? '此 skill 已在本 workspace 禁用' : 'Disabled in this workspace'}` : '',
     skill.overridden && skill.scope === 'extension' ? `\n⚠ ${ctx.lang === 'zh' ? '被同名 workspace / 全局 skill 覆盖' : 'Overridden by a same-id workspace / global skill'}` : '',
@@ -1186,7 +1185,7 @@ async function renderObjectHelp(ctx: CommandContext, command: string): Promise<C
   }
   const width = Math.max(...rows.map((r) => r.name.length))
   const lines = rows.map((r) => `  ${command} ${r.name.padEnd(width)}  ${r.desc}`.trimEnd())
-  return { text: `${command} actions:\n${lines.join('\n')}` }
+  return { text: `${t('help.object_title', ctx.lang, { cmd: command })}\n${lines.join('\n')}` }
 }
 
 export function execWsInfo(ctx: CommandContext): CommandResult {

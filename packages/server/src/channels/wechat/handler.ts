@@ -23,6 +23,7 @@ import { startLogin, waitLogin } from './login.js'
 import { findActiveSessionId as sharedFindActive, type CommandContext } from '../shared/commands.js'
 import { InboundBridge, deliverInbound, dispatchChannelCommand, restoreChannelRoute, type RouteInit } from '../shared/inbound.js'
 import { t, getLang, type Lang } from '../shared/i18n.js'
+import { config } from '../../config.js'
 
 const MAX_CONSECUTIVE_FAILURES = 3
 const BACKOFF_DELAY_MS = 30_000
@@ -120,7 +121,7 @@ export function startWechatChannel(deps: {
         // it in the session so the user sees the turn ran but never landed.
         // appendNotification only writes the log row — it emits no event, so
         // nothing loops back into this responder as another send attempt.
-        onSendError: (m) => registry.getOrCreate(account.workspacePath).appendNotification(sessionId, `⚠️ WeChat delivery failed: ${m}`),
+        onSendError: (m) => registry.getOrCreate(account.workspacePath).appendNotification(sessionId, t('notice.wechat_delivery_failed', config.language, { error: m })),
       }),
     })
     // Debounce re-entrant restarts so the in-loop /ws command can safely schedule one.
@@ -546,7 +547,7 @@ async function handleSlashCommand(args: {
         await reply(t('wechat.qr_usage', lang))
         return true
       }
-      const login = await startLogin()
+      const login = await startLogin({ lang })
       if (!login.qrcodeUrl) {
         await reply(login.message)
         return true
@@ -563,7 +564,7 @@ async function handleSlashCommand(args: {
       await fs.promises.unlink(tmpPath).catch(() => {})
       await reply(t('wechat.qr_sent', lang, { level, path: account.workspacePath }))
       // Background: wait for scan, then create account + start loop
-      waitLogin({ sessionKey: login.sessionKey }).then(async (result) => {
+      waitLogin({ sessionKey: login.sessionKey, lang }).then(async (result) => {
         if (!result.connected || !result.accountId) {
           await sendToUser({ account, toUserId: fromUserId, text: t('wechat.qr_login_failed', lang, { message: result.message }) })
           return

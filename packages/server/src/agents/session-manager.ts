@@ -29,7 +29,8 @@ import { buildSessionTools, buildContinueTaskTool } from './session-tools.js'
 import { GOAL_AGENT_ID, deliverGoalRound, sweepActiveGoals, buildGoalTools, dissolveGoalBindingsFor } from './goal-mode.js'
 import { deliverRelayReport, deliverRelayInterim, readReplyTo, forgetReported, listActiveChildren, buildRelayTools, RELAY_CHANNEL_PREFIX, A2A_CHANNEL_PREFIX, cancelOwedForSession } from './relay.js'
 import { sweepInterruptedRuns } from './run-ledger.js'
-import { resolveWorkingDir as resolveWorkingDirIn } from './working-dir.js'
+import { resolveWorkingDir as resolveWorkingDirIn, WorkingDirError } from './working-dir.js'
+import { t } from '../channels/shared/i18n.js'
 import { insertRunning, deleteRunning, setRunningNoEvo } from '../db/runs-db.js'
 import { isShuttingDown } from '../shutdown.js'
 import { extensionSessionAccess } from '../extensions/session-access.js'
@@ -1641,7 +1642,7 @@ export class SessionManager implements SessionManagerInternals {
         this.saveAgentState(session, { throttle: true })
         const loopStatus = this.checkLoop(session, event.toolName!, event.toolInput)
         if (loopStatus === 'warn') {
-          this.emitEvent(session.id, { type: 'system', text: `⚠️ Tool "${event.toolName}" called repeatedly with identical input. Consider a different approach.` })
+          this.emitEvent(session.id, { type: 'system', text: t('notice.tool_repeat', config.language, { tool: event.toolName ?? '' }) })
         }
         this.emitEvent(session.id, { type: 'tool_call', toolName: event.toolName, toolUseId: event.toolUseId, toolInput: event.toolInput, agentName, agentId, taskId })
         break
@@ -1697,10 +1698,10 @@ export class SessionManager implements SessionManagerInternals {
           // cut-off turn as a normal wrap-up.
           console.warn(`[SessionManager] Session ${session.id} hit the output token limit${event.thinkingOnly ? ' thinking' : ''}, stopping`)
           if (event.thinkingOnly) {
-            this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Thinking used up the output token limit — no reply was written. Raise maxTokens in the agent's model settings; if it is already at the model's maximum, lower the thinking effort or switch models.` })
+            this.emitEvent(session.id, { type: 'system', text: t('notice.output_limit_thinking', config.language, { agent: agentName }) })
             session.turnError = 'Output token limit used up by thinking, no reply was written'
           } else {
-            this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Output token limit reached — the response was cut off. Send a message to continue, or raise maxTokens in the agent's model settings.` })
+            this.emitEvent(session.id, { type: 'system', text: t('notice.output_limit', config.language, { agent: agentName }) })
             session.turnError = 'Output token limit reached, the response was cut off'
           }
           session.turnErrorKind = 'output_limit'
@@ -1709,7 +1710,7 @@ export class SessionManager implements SessionManagerInternals {
           const d = event.stopDetails
           const category = d?.category ? ` (${d.category})` : ''
           console.warn(`[SessionManager] Session ${session.id} model refused${category}: ${d?.explanation ?? 'no explanation'}`)
-          this.emitEvent(session.id, { type: 'system', text: `⚠️ [${agentName}] Model declined to respond${category}: ${d?.explanation ?? 'no explanation given'}. The conversation content tripped the provider's safety / content filter — later turns on this history will likely be declined too; use /session new to start clean.` })
+          this.emitEvent(session.id, { type: 'system', text: t('notice.refusal', config.language, { agent: agentName, category, reason: d?.explanation ?? t('notice.refusal_no_reason', config.language) }) })
           // A refusal is an HTTP 200, so it never reaches the retry loop's
           // catch — without this the parent / relay / goal / A2A reports took
           // the turn as a normal wrap-up ("(no output)") and kept resuming it.
@@ -1922,12 +1923,12 @@ export class SessionManager implements SessionManagerInternals {
           // discardCall, which must precede it.
           const result = localCompactMessages(session.agent.messages)
           if (result.compacted && attempt + 1 < maxRetries) discardCall()
-          this.emitEvent(session.id, { type: 'system', text: `Session ${session.agentId} context overflow, compacting locally...` })
+          this.emitEvent(session.id, { type: 'system', text: t('notice.overflow_compacting', config.language, { agent: session.agentId }) })
           if (result.compacted) {
             session.agent.messages = result.messages
             this.forgetNotes(session.id)
             this.saveAgentState(session)  // as selfCompactSession: land it now
-            this.emitEvent(session.id, { type: 'system', text: `Session ${session.agentId} context compacted (${result.messages.length} messages remaining, local fallback)` })
+            this.emitEvent(session.id, { type: 'system', text: t('notice.overflow_compacted', config.language, { agent: session.agentId, count: result.messages.length }) })
             if (attempt + 1 < maxRetries) {
               recordRetry('context_overflow')
               continue
@@ -1956,7 +1957,7 @@ export class SessionManager implements SessionManagerInternals {
             console.debug(`[SessionManager] Session ${session.id} rate limited, retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${maxRetries})`)
             recordRetry('throttle')
             discardCall()
-            this.emitEvent(session.id, { type: 'system', text: `Session ${session.agentId} rate limited, retrying in ${Math.round(delay / 1000)}s...` })
+            this.emitEvent(session.id, { type: 'system', text: t('notice.retry_throttle', config.language, { agent: session.agentId, seconds: Math.round(delay / 1000) }) })
             await sleep(delay)
             continue
           }
@@ -1972,7 +1973,7 @@ export class SessionManager implements SessionManagerInternals {
             console.debug(`[SessionManager] Session ${session.id} transient server error ${errName || httpStatus}, retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${maxRetries})`)
             recordRetry('server_error')
             discardCall()
-            this.emitEvent(session.id, { type: 'system', text: `Session ${session.agentId} hit a transient server error, retrying in ${Math.round(delay / 1000)}s...` })
+            this.emitEvent(session.id, { type: 'system', text: t('notice.retry_server_error', config.language, { agent: session.agentId, seconds: Math.round(delay / 1000) }) })
             await sleep(delay)
             continue
           }
@@ -1990,7 +1991,7 @@ export class SessionManager implements SessionManagerInternals {
             console.warn(`[SessionManager] Session ${session.id} transient network error, retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${maxRetries}): ${msg}`)
             recordRetry('network')
             discardCall()
-            this.emitEvent(session.id, { type: 'system', text: `Network hiccup, retrying in ${Math.round(delay / 1000)}s...` })
+            this.emitEvent(session.id, { type: 'system', text: t('notice.retry_network', config.language, { seconds: Math.round(delay / 1000) }) })
             await sleep(delay)
             continue
           }
@@ -2018,10 +2019,10 @@ export class SessionManager implements SessionManagerInternals {
           if (attempt + 1 < maxRetries) {
             recordRetry('corrupted')
             discardCall()
-            this.emitEvent(session.id, { type: 'system', text: 'Repairing conversation state...' })
+            this.emitEvent(session.id, { type: 'system', text: t('notice.repairing', config.language) })
             continue
           }
-          this.emitEvent(session.id, { type: 'system', text: 'Conversation repair failed. Use /new to start a fresh session.' })
+          this.emitEvent(session.id, { type: 'system', text: t('notice.repair_failed', config.language) })
         }
 
         // 4b. 4xx multimodal rejection → degrade and retry once. A rejected
@@ -2047,7 +2048,7 @@ export class SessionManager implements SessionManagerInternals {
             if (attempt + 1 < maxRetries) {
               recordRetry('multimodal_4xx')
               discardCall()
-              this.emitEvent(session.id, { type: 'system', text: `Model rejected image data — removed ${replaced} image(s) from history, retrying...` })
+              this.emitEvent(session.id, { type: 'system', text: t('notice.images_rejected', config.language, { count: replaced }) })
               continue
             }
           }
@@ -2299,7 +2300,8 @@ export class SessionManager implements SessionManagerInternals {
    *
    *  Returns two renderings of the same rows: `llm` (appended to the model
    *  input, ISO stamps for a clock-less model) and `ui` (the `system` event the
-   *  admin shows — the message carries its own `timestamp`, so the header has no
+   *  admin shows, in `config.language` — `llm` stays English. The message carries
+   *  its own `timestamp`, so the header has no
    *  clock and per-child times are relative ages, not raw UTC ISO). */
   private siblingStatusSuffix(session: AgentSession): { llm: string; ui: string } {
     if (session.parentId !== null) return { llm: '', ui: '' }
@@ -2308,16 +2310,17 @@ export class SessionManager implements SessionManagerInternals {
     const stillRunning = listActiveChildren(this.db, session.id)
     if (stillRunning.length === 0 && session.messageQueue.length === 0) {
       const done = 'All sub-agents you dispatched have completed. This is the final report — you may now consolidate and wrap up.'
-      return { llm: `\n\n[System @ ${nowIso}] ${done}`, ui: `[System] ${done}` }
+      return { llm: `\n\n[System @ ${nowIso}] ${done}`, ui: t('notice.subs_done', config.language) }
     }
     const head = `Do NOT wrap up yet — ${stillRunning.length} sub-agent(s) still running, ${session.messageQueue.length} report(s) still queued.\nStill running:\n`
     const llmList = stillRunning
       .map((c) => `  - ${c.agentName} (created ${new Date(c.createdAt).toISOString()}, last active ${new Date(c.updatedAt).toISOString()}): ${c.description.slice(0, 80)}`)
       .join('\n')
     const uiList = stillRunning
-      .map((c) => `  - ${c.agentName} (started ${formatAge(now - c.createdAt)} ago, last active ${formatAge(now - c.updatedAt)} ago): ${c.description.slice(0, 80)}`)
+      .map((c) => t('notice.subs_row', config.language, { agent: c.agentName, created: formatAge(now - c.createdAt), active: formatAge(now - c.updatedAt), desc: c.description.slice(0, 80) }))
       .join('\n')
-    return { llm: `\n\n[System @ ${nowIso}] ${head}${llmList}`, ui: `[System] ${head}${uiList}` }
+    const uiHead = t('notice.subs_running', config.language, { running: stillRunning.length, queued: session.messageQueue.length })
+    return { llm: `\n\n[System @ ${nowIso}] ${head}${llmList}`, ui: `${uiHead}\n${uiList}` }
   }
 
   /** Drain queued messages (user→agent AND agent→agent share this one queue)
@@ -2892,12 +2895,14 @@ export class SessionManager implements SessionManagerInternals {
         // Reuse resolveWorkingDir's in-workspace / is-directory / exists checks.
         await this.resolveWorkingDir(dir)
       } catch (err) {
-        warnings.push(err instanceof Error ? err.message : String(err))
+        warnings.push(err instanceof WorkingDirError
+          ? t(`notice.scope_${err.reason}`, config.language, { dir })
+          : `⚠ ${err instanceof Error ? err.message : String(err)}`)
         continue
       }
       const block = await loadScopeInstructions(this.workspaceRoot, dir)
       if (block) blocks.push(block)
-      else warnings.push(`@scope "${dir}": no INSTRUCTIONS.md found along that path`)
+      else warnings.push(t('notice.scope_no_instructions', config.language, { dir }))
     }
 
     const text = blocks.length > 0 ? `${blocks.join('\n\n')}\n\n${cleaned}` : cleaned
@@ -2933,7 +2938,7 @@ export class SessionManager implements SessionManagerInternals {
     const scoped = await this.expandScopeMarkers(message)
     message = scoped.text
     for (const w of scoped.warnings) {
-      this.emitEvent(sessionId, { type: 'system', text: `⚠ ${w}` })
+      this.emitEvent(sessionId, { type: 'system', text: w })
     }
 
     if (accessLevel !== undefined && accessLevel !== session.accessLevel) {
@@ -3175,7 +3180,7 @@ export class SessionManager implements SessionManagerInternals {
     const replaced = trimHistoryImages(session.agent.messages)
     if (replaced === 0) return
     console.warn(`[SessionManager] Session ${session.id} history images over budget — replaced ${replaced} oldest with placeholders`)
-    this.emitEvent(session.id, { type: 'system', text: `Removed ${replaced} older image(s) from context to keep the request under the size limit`, taskId: session.parentId ? session.id : undefined })
+    this.emitEvent(session.id, { type: 'system', text: t('notice.images_trimmed', config.language, { count: replaced }), taskId: session.parentId ? session.id : undefined })
   }
 
   /** Mid-turn auto-compact: invoked by agent-loop's beforeCallModel hook.
@@ -3226,8 +3231,8 @@ export class SessionManager implements SessionManagerInternals {
       // Pre-flight notice — selfCompactSession runs an LLM call that can take
       // 5-10s; without this the UI looks frozen mid-turn. emitEvent('system')
       // persists into messageLog via ui-log-builder.
-      const preflightText = `Compacting context (${Math.round(session.lastContextTokens / 1000)}K tokens)…`
-      this.emitEvent(session.id, { type: 'system', text: preflightText, taskId })
+      const preflightText = t('notice.compact_start', config.language, { tokens: Math.round(session.lastContextTokens / 1000) })
+      this.emitEvent(session.id, { type: 'system', text: preflightText, taskId, compactStart: true })
       // No signal: an auto-compact is not cancellable. Stop / Esc abort the
       // turn's own controller, which the loop checks once beforeCallModel
       // returns — so they take effect when the compact is done. The only bound
@@ -3235,7 +3240,7 @@ export class SessionManager implements SessionManagerInternals {
       const result = await this.selfCompactSession(session.id)
       if (result) {
         session.lastContextTokens = result.estimatedTokens
-        this.emitEvent(session.id, { type: 'system', text: `Auto-compacted ${result.olderCount} older messages`, taskId })
+        this.emitEvent(session.id, { type: 'system', text: t('notice.compact_auto_done', config.language, { count: result.olderCount }), taskId })
         // Sub-agent compactions also route via taskId — go through emitEvent
         // directly with explicit taskId rather than appendUserMessage (which
         // is hardcoded for the root path).
@@ -3245,7 +3250,7 @@ export class SessionManager implements SessionManagerInternals {
       } else {
         // The one bail the gate above can't predict: the summarize LLM call
         // returned no text (selfCompactSession → null).
-        this.localCompactFallback(session, cut, 'no summary produced', taskId)
+        this.localCompactFallback(session, cut, t('notice.compact_no_summary', config.language), taskId)
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -3273,7 +3278,7 @@ export class SessionManager implements SessionManagerInternals {
     session.lastContextTokens = estimateMessageTokens(session.agent.messages) + estimateMessageTokens([{ role: 'user', content: session.systemPrompt }])
     const why = reason.length > 80 ? `${reason.slice(0, 80)}…` : reason
     // compactEnd: the WS layer closes the admin's compacting state on it.
-    this.emitEvent(session.id, { type: 'system', text: `Auto-compacted ${cut} older messages (local fallback — LLM summary failed: ${why})`, taskId, compactEnd: true })
+    this.emitEvent(session.id, { type: 'system', text: t('notice.compact_auto_local', config.language, { count: cut, reason: why }), taskId, compactEnd: true })
   }
 
   /** Leave the compact-in-flight state (auto: maybeAutoCompact's finally;
@@ -3562,8 +3567,8 @@ export class SessionManager implements SessionManagerInternals {
     const taskId = session.parentId ? session.id : undefined
 
     // Pre-flight notice — same UX as auto-compact.
-    const preflightText = `Compacting context (${Math.round((session.lastContextTokens || 0) / 1000)}K tokens)…`
-    this.emitEvent(sessionId, { type: 'system', text: preflightText, taskId })
+    const preflightText = t('notice.compact_start', config.language, { tokens: Math.round((session.lastContextTokens || 0) / 1000) })
+    this.emitEvent(sessionId, { type: 'system', text: preflightText, taskId, compactStart: true })
 
     try {
       const result = await this.selfCompactSession(sessionId, ac.signal)
@@ -3571,7 +3576,7 @@ export class SessionManager implements SessionManagerInternals {
         // Preflight already went out — close it out (empty summary from the
         // LLM, or session evicted mid-call). Silent return left an orphan
         // "Compacting context…" with no outcome line in the chat log.
-        this.emitEvent(sessionId, { type: 'system', text: 'Compaction skipped — no summary produced', taskId })
+        this.emitEvent(sessionId, { type: 'system', text: t('notice.compact_skipped', config.language), taskId })
         return 'nothing'
       }
 
@@ -3582,7 +3587,7 @@ export class SessionManager implements SessionManagerInternals {
       // the UI log with "summary + recent" — keep the full visible history.
       // Same shape as auto-compact: small system notification + a user-role
       // message carrying the summary text (so it renders as a normal turn).
-      const noticeText = `Context compacted: ${result.olderCount} older messages summarized`
+      const noticeText = t('notice.compact_done', config.language, { count: result.olderCount })
       this.emitEvent(sessionId, { type: 'system', text: noticeText, taskId })
       this.emitEvent(sessionId, { type: 'user', text: `[Conversation Summary — ${result.olderCount} messages compacted]\n${result.summary}`, agentName: 'user', report: true, compactSummary: true, taskId })
       this.emitEvent(sessionId, { type: 'compacted', totalTokens: result.estimatedTokens, taskId })
@@ -3603,12 +3608,12 @@ export class SessionManager implements SessionManagerInternals {
       // Not 'nothing': the notice is the whole reply, and callers answer
       // 'nothing' with "Nothing to compact".
       if (ac.signal.aborted) {
-        this.emitEvent(sessionId, { type: 'system', text: 'Compact cancelled' })
+        this.emitEvent(sessionId, { type: 'system', text: t('notice.compact_cancelled', config.language) })
         return 'cancelled'
       }
       // Rethrow path: callers only log / toast the error — nothing lands in
       // the persistent chat log, so close out the preflight here first.
-      this.emitEvent(sessionId, { type: 'system', text: 'Compaction failed — context unchanged', taskId })
+      this.emitEvent(sessionId, { type: 'system', text: t('notice.compact_failed', config.language), taskId })
       throw err
     } finally {
       this.endCompact(sessionId)
@@ -4127,7 +4132,7 @@ export class SessionManager implements SessionManagerInternals {
     // reach the model with the raw marker. Warnings surface as system events.
     const scoped = await this.expandScopeMarkers(text)
     for (const w of scoped.warnings) {
-      this.emitEvent(sessionId, { type: 'system', text: `⚠ ${w}` })
+      this.emitEvent(sessionId, { type: 'system', text: w })
     }
     session.messageQueue.push({ text: scoped.text, images, stamp })
     if (!session.isCompacting || session.abortController !== null) session.interruptRequested = true

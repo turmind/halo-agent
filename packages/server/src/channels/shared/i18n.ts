@@ -191,6 +191,84 @@ const messages: Record<string, Record<Lang, string>> = {
   'wechat.qr_login_failed': { zh: '扫码未完成: {message}', en: 'QR login failed: {message}' },
   'wechat.qr_account_connected': { zh: '新账号已连接: {accountId}', en: 'New account connected: {accountId}' },
   'wechat.qr_failed': { zh: '扫码失败: {error}', en: 'QR failed: {error}' },
+
+  // ── /session context · /agent desc (the object / verb names stay as typed) ──
+  'context.info_head': {
+    zh: '**工作区:** {workspace}\n**Agent:** {agent}\n**模型:** {model}\n**思考强度:** {thinking}\n**上下文:** ~{used}K / {max}K ({pct}%)\n**消息数:** {messages}',
+    en: '**Workspace:** {workspace}\n**Agent:** {agent}\n**Model:** {model}\n**Thinking:** {thinking}\n**Context:** ~{used}K / {max}K ({pct}%)\n**Messages:** {messages}',
+  },
+  'info.model': { zh: '**模型:** {value}', en: '**Model:** {value}' },
+  'info.tools': { zh: '**工具:** {value}', en: '**Tools:** {value}' },
+  'info.skills': { zh: '**Skill:** {value}', en: '**Skills:** {value}' },
+  'help.object_title': { zh: '{cmd} 可用操作：', en: '{cmd} actions:' },
+
+  // ── System notices in a session's chat (session-manager.ts) ──
+  // UI only: written in `config.language` when emitted, never rewritten later,
+  // and never part of what the model reads. Code must not recognize a notice by
+  // its wording — use a field on the event (`compactStart`, `compactEnd`, …).
+  'notice.tool_repeat': { zh: '⚠️ 工具“{tool}”用同样的参数反复调用，可以换个思路试试。', en: '⚠️ Tool "{tool}" called repeatedly with identical input. Consider a different approach.' },
+  'notice.output_limit_thinking': { zh: '⚠️ [{agent}] 思考用完了输出上限，没有写出回复。请在 agent 的模型设置里调大 maxTokens；如果已经是模型的最大值，就降低思考强度或换个模型。', en: "⚠️ [{agent}] Thinking used up the output token limit — no reply was written. Raise maxTokens in the agent's model settings; if it is already at the model's maximum, lower the thinking effort or switch models." },
+  'notice.output_limit': { zh: '⚠️ [{agent}] 达到输出上限，回复被截断。发条消息可以继续，或在 agent 的模型设置里调大 maxTokens。', en: "⚠️ [{agent}] Output token limit reached — the response was cut off. Send a message to continue, or raise maxTokens in the agent's model settings." },
+  'notice.refusal': { zh: '⚠️ [{agent}] 模型拒绝回答{category}：{reason}。对话内容触发了服务商的安全 / 内容过滤，继续聊很可能还会被拒；用 /session new 开个新会话。', en: "⚠️ [{agent}] Model declined to respond{category}: {reason}. The conversation content tripped the provider's safety / content filter — later turns on this history will likely be declined too; use /session new to start clean." },
+  'notice.refusal_no_reason': { zh: '没有给出原因', en: 'no explanation given' },
+  'notice.overflow_compacting': { zh: '{agent} 的上下文超出上限，正在本地压缩…', en: 'Session {agent} context overflow, compacting locally...' },
+  'notice.overflow_compacted': { zh: '{agent} 的上下文已在本地压缩，剩 {count} 条消息', en: 'Session {agent} context compacted ({count} messages remaining, local fallback)' },
+  'notice.retry_throttle': { zh: '{agent} 被限流，{seconds} 秒后重试…', en: 'Session {agent} rate limited, retrying in {seconds}s...' },
+  'notice.retry_server_error': { zh: '{agent} 遇到模型服务的临时错误，{seconds} 秒后重试…', en: 'Session {agent} hit a transient server error, retrying in {seconds}s...' },
+  'notice.retry_network': { zh: '网络波动，{seconds} 秒后重试…', en: 'Network hiccup, retrying in {seconds}s...' },
+  'notice.repairing': { zh: '正在修复对话记录…', en: 'Repairing conversation state...' },
+  'notice.repair_failed': { zh: '对话记录修复失败。用 /session new 开个新会话。', en: 'Conversation repair failed. Use /session new to start a fresh session.' },
+  'notice.images_rejected': { zh: '模型不接受图片，已从历史里移除 {count} 张，正在重试…', en: 'Model rejected image data — removed {count} image(s) from history, retrying...' },
+  'notice.images_trimmed': { zh: '已从上下文移除 {count} 张较早的图片，避免请求超过大小上限', en: 'Removed {count} older image(s) from context to keep the request under the size limit' },
+  // Root's sub-agent status line; the model gets its own English copy (siblingStatusSuffix).
+  'notice.subs_done': { zh: '[系统] 派出的子 agent 都完成了，这是最后一份报告，可以汇总收尾。', en: '[System] All sub-agents you dispatched have completed. This is the final report — you may now consolidate and wrap up.' },
+  'notice.subs_running': { zh: '[系统] 先别收尾：还有 {running} 个子 agent 在运行，{queued} 份报告在排队。\n运行中：', en: '[System] Do NOT wrap up yet — {running} sub-agent(s) still running, {queued} report(s) still queued.\nStill running:' },
+  'notice.subs_row': { zh: '  - {agent}（{created} 前启动，{active} 前活跃）：{desc}', en: '  - {agent} (started {created} ago, last active {active} ago): {desc}' },
+  // `@scope <dir>` warnings. scope_<reason> keys follow WorkingDirError.reason.
+  'notice.scope_outside': { zh: '⚠ @scope “{dir}”：目录不在工作区内', en: '⚠ working_dir "{dir}" is outside the workspace' },
+  'notice.scope_not_dir': { zh: '⚠ @scope “{dir}”：不是目录', en: '⚠ working_dir "{dir}" is not a directory' },
+  'notice.scope_missing': { zh: '⚠ @scope “{dir}”：目录不存在', en: '⚠ working_dir "{dir}" does not exist' },
+  'notice.scope_no_instructions': { zh: '⚠ @scope “{dir}”：这个路径上没有 INSTRUCTIONS.md', en: '⚠ @scope "{dir}": no INSTRUCTIONS.md found along that path' },
+  // Keep `{tokens}K` in both: the admin swaps a stale `0K` for its own count.
+  'notice.compact_start': { zh: '正在压缩上下文（{tokens}K tokens）…', en: 'Compacting context ({tokens}K tokens)…' },
+  'notice.compact_auto_done': { zh: '已自动压缩 {count} 条较早的消息', en: 'Auto-compacted {count} older messages' },
+  'notice.compact_auto_local': { zh: '已自动压缩 {count} 条较早的消息（模型没能生成摘要，改用本地压缩：{reason}）', en: 'Auto-compacted {count} older messages (local fallback — LLM summary failed: {reason})' },
+  'notice.compact_no_summary': { zh: '没有生成摘要', en: 'no summary produced' },
+  'notice.compact_done': { zh: '上下文已压缩：{count} 条较早的消息已整理成摘要', en: 'Context compacted: {count} older messages summarized' },
+  'notice.compact_skipped': { zh: '没有压缩：模型没有生成摘要', en: 'Compaction skipped — no summary produced' },
+  'notice.compact_cancelled': { zh: '已取消压缩', en: 'Compact cancelled' },
+  'notice.compact_failed': { zh: '压缩失败，上下文没有变化', en: 'Compaction failed — context unchanged' },
+  'notice.wechat_delivery_failed': { zh: '⚠️ 微信消息发送失败：{error}', en: '⚠️ WeChat delivery failed: {error}' },
+
+  // ── Admin WebSocket replies (ws/handler.ts, ws/event-processor.ts) ──
+  'ws.compacted': { zh: '上下文已压缩', en: 'Context compacted' },
+  'ws.compact_nothing': { zh: '没有可压缩的内容', en: 'Nothing to compact' },
+  'ws.compact_no_session': { zh: '没有可压缩的会话', en: 'No active session to compact' },
+  'ws.compact_running': { zh: 'agent 正在运行，暂时不能压缩', en: 'Cannot compact while agent is running' },
+  'ws.compact_already': { zh: '已经在压缩了', en: 'Compact already in progress' },
+  'ws.compact_failed': { zh: '压缩失败：{error}', en: 'Compact failed: {error}' },
+  'ws.no_session': { zh: '没有活跃会话', en: 'No active session' },
+  'ws.unknown_command': { zh: '未知命令：{cmd}', en: 'Unknown command: {cmd}' },
+  'ws.queued_compact': { zh: '正在压缩上下文，消息已排队，压缩完成后处理。', en: 'Context compacting, message queued — will process after compact completes.' },
+  'ws.queued_compact_turn': { zh: '正在压缩上下文，消息已排队，压缩和当前这一步完成后处理。', en: 'Context compacting, message queued — will process after the compact and the current step finish.' },
+  'ws.delete_running': { zh: 'agent 正在运行，暂时不能删除', en: 'Cannot delete while the agent is running' },
+  'ws.delete_compacting': { zh: '正在压缩上下文，暂时不能删除', en: 'Cannot delete while compacting' },
+  'ws.delete_archived': { zh: '这个会话打开后又归档了一部分历史，重新打开后才能删除单轮对话。', en: 'This session archived history since it was opened — reopen it to delete individual turns.' },
+  'ws.delete_raw_unmatched': { zh: '这一轮不能单独删除：它是压缩摘要，或者模型那边的记录已和其他消息合并、找不到对应内容。没有删除任何内容。', en: "This turn can't be deleted on its own: it is a compaction summary, or the model's copy of it was merged with other messages or can't be located. Nothing was deleted." },
+  'ws.delete_not_found': { zh: '找不到这一轮对话', en: 'Exchange not found' },
+
+  // ── WeChat QR login (channels/wechat/login.ts) ──
+  'wechat.login_qr_ready': { zh: '二维码已就绪', en: 'QR code is ready' },
+  'wechat.login_scan': { zh: '使用微信扫描二维码以完成连接', en: 'Scan the QR code with WeChat to connect' },
+  'wechat.login_qr_failed': { zh: '生成二维码失败: {error}', en: 'Failed to generate the QR code: {error}' },
+  'wechat.login_none': { zh: '没有进行中的登录，请先生成二维码', en: 'No login in progress — generate a QR code first' },
+  'wechat.login_qr_expired': { zh: '二维码已过期，请重新生成', en: 'The QR code has expired — generate a new one' },
+  'wechat.login_expired_repeatedly': { zh: '登录超时：二维码多次过期', en: 'Login timed out: the QR code expired too many times' },
+  'wechat.login_refresh_failed': { zh: '刷新二维码失败: {error}', en: 'Failed to refresh the QR code: {error}' },
+  'wechat.login_no_bot_id': { zh: '登录失败：服务器未返回 ilink_bot_id', en: 'Login failed: the server returned no ilink_bot_id' },
+  'wechat.login_connected': { zh: '连接成功', en: 'Connected' },
+  'wechat.login_failed': { zh: '登录失败: {error}', en: 'Login failed: {error}' },
+  'wechat.login_timeout': { zh: '登录超时，请重试', en: 'Login timed out — please try again' },
 }
 
 export function getLang(account: { language?: string | null }): Lang {
@@ -204,7 +282,8 @@ export function t(key: string, lang: Lang, params?: Record<string, string | numb
   let text = entry[lang] ?? entry.en
   if (params) {
     for (const [k, v] of Object.entries(params)) {
-      text = text.replaceAll(`{${k}}`, String(v))
+      // Function form: a string replacement would expand `$&` inside raw error text.
+      text = text.replaceAll(`{${k}}`, () => String(v))
     }
   }
   return text

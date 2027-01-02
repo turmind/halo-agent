@@ -166,16 +166,21 @@ describe('sendWsNotification mapping', () => {
   it('root compacted → compact:done + session:compacted', () => {
     expect(notify({ type: 'compacted', totalTokens: 777 })).toEqual([
       { type: 'compact:done', sessionId: 'sess-1' },
-      { type: 'session:compacted', contextTokens: 777, sessionId: 'sess-1' },
+      { type: 'session:compacted', message: 'Context compacted', contextTokens: 777, sessionId: 'sess-1' },
     ])
   })
 
-  it('auto-compact system preflight co-emits compact:started before chat:system', () => {
-    const sent = notify({ type: 'system', text: 'Compacting context (32K tokens)…' })
+  it.each(['Compacting context (32K tokens)…', '正在压缩上下文（32K tokens）…'])('compact preflight (%s) co-emits compact:started before chat:system', (text) => {
+    const sent = notify({ type: 'system', text, compactStart: true })
     expect(sent).toEqual([
       { type: 'compact:started', sessionId: 'sess-1' },
-      { type: 'chat:system', text: 'Compacting context (32K tokens)…', taskId: undefined, agentName: 'default', sessionId: 'sess-1' },
+      { type: 'chat:system', text, taskId: undefined, agentName: 'default', sessionId: 'sess-1', compactStart: true },
     ])
+  })
+
+  it('a sub-agent compact preflight does not touch the root compacting state', () => {
+    const sent = notify({ type: 'system', text: 'Compacting context (32K tokens)…', compactStart: true, taskId: 'root>c1' })
+    expect(sent.map((f) => (f as { type: string }).type)).toEqual(['chat:system'])
   })
 
   it('auto-compact local-fallback notice (compactEnd) closes the compacting state with compact:done', () => {
