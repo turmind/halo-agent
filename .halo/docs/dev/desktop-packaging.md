@@ -703,6 +703,8 @@ ls -lh packages/desktop/dist/*.dmg
 
 Then mount the dmg, drag to /Applications, launch. First run shows the dark
 setup window (password prompt); subsequent runs go straight to the workspace.
+The splash, the setup window and the shell's own dialogs are in Chinese or English
+by the system language; dialogs raised from the admin page follow its `<html lang>`.
 On upgrade, the server reseeds `~/.halo/global/skills/` from the bundled
 templates because `TEMPLATE_VERSION` bumped — that's how a newly-added built-in
 skill like `send-file` reaches existing users without manual steps.

@@ -343,7 +343,7 @@ Same shape minus `value`. Removes the leaf at `key`. For Reset behaviour: worksp
 
 ## i18n
 
-The admin UI is bilingual (en/zh). Field descriptions are localized via `description_zh` with fallback to `description`. Fixed UI labels live in `packages/admin/src/shared/i18n/`.
+The admin UI is bilingual (en/zh). Field descriptions are localized via `description_zh` with fallback to `description`. Fixed UI labels live in `packages/admin/src/shared/i18n/` (`en.ts` / `zh.ts`, same keys in both); an enum option's label comes from `settings.option.<key>.<option>` there when it exists (`theme`, `ui_style`), else from `optionLabels`. The page's `<html lang>` follows the UI language. Left in English: text the admin sends to the model as message content, server API error texts, built-in slash-command descriptions, and Monaco's own menus.
 
 ## Config caching
 
