@@ -110,7 +110,9 @@ GET /api/commands?projectId=xxx[&sessionId=][&agentId=]
 → { commands: CommandDescriptor[] }
 ```
 
-Returns every non-hidden built-in command, plus the skill commands the session's / agent's skill whitelist and access level allow when `sessionId` or `agentId` is given (with neither, built-ins only). The frontend calls this on project switch to populate the command palette.
+Returns every non-hidden built-in command, plus the skill commands the session's / agent's skill whitelist and access level allow when `sessionId` or `agentId` is given (with neither, built-ins only). The frontend calls this on project switch, and again when the UI language changes, to populate the command palette.
+
+Built-in command and verb descriptions come in Chinese and English: this API uses `general.language`, a channel's `/help` and `/<object> help` use that channel account's language. Command names, verbs, argument hints and skill descriptions (SKILL.md) are not translated, and the TUI stays English.
 
 ## Adding a new command
 

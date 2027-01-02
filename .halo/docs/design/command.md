@@ -23,7 +23,7 @@ WS handler special-cases `/session compact` because it needs UI progress callbac
 | Module | File | Purpose |
 |---|---|---|
 | `dispatchCommand` | `channels/shared/commands.ts` | Single switch routing all slash commands to exec functions |
-| `CommandRegistry` | `commands/registry.ts` | Listing-only — stores `CommandDescriptor` for REST `/api/commands` discovery |
+| `CommandRegistry` | `commands/registry.ts` | Listing-only — stores `CommandDescriptor` for REST `/api/commands` discovery. Descriptions are registered in English (what the TUI shows); `localizeDescriptor(d, lang)` in `commands/index.ts` swaps in the Chinese from `channels/shared/i18n.ts` (`cmd.<name>`, `verb.<name>.<verb>`) for the REST route and `/<object> help` |
 | `scanSkillDescriptors` | `commands/skill-command.ts` | Scan skill dirs → return `CommandDescriptor[]` for registry |
 | `execSkillCommand` | `commands/skill-command.ts` | Execute a skill slash command (read SKILL.md, render, send to SM) |
 
