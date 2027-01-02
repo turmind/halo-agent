@@ -67,6 +67,9 @@ export type ChatMessage = SessionMessage & {
    *  by the 30s watchdog (or by a send failure) — shown as an "interrupted"
    *  note instead of an eternal "Thinking…". Client-only, not persisted. */
   interrupted?: boolean
+  /** The "message queued" notice (`chat:queued`) — says nothing about how the
+   *  compact above it went. Client-only, not persisted. */
+  queuedNotice?: boolean
 }
 
 // ─── Message filter predicates ───

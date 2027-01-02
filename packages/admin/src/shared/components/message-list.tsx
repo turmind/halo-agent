@@ -140,14 +140,13 @@ function buildExchanges(messages: ChatMessage[]): Exchange[] {
  * The "Compacting context…" row whose compact is still in flight: nothing has
  * settled after it. Every way a compact ends logs another notification row
  * (done / skipped / cancelled / failed / local fallback), so that row stops the
- * spinner. A user message or the turn's still-empty streaming bubble can sit
- * below it while the compact runs — neither counts. The "message queued" notice
- * (`chat:queued`) has no field of its own, so it stops the spinner early.
+ * spinner. A user message, its "message queued" notice or the turn's still-empty
+ * streaming bubble can sit below it while the compact runs — none of them counts.
  */
 function compactingRowId(messages: ChatMessage[]): string | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]
-    if (m.role === 'user') continue
+    if (m.role === 'user' || m.queuedNotice) continue
     if (m.role === 'assistant' && m.streaming && !m.content && !m.toolCalls?.length) continue
     return m.role === 'system' && isCompactStartNotice(m) ? m.id : undefined
   }

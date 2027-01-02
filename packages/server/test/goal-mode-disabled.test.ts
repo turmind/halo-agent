@@ -101,7 +101,7 @@ describe('goal entry points default off', () => {
       expect(await commands.dispatchCommand(ctx(), command, arg)).toEqual({ text: 'Goal mode is disabled.' })
     }
     const response = await commands.dispatchCommand({ ...ctx(), lang: 'zh' }, '/goal', 'create')
-    expect(response?.text).toBe('Goal 模式已下线。')
+    expect(response?.text).toBe('目标模式已下线。')
   })
 
   it('help and all REST discovery paths hide goal, including a colliding skill', async () => {

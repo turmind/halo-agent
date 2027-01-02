@@ -145,9 +145,9 @@ describe('formatAutoAppliedNotice', () => {
 
   it('zh without / with observation', () => {
     expect(formatAutoAppliedNotice({ ...base, lang: 'zh' }))
-      .toBe('✨ 自我进化已自动应用对 INSTRUCTIONS.md 的修改（评分 90，high）。可在 Evolution 页查看或回滚。')
+      .toBe('✨ 自我进化已自动应用对 INSTRUCTIONS.md 的修改（评分 90，high）。可在「自我进化」页查看或回滚。')
     expect(formatAutoAppliedNotice({ ...base, observation: '把 default 拆成两个 agent', lang: 'zh' }))
-      .toBe('✨ 自我进化已自动应用对 INSTRUCTIONS.md 的修改（评分 90，high）。可在 Evolution 页查看或回滚。 另附一条结构性建议：把 default 拆成两个 agent（详见 Evolution 页）')
+      .toBe('✨ 自我进化已自动应用对 INSTRUCTIONS.md 的修改（评分 90，high）。可在「自我进化」页查看或回滚。 另附一条结构性建议：把 default 拆成两个 agent（详见「自我进化」页）')
   })
 
   it('observation preview: whitespace flattened, first 120 chars + …', () => {
@@ -155,7 +155,7 @@ describe('formatAutoAppliedNotice', () => {
     const text = formatAutoAppliedNotice({ ...base, observation: long, lang: 'zh' })
     const preview = text.split('另附一条结构性建议：')[1]
     expect(preview.startsWith('line one 字')).toBe(true)
-    expect(preview).toBe(`${`line one ${'字'.repeat(200)}`.slice(0, 120)}…（详见 Evolution 页）`)
+    expect(preview).toBe(`${`line one ${'字'.repeat(200)}`.slice(0, 120)}…（详见「自我进化」页）`)
   })
 
   it('more than three files are summarised', () => {

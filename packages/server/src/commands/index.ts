@@ -1,5 +1,7 @@
 import { CommandRegistry } from './registry.js'
+import type { CommandDescriptor } from './types.js'
 import { config } from '../config.js'
+import { t, type Lang } from '../channels/shared/i18n.js'
 
 export const commandRegistry = new CommandRegistry()
 
@@ -19,6 +21,10 @@ export const commandRegistry = new CommandRegistry()
 // type field is currently only 'server'. Pre-existing 'client' values
 // were a leak of an admin-UI-only concept into the cross-channel
 // registry; it caused web / wechat / telegram to list dead commands.
+//
+// The English here is what English users and the TUI see. Every command and verb
+// also needs its Chinese in channels/shared/i18n.ts — `cmd.<name>` /
+// `verb.<name>.<verb>` (test/command-i18n.test.ts checks).
 
 commandRegistry.registerDescriptor({ name: 'help',    slashName: '/help',    description: 'Show available commands',                type: 'server', source: 'builtin' })
 // Object commands declare their builtin verbs here so completion UIs (admin
@@ -71,6 +77,17 @@ commandRegistry.registerDescriptor({ name: 'skill',   slashName: '/skill',   des
   { name: 'create', desc: 'Create a new skill' },
   { name: 'update', desc: 'Modify an existing skill' },
 ] })
+
+/** A builtin with its description and verb descriptions in `lang`. Skills are
+ *  returned as is — their text is whatever SKILL.md says. */
+export function localizeDescriptor(d: CommandDescriptor, lang: Lang): CommandDescriptor {
+  if (lang === 'en' || d.source !== 'builtin') return d
+  return {
+    ...d,
+    description: t(`cmd.${d.name}`, lang),
+    ...(d.verbs ? { verbs: d.verbs.map((v) => ({ ...v, desc: t(`verb.${d.name}.${v.name}`, lang) })) } : {}),
+  }
+}
 
 /** Visible builtin names (no leading slash) for channel presentation, e.g.
  *  Slack's `/`→`!` rewrite. Hidden commands still dispatch but aren't listed. */

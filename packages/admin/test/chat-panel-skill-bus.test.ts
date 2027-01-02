@@ -7,7 +7,8 @@ import { createRoot, type Root } from 'react-dom/client'
  * changes (skill-bus bump — skill toggle / create / delete, extension
  * install, the server's `skills:changed` frame), not only on agent-bus bumps.
  * Before, disabling a skill left its command in the popup until a session /
- * agent switch.
+ * agent switch. A UI-language change refetches too: the server writes the
+ * builtin descriptions in that language.
  */
 
 vi.mock('@/shared/ws-client', () => ({
@@ -15,6 +16,7 @@ vi.mock('@/shared/ws-client', () => ({
 }))
 
 import { ChatPanel } from '../src/features/chat/chat-panel'
+import { AppI18nProvider, useI18n } from '../src/shared/i18n'
 import { useProjectStore } from '../src/shared/stores/project-store'
 import { bumpSkillBus, useSkillBus } from '../src/shared/skill-bus'
 import { api } from '../src/shared/api-client'
@@ -43,6 +45,19 @@ afterEach(() => {
 })
 
 describe('chat panel: skill bus → slash-command refetch', () => {
+  it('a language change re-runs the commands fetch', async () => {
+    vi.spyOn(api.agentConfigs, 'list').mockResolvedValue({ agents: [] } as never)
+    const commandsSpy = vi.spyOn(api.commands, 'list').mockResolvedValue({ commands: [] } as never)
+    let i18n!: ReturnType<typeof useI18n>
+    const Probe = () => { i18n = useI18n(); return null }
+
+    await act(async () => root.render(createElement(AppI18nProvider, null, createElement(Probe), createElement(ChatPanel))))
+    await act(async () => i18n.setLang('en'))
+    const before = commandsSpy.mock.calls.length
+    await act(async () => i18n.setLang('zh'))
+    expect(commandsSpy.mock.calls.length).toBe(before + 1)
+  })
+
   it('bumpSkillBus re-runs the commands fetch', async () => {
     vi.spyOn(api.agentConfigs, 'list').mockResolvedValue({ agents: [] } as never)
     const commandsSpy = vi.spyOn(api.commands, 'list').mockResolvedValue({ commands: [] } as never)

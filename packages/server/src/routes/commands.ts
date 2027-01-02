@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 import type { CommandRegistry } from '../commands/registry.js'
+import { localizeDescriptor } from '../commands/index.js'
+import { config } from '../config.js'
 import type { SessionManagerRegistry } from '../agents/session-manager-registry.js'
 
 export function createCommandRoutes(
@@ -7,6 +9,9 @@ export function createCommandRoutes(
   smRegistry?: SessionManagerRegistry,
 ) {
   const app = new Hono()
+  const builtins = () => registry.listDescriptors()
+    .filter((d) => d.source !== 'skill')
+    .map((d) => localizeDescriptor(d, config.language))
 
   app.get('/commands', async (c) => {
     const projectId = c.req.query('projectId')
@@ -19,8 +24,7 @@ export function createCommandRoutes(
     if (sessionId && projectId && smRegistry) {
       const sm = smRegistry.getOrCreate(projectId)
       const skills = await sm.listAvailableSkillCommands(sessionId)
-      const builtins = registry.listDescriptors().filter((d) => d.source !== 'skill')
-      return c.json({ commands: [...builtins, ...skills] })
+      return c.json({ commands: [...builtins(), ...skills] })
     }
 
     // Pre-session path: agentId + projectId — the admin chat UI hits this
@@ -30,15 +34,14 @@ export function createCommandRoutes(
     if (agentId && projectId && smRegistry) {
       const sm = smRegistry.getOrCreate(projectId)
       const skills = await sm.listAvailableSkillCommandsForAgent(agentId)
-      const builtins = registry.listDescriptors().filter((d) => d.source !== 'skill')
-      return c.json({ commands: [...builtins, ...skills] })
+      return c.json({ commands: [...builtins(), ...skills] })
     }
 
     // No session/agent context → we can't apply the per-agent whitelist /
     // access-level gate, so we must NOT list any skill commands (doing so
     // leaked full-access skills like /agent into a readonly user's palette).
     // Fall back to builtins only.
-    return c.json({ commands: registry.listDescriptors().filter((d) => d.source !== 'skill') })
+    return c.json({ commands: builtins() })
   })
 
   return app

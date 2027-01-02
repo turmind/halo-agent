@@ -3,6 +3,8 @@ import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MessageList } from '../src/shared/components/message-list'
 import { useChatStore } from '../src/features/chat/chat-store'
+import { registerChatHandlers } from '../src/shared/ws-handlers/chat-handlers'
+import type { WsClient } from '../src/shared/ws-client-types'
 import type { ChatMessage } from '../src/shared/types'
 
 /**
@@ -80,6 +82,22 @@ describe.each(STARTS)('compact notice spinner: %s', (_name, start) => {
   it('never spins in an archived block', () => {
     const v = mount()
     v.show([user('1'), start], true)
+    expect(v.spinning()).toBeNull()
+  })
+
+  it('keeps spinning under the "message queued" notice, stops on the closing one', () => {
+    const handlers = new Map<string, (data: Record<string, unknown>) => void>()
+    registerChatHandlers({ on: (type: string, h: (data: Record<string, unknown>) => void) => { handlers.set(type, h); return () => {} }, send: () => {} } as unknown as WsClient)
+    const store = useChatStore.getState()
+    store.addMessage(start)
+    store.addMessage(user('2'))
+    handlers.get('chat:queued')!({ message: '正在压缩上下文，消息已排队，压缩完成后处理。' })
+    const v = mount()
+    expect(useChatStore.getState().messages).toHaveLength(3)
+    v.show(useChatStore.getState().messages)
+    expect(v.spinning()).toBe(start.content)
+    store.addMessage(notice('e', '已自动压缩 12 条较早的消息'))
+    v.show(useChatStore.getState().messages)
     expect(v.spinning()).toBeNull()
   })
 

@@ -502,6 +502,7 @@ export function registerChatHandlers(wsClient: WsClient): () => void {
         role: 'system',
         content: msg.message ?? 'Message queued.',
         timestamp: Date.now(),
+        queuedNotice: true,
       })
     }),
   )

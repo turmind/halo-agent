@@ -23,7 +23,7 @@ import { isMainConversationMessage, type ChatMessage } from '@/shared/types'
 import { api } from '@/shared/api-client'
 import { cn, confirmAction } from '@/shared/utils'
 import { useStickToBottom } from '@/shared/stick-to-bottom'
-import { useT } from '@/shared/i18n'
+import { useI18n, useT } from '@/shared/i18n'
 
 interface AgentOption {
   id: string
@@ -40,7 +40,7 @@ function AgentSelector() {
   const [agents, setAgents] = useState<AgentOption[]>([])
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const t = useT()
+  const { t, lang } = useI18n()
   // Re-fetch when the agent list changes (enable/disable/create/delete in the
   // Agents tab calls bumpAgentBus). Without this the selector keeps a stale
   // snapshot: disable every agent then re-enable, and the dropdown never
@@ -78,12 +78,13 @@ function AgentSelector() {
   // Separate effect from the list fetch above: the agent list only varies
   // with path/busVersion, so session/agent switches must not refetch it.
   // The skill bus too: toggling / adding / removing a skill (or an extension
-  // shipping skills) changes which commands exist.
+  // shipping skills) changes which commands exist. And the language: the server
+  // writes the builtin descriptions in it.
   const skillBusVersion = useSkillBus((s) => s.version)
   useEffect(() => {
     if (!activeProject?.path) return
     refreshCommands(activeProject.path, sessionId ?? undefined, selectedAgentId ?? undefined).catch(() => {})
-  }, [activeProject?.path, sessionId, selectedAgentId, busVersion, skillBusVersion])
+  }, [activeProject?.path, sessionId, selectedAgentId, busVersion, skillBusVersion, lang])
 
   useEffect(() => {
     if (!open) return

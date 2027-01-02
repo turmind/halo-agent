@@ -12,7 +12,7 @@ import { notifySkillsChanged } from '../../ws/skills-changed.js'
 import { t, type Lang } from './i18n.js'
 import { sessionAccess } from './accounts.js'
 import { execSkillCommand, getCommandSkillInfo } from '../../commands/skill-command.js'
-import { commandRegistry } from '../../commands/index.js'
+import { commandRegistry, localizeDescriptor } from '../../commands/index.js'
 import { config } from '../../config.js'
 import { enqueueEvoRun } from '../../evolution/enqueue.js'
 import {
@@ -568,8 +568,8 @@ function formatGoalStatus(goalSessionId: string, s: import('../../agents/goal-mo
       noProgress: s.noProgress,
       decisions: s.delegatedCount,
     }),
-    `worker: ${s.workerSessionId}`,
-    `goal session: ${goalSessionId}`,
+    t('goal.status_worker', lang, { id: s.workerSessionId }),
+    t('goal.status_session', lang, { id: goalSessionId }),
   ]
   if (s.haltReason) lines.push(t('goal.status_halt', lang, { reason: s.haltReason }))
   return lines.join('\n')
@@ -1050,7 +1050,7 @@ export function execSkillList(ctx: CommandContext): CommandResult {
   skills.forEach((s, i) => {
     const scope = skillScopeTag(s, ctx.lang)
     const flags = [
-      s.disabled ? (ctx.lang === 'zh' ? '已禁用' : 'disabled') : '',
+      s.disabled ? (ctx.lang === 'zh' ? '已停用' : 'disabled') : '',
       s.overridden ? (ctx.lang === 'zh' ? '被覆盖' : 'overridden') : '',
     ].filter(Boolean).join(', ')
     const desc = s.description ? ` — ${s.description.slice(0, 40)}` : ''
@@ -1067,9 +1067,9 @@ export function execSkillDesc(ctx: CommandContext, arg: string): CommandResult {
   const lines = [
     `**${skill.name}** (${skill.id}) ${skillScopeTag(skill, ctx.lang)}`,
     skill.description ? `\n${skill.description}` : '',
-    skill.disabled ? `\n⚠ ${ctx.lang === 'zh' ? '此 skill 已在本 workspace 禁用' : 'Disabled in this workspace'}` : '',
-    skill.overridden && skill.scope === 'extension' ? `\n⚠ ${ctx.lang === 'zh' ? '被同名 workspace / 全局 skill 覆盖' : 'Overridden by a same-id workspace / global skill'}` : '',
-    skill.overridden && skill.scope !== 'extension' ? `\n⚠ ${ctx.lang === 'zh' ? '被同名 workspace skill 覆盖' : 'Overridden by a same-id workspace skill'}` : '',
+    skill.disabled ? `\n⚠ ${ctx.lang === 'zh' ? '此技能已在本工作区停用' : 'Disabled in this workspace'}` : '',
+    skill.overridden && skill.scope === 'extension' ? `\n⚠ ${ctx.lang === 'zh' ? '被同名的工作区 / 全局技能覆盖' : 'Overridden by a same-id workspace / global skill'}` : '',
+    skill.overridden && skill.scope !== 'extension' ? `\n⚠ ${ctx.lang === 'zh' ? '被同名的工作区技能覆盖' : 'Overridden by a same-id workspace skill'}` : '',
   ].filter(Boolean)
   return { text: lines.join('\n') }
 }
@@ -1155,7 +1155,8 @@ async function renderObjectHelp(ctx: CommandContext, command: string): Promise<C
   //   - builtin verbs (SUBCOMMAND_ROUTES): always listed (they don't depend on
   //     the skill being installed); desc is localized via i18n.
   //   - skill verbs (SKILL.md `verbs:`): listed only if the skill is available
-  //     to this agent (whitelisted, not disabled); desc stays English (SKILL.md).
+  //     to this agent (whitelisted, not disabled); desc is SKILL.md's, except
+  //     that verbs declared in commands/index.ts have a Chinese one.
   // Each then filtered by the user's access. This is why an agent WITHOUT the
   // `agent` skill still sees list/switch/desc/delete.
   const builtins = SUBCOMMAND_ROUTES[command] ?? {}
@@ -1174,9 +1175,12 @@ async function renderObjectHelp(ctx: CommandContext, command: string): Promise<C
   // Skill verbs (only those not shadowed by a builtin), if the skill is available.
   if (skillAvail) {
     const { verbs: skillVerbs } = await getCommandSkillInfo(command, ctx.workspacePath)
+    const descriptor = commandRegistry.listDescriptors().find((d) => d.slashName === command)
+    const declared = ctx.lang === 'zh' && descriptor ? localizeDescriptor(descriptor, ctx.lang).verbs : undefined
     for (const v of skillVerbs) {
       if (v.name in builtins) continue
-      if (canRun(v.name)) rows.push({ name: v.name, desc: v.desc ?? '' })
+      const desc = declared?.find((d) => d.name === v.name)?.desc ?? v.desc ?? ''
+      if (canRun(v.name)) rows.push({ name: v.name, desc })
     }
   }
 

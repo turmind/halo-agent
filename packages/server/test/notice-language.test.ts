@@ -80,7 +80,7 @@ const notices = () => systemEvents().map((e) => e.text)
 describe('notices follow general.language', () => {
   it.each([
     ['en', "⚠️ [Default] Output token limit reached — the response was cut off. Send a message to continue, or raise maxTokens in the agent's model settings."],
-    ['zh', '⚠️ [Default] 达到输出上限，回复被截断。发条消息可以继续，或在 agent 的模型设置里调大 maxTokens。'],
+    ['zh', '⚠️ [Default] 达到输出上限，回复被截断。发条消息可以继续，或在 Agent 的模型设置里调大 maxTokens。'],
   ] as const)('%s: output limit — turnError and the history are the same in both', async (lang, notice) => {
     setLang(lang)
     const agent = new ScriptedLoop([reply('half', 'max_tokens')])
@@ -116,7 +116,7 @@ describe('notices follow general.language', () => {
 
   it.each([
     ['en', '[System] Do NOT wrap up yet — 1 sub-agent(s) still running, 0 report(s) still queued.'],
-    ['zh', '[系统] 先别收尾：还有 1 个子 agent 在运行，0 份报告在排队。'],
+    ['zh', '[系统] 先别收尾：还有 1 个子 Agent 在运行，0 份报告在排队。'],
   ] as const)('%s: sub-agent status — the model always gets the English line', (lang, head) => {
     setLang(lang)
     const root = session('r', new ScriptedLoop([]))
