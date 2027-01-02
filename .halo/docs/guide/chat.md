@@ -100,6 +100,8 @@ Three ways to cut in while the agent is running:
 
 **⏹ — stop**: aborts the turn immediately and nothing runs afterwards. Messages queued while it ran aren't lost — they're kept in the conversation history and the agent sees them the next time you send something. Same as `/session stop`.
 
+System notices in the chat (retries, compaction, output limit, …) appear in the language set under Settings → General → `language`; this guide quotes the English ones.
+
 **Exception — compaction.** During a manual `/session compact`, Esc and ⏹ both cancel it — history is rolled back and you'll see `Compact cancelled`. An auto-compact (triggered mid-turn when context reaches `compressAt`) can't be cancelled: Esc or ⏹ during it only takes effect once the compact finishes, and then works as above.
 
 ## Token ring

@@ -686,7 +686,7 @@ All channel types (telegram, web, wechat, slack, feishu, wecom) share one table,
 | label | TEXT | User-chosen name |
 | enabled | INTEGER | 1 = active, 0 = disabled |
 | access_level | TEXT | `'full'`, `'workspace'`, or `'readonly'` (default `'readonly'`) |
-| language | TEXT | `'en'` or `'zh'` (default `'en'`) |
+| language | TEXT | `'en'` or `'zh'` (default `'en'`) — the channel's command replies and hints; notices inside a session follow `general.language` |
 | config | TEXT | JSON — channel-specific fields (see below) |
 | created_at / updated_at | INTEGER | Unix ms |
 
