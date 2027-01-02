@@ -6,9 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The admin UI is fully in Chinese and English. The file menu, source control, editor, previews, evolution, pickers, session lists and error lines that were still hard-coded English now follow Settings → General → `language`, and the existing Chinese wording was made consistent. The desktop splash, setup window, menus and native dialogs follow the system language. Monaco's own menus and server API errors remain in English.
+- System notices follow the same setting: retries, compaction, output limit, model refusals, sub-agent status, `@scope` warnings and the admin's compact / delete / queue replies. So do the slash-command descriptions in the admin; chat channels use the channel account's own language. WeChat QR login messages, previously Chinese only, are available in English. Existing chat history is not converted, and text sent to the model is unchanged.
+- New models: GLM-5.4, MiniMax M4, Kimi K3.2 Flash (Moonshot and Bedrock), Gemini 4 Helium, Doubao Seed 2.2 Turbo, Qwen4 35B A3B and MiMo v2.6 Pro UltraSpeed (pay-as-you-go endpoint only). The `anthropic` provider also lists Claude Opus 5.6, Sonnet 5.6, Fable 5.2 and Haiku 5.5; these four follow the official docs and were not tested live.
+- Effort levels for MiniMax M3.1 Flash (low to max) and Kimi K3 (low / high / max).
+- Image input for Hunyuan Hy4 and Hy4.1 Flash, Doubao Seed 2.0 (pro / lite / mini) and Gemini 3.8 Flash.
+
+### Changed
+
+- Qwen4 and Qwen3.8: the output limit goes from 16K to 64K tokens.
+- Bundled guides and references cover the above. Template v149.
+
+### Removed
+
+- Models their vendors have shut down: MiniMax M2.7 and M2.7 Highspeed, Kimi K2.7 Code, K2.7 Code Highspeed and K2.6, Hunyuan Hy4 preview, Doubao Seed 2.0 Code preview. Agents still set to one of these need another model.
+
 ### Fixed
 
-- DeepSeek: the maxTokens setting had no effect. Halo sent it as `max_completion_tokens`, which the API silently ignores, so its own defaults applied: 8K without thinking, 64K with, 128K at effort max. It is now sent as `max_tokens`, and the default for both DeepSeek models goes from 64K to 128K so that no mode gets less than before. Template v148.
+- DeepSeek: the maxTokens setting had no effect. Halo sent it as `max_completion_tokens`, which the API silently ignores, so its own defaults applied: 8K without thinking, 64K with, 128K at effort max. It is now sent as `max_tokens`, and the default for both DeepSeek models goes from 64K to 128K so that no mode gets less than before.
+- Kimi K3 models always ran at max effort, whatever level was selected. The selected level is now sent, so an agent saved with high now runs at high.
+- Gemini 4: effort xhigh was dropped and the model ran at high. It is now sent, so those agents think longer and use more tokens.
+- Hunyuan: images were never sent to the model, even for models listed as supporting them.
+- The "Compacting context…" line stops spinning when the compaction ends.
+- The notice after a failed conversation repair named a command that does not exist (`/new`); it now says `/session new`.
+- Evolution filter labels overlapped in English.
 
 ## [2.5.8] - 2027-01-01
 
