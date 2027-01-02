@@ -10,7 +10,7 @@ import { Lightbulb, RefreshCw, Sparkles } from 'lucide-react'
 import { api } from '@/shared/api-client'
 import { wsClient } from '@/shared/ws-client'
 import { cn, formatRelativeTime } from '@/shared/utils'
-import { useI18n, useT } from '@/shared/i18n'
+import { useI18n } from '@/shared/i18n'
 import { useInfiniteScroll } from '@/shared/use-infinite-scroll'
 import { useEvolutionStore } from './evolution-store'
 import { StatusBadge } from './status-badge'
@@ -35,7 +35,7 @@ const STATUS_FILTER_KEYS = [
 ] as const
 
 export function EvolutionSidebar() {
-  const t = useT()
+  const { t, lang } = useI18n()
   const filter = useEvolutionStore((s) => s.filter)
   const setFilter = useEvolutionStore((s) => s.setFilter)
   const selectedId = useEvolutionStore((s) => s.selectedId)
@@ -153,9 +153,10 @@ export function EvolutionSidebar() {
             onClick={() => setFilter(key)}
             className={cn(
               // Fixed pill width keeps the chip grid aligned regardless of
-              // label length — Chinese labels vary 2-3 chars, English 3-9,
-              // and a ragged grid felt sloppy.
-              'w-16 shrink-0 rounded px-2 py-0.5 text-xs text-center',
+              // label length — a ragged grid felt sloppy. Per language: the
+              // longest word has to fit (Chinese 2-3 chars, "Observation").
+              lang === 'zh' ? 'w-16' : 'w-24',
+              'shrink-0 rounded px-1 py-0.5 text-xs text-center',
               filter === key
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 : 'text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]',
