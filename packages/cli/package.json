@@ -1,6 +1,6 @@
 {
   "name": "@turmind/halo-cli",
-  "version": "2.5.8",
+  "version": "2.5.9",
   "license": "MIT",
   "type": "module",
   "bin": {
