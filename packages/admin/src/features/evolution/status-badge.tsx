@@ -1,13 +1,15 @@
 'use client'
 
 import { cn } from '@/shared/utils'
+import { useT } from '@/shared/i18n'
 
 /** Run-status pill shared by the Evolution sidebar list and detail pane. */
 export function StatusBadge({ status }: { status: string }) {
+  const t = useT()
   const cls = STATUS_COLORS[status] ?? 'bg-[var(--accent)] text-[var(--foreground)]'
   return (
     <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide', cls)}>
-      {status.replace('_', ' ')}
+      {t(`evolution.filter.${status}`)}
     </span>
   )
 }

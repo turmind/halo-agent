@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useT } from '@/shared/i18n'
 
 /**
  * Combobox: trigger shows the selected value; clicking opens a dropdown
@@ -23,6 +24,7 @@ export function Combobox({
   minWidth?: number
   className?: string
 }) {
+  const t = useT()
   const [triggerValue, setTriggerValue] = useState(value)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -109,13 +111,13 @@ export function Combobox({
                 }
                 else if (e.key === 'Escape') { setOpen(false) }
               }}
-              placeholder="Filter…"
+              placeholder={t('common.filter')}
               className="h-6 w-full rounded border border-[var(--border)] bg-[var(--background)] px-2 text-xs text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
             />
           </div>
           <div className="max-h-56 overflow-auto">
             {filtered.length === 0 ? (
-              <div className="px-2 py-2 text-xs text-[var(--muted-foreground)]">No matches</div>
+              <div className="px-2 py-2 text-xs text-[var(--muted-foreground)]">{t('common.noMatches')}</div>
             ) : filtered.map((p, i) => (
               <div
                 key={p.id}

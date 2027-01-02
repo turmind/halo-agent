@@ -170,12 +170,12 @@ describe('<ExtensionActivityPanel> / <ExtensionActivityIcon>', () => {
     deliver(window, { haloExt: 1, type: 'ready', protocol: 1 })          // not our iframe
     deliver(win, { type: 'ready', protocol: 1 })                         // no haloExt marker
     expect(posted).not.toHaveBeenCalled()
-    expect(container.textContent).toContain('Loading...')
+    expect(container.textContent).toContain('common.loading')
 
     deliver(win, { haloExt: 1, type: 'ready', protocol: 1 })
     expect(posted).toHaveBeenCalledTimes(1)
     expect(posted.mock.calls[0][0]).toMatchObject({ type: 'init', view: 'activity', capabilities: ['media'], lang: 'en' })
-    expect(container.textContent).not.toContain('Loading...')
+    expect(container.textContent).not.toContain('common.loading')
 
     deliver(win, { haloExt: 1, type: 'error', message: 'world failed' })
     expect(container.textContent).toContain('world failed')

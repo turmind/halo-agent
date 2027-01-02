@@ -41,7 +41,8 @@ function hubWebUrl(raw: string | null | undefined): string | null {
 const EXTENSION_MAX_BYTES = 100 * 1024 * 1024
 
 function PreviewFallback() {
-  return <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">Loading preview...</div>
+  const t = useT()
+  return <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">{t('editor.loadingPreview')}</div>
 }
 
 export function FilePreview(props: PreviewProps) {
@@ -62,6 +63,7 @@ function Dispatch({ candidates, useEditorStore, ...props }: PreviewProps & {
   candidates: Resolved[]
   useEditorStore: ReturnType<typeof useScopedEditorStore>
 }) {
+  const t = useT()
   // "Open with" override — this tab only, never persisted (§5.3). Looked up
   // by key in the live candidates so an upgraded extension's fresh `info` is
   // what renders, not the object captured at pick time.
@@ -90,7 +92,7 @@ function Dispatch({ candidates, useEditorStore, ...props }: PreviewProps & {
   if (stale) setShown(current)
 
   const pick = async (r: Resolved) => {
-    if (isModified && !(await confirmAction(`"${props.name}" has unsaved changes. Discard them and switch viewer?`))) return
+    if (isModified && !(await confirmAction(t('editor.confirmSwitchViewer', { name: props.name })))) return
     if (r.kind === 'text') { props.onOpenAsText?.(); return }
     setOverride(r)
   }
@@ -132,6 +134,7 @@ function Dispatch({ candidates, useEditorStore, ...props }: PreviewProps & {
  *  the server refuses to serve the content (413, >10MB), or when an extension
  *  preview would have to buffer more than `EXTENSION_MAX_BYTES` in memory. */
 function TooLargePreview({ name, size, downloadUrl, maxLabel = '10MB' }: PreviewProps & { maxLabel?: string }) {
+  const t = useT()
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 bg-[var(--background)] p-8">
       <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--secondary)]">
@@ -139,14 +142,14 @@ function TooLargePreview({ name, size, downloadUrl, maxLabel = '10MB' }: Preview
       </div>
       <p className="text-sm font-medium text-[var(--foreground)]">{name}</p>
       <p className="text-xs text-[var(--muted-foreground)]">
-        {size != null ? `${formatFileSize(size)} · ` : ''}File is too large to preview (max {maxLabel})
+        {size != null ? `${formatFileSize(size)} · ` : ''}{t('editor.tooLarge', { max: maxLabel })}
       </p>
       <a
         href={downloadUrl}
         download
         className="inline-flex items-center gap-1.5 rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] transition-colors hover:opacity-90"
       >
-        Download
+        {t('editor.download')}
       </a>
     </div>
   )

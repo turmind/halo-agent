@@ -161,7 +161,7 @@ describe('assistant tool-call rendering across persisted formats', () => {
     ])
     const rows = [...container.querySelectorAll('.px-3.py-2 > *')]
     expect(rows).toHaveLength(2)
-    expect(rows[1].textContent).toContain('Thinking...')
+    expect(rows[1].textContent).toContain('chat.thinking')
   })
 })
 
@@ -286,6 +286,6 @@ describe('streamed thinking renders as the live panel in both view modes', () =>
   it('an empty streaming placeholder still shows the bare spinner', () => {
     const c = render([prompt, live([])], true)
     expect(panel(c)).toBeNull()
-    expect(c.textContent).toContain('Thinking...')
+    expect(c.textContent).toContain('chat.thinking')
   })
 })

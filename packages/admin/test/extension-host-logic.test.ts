@@ -192,7 +192,7 @@ describe('PUT outcome', () => {
     expect(step.state.dirty).toBe(true)
     const post = step.effects[0]
     expect(post.type === 'post' && post.frame.type === 'save-error' && post.frame.reason).toBe('io')
-    expect(step.effects[1]).toEqual({ type: 'error', message: 'Save failed: disk full' })
+    expect(step.effects[1]).toEqual({ type: 'error', message: 'disk full', key: 'editor.extension.saveFailed' })
   })
 })
 

@@ -4,6 +4,7 @@ import { DiffEditor } from '@monaco-editor/react'
 import './monaco-loader'
 import { getLanguageFromPath } from '@/shared/utils'
 import { useTheme, monacoThemeFor, defineMonacoThemes } from '@/shared/theme'
+import { useT } from '@/shared/i18n'
 
 interface DiffViewerProps {
   original: string
@@ -14,6 +15,7 @@ interface DiffViewerProps {
 export function DiffViewer({ original, modified, path }: DiffViewerProps) {
   const language = getLanguageFromPath(path)
   const { theme } = useTheme()
+  const t = useT()
 
   return (
     <DiffEditor
@@ -41,7 +43,7 @@ export function DiffViewer({ original, modified, path }: DiffViewerProps) {
       }}
       loading={
         <div className="flex h-full items-center justify-center bg-[var(--background)]">
-          <span className="text-sm text-[var(--muted-foreground)]">Loading diff...</span>
+          <span className="text-sm text-[var(--muted-foreground)]">{t('sc.loadingDiff')}</span>
         </div>
       }
     />

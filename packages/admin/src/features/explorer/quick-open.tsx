@@ -6,6 +6,7 @@ import { useProjectStore } from '@/shared/stores/project-store'
 import { File, FileCode, FileJson, FileText } from 'lucide-react'
 import { useHostWindow } from '@/shared/host-window'
 import { cn } from '@/shared/utils'
+import { useT } from '@/shared/i18n'
 
 interface QuickOpenProps {
   onSelect: (path: string) => void
@@ -23,6 +24,7 @@ function getIcon(name: string) {
 }
 
 export function QuickOpen({ onSelect, onClose }: QuickOpenProps) {
+  const t = useT()
   const projectId = useProjectStore((s) => s.activeProject?.id ?? null)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -120,13 +122,13 @@ export function QuickOpen({ onSelect, onClose }: QuickOpenProps) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search files by name..."
+          placeholder={t('explorer.quickOpen.placeholder')}
           className="w-full rounded-t-md border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] outline-none"
         />
         <div ref={listRef} className="max-h-[40vh] overflow-y-auto rounded-b-md border border-t-0 border-[var(--border)] bg-[var(--card)]">
           {matches.length === 0 ? (
             <div className="px-4 py-6 text-center text-xs text-[var(--muted-foreground)]">
-              {loading ? 'Searching...' : 'No files found'}
+              {t(loading ? 'explorer.quickOpen.searching' : 'explorer.quickOpen.none')}
             </div>
           ) : (
             matches.map((file, i) => {

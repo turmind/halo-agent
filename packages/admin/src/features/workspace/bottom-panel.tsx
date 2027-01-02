@@ -217,7 +217,7 @@ export function BottomPanel({ floating = false, dragHandleRef }: BottomPanelProp
         <button
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => setBottomMaximized(!bottomMaximized)}
-          title={bottomMaximized ? 'Restore panel' : 'Maximize panel'}
+          title={t(bottomMaximized ? 'bottom.restore' : 'bottom.maximize')}
           className="rounded p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
         >
           {bottomMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -225,7 +225,7 @@ export function BottomPanel({ floating = false, dragHandleRef }: BottomPanelProp
         <button
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => setBottomFloating(!floating)}
-          title={floating ? 'Dock back' : 'Float panel'}
+          title={t(floating ? 'bottom.dock' : 'bottom.float')}
           className="rounded p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
         >
           {floating ? <X className="h-3.5 w-3.5" /> : <PictureInPicture2 className="h-3.5 w-3.5" />}

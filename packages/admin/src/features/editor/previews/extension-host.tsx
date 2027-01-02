@@ -241,7 +241,7 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
             const buffer = await res.arrayBuffer()
             run(onLoaded(stateRef.current, buffer, stat?.modifiedAt ?? null))
           } catch (err) {
-            setMessage(`Failed to load file: ${err instanceof Error ? err.message : String(err)}`)
+            setMessage(t('editor.extension.loadFailed', { message: err instanceof Error ? err.message : String(err) }))
           }
         })()
         return
@@ -259,16 +259,16 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
         else useEditorStore.getState().clearModified(path)
         return
       case 'error':
-        setMessage(eff.message)
+        setMessage(eff.key ? t(eff.key, { message: eff.message }) : eff.message)
         return
       case 'confirm-conflict':
         void (async () => {
           // confirmAction is yes/no, so the three-way choice is two questions:
           // overwrite? — if not, discard? — otherwise cancel (keep editing).
-          const fileName = path.split('/').pop()
-          const overwrite = await confirmAction(`"${fileName}" changed on disk since you opened it. Overwrite the disk version with your changes?`)
+          const fileName = path.split('/').pop() ?? ''
+          const overwrite = await confirmAction(t('editor.extension.confirmOverwrite', { name: fileName }))
           const choice = overwrite ? 'overwrite'
-            : (await confirmAction(`Discard your changes and reload "${fileName}" from disk? (Cancel keeps your unsaved changes.)`)) ? 'discard' : 'cancel'
+            : (await confirmAction(t('editor.extension.confirmDiscard', { name: fileName }))) ? 'discard' : 'cancel'
           run(onConflictChoice(stateRef.current, choice, eff.buffer, eff.diskMtime))
         })()
         return
@@ -453,9 +453,9 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
     clearSaveTimer()
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null
-      if (stateRef.current.dirty && !stateRef.current.saving) hostWin.alert(`Extension "${info.name}" did not respond to the save request.`)
+      if (stateRef.current.dirty && !stateRef.current.saving) hostWin.alert(t('editor.extension.saveNoReply', { name: info.name }))
     }, SAVE_TIMEOUT_MS)
-  }, [run, info.name])
+  }, [run, info.name, t])
 
   // editor-panel's Ctrl+S and its file:changed handler reach us through this registry.
   useEffect(() => registerExtensionHost(projectId, path, {
@@ -493,7 +493,7 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
   }, [useEditorStore, path])
 
   const reload = async () => {
-    if (stateRef.current.dirty && !(await confirmAction(`"${name}" has unsaved changes. Discard them and reload?`))) return
+    if (stateRef.current.dirty && !(await confirmAction(t('editor.extension.confirmReload', { name })))) return
     remount()
   }
 
@@ -679,7 +679,7 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
             )}
             {phase !== 'ready' && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[var(--background)]/80 text-sm text-[var(--muted-foreground)]">
-                Loading preview...
+                {t('editor.loadingPreview')}
               </div>
             )}
           </div>
@@ -737,11 +737,12 @@ export function ExtensionHostPreview({ info, gone, name, path, projectId, viewUr
 }
 
 export function Banner({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
+  const { t } = useI18n()
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs text-[var(--foreground)]">
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {onClose && (
-        <button onClick={onClose} className="shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]" aria-label="Dismiss">×</button>
+        <button onClick={onClose} className="shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]" aria-label={t('settings.restartNotice.dismiss')}>×</button>
       )}
     </div>
   )

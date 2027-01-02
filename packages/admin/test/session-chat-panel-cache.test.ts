@@ -52,7 +52,7 @@ const fileChanged = (id: string) => act(async () => {
 })
 
 async function select(id: string): Promise<void> {
-  const btn = [...sidebarBox.querySelectorAll<HTMLButtonElement>('button[title^="Click to preview"]')]
+  const btn = [...sidebarBox.querySelectorAll<HTMLButtonElement>('button[title="sessions.previewHint"]')]
     .find((b) => b.textContent?.includes(`Title ${id}`))!
   act(() => btn.click())
   await flush()
@@ -113,7 +113,7 @@ describe('Sessions tab — switching sessions', () => {
     await select('B')
     await fileChanged('A')
     expect(gets).toEqual(['A', 'B'])
-    const btn = [...sidebarBox.querySelectorAll<HTMLButtonElement>('button[title^="Click to preview"]')]
+    const btn = [...sidebarBox.querySelectorAll<HTMLButtonElement>('button[title="sessions.previewHint"]')]
       .find((b) => b.textContent?.includes('Title A'))!
     act(() => btn.click())
     expect(text()).toContain('A version 1') // the kept copy, before the GET lands

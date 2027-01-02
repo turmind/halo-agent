@@ -349,7 +349,7 @@ const webCamera: WebCamera = {
     try {
       return (await navigator.mediaDevices.enumerateDevices())
         .filter((d) => d.kind === 'videoinput')
-        .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }))
+        .map((d) => ({ deviceId: d.deviceId, label: d.label }))
     } catch {
       return []
     }

@@ -257,11 +257,11 @@ export function useChat() {
       useChatStore.getState().addMessage({
         id: generateId(),
         role: 'system',
-        content: `Executing ${cmd.name}${args.trim() ? ` ${args.trim()}` : ''}...`,
+        content: t('chat.executing', { command: `${cmd.name}${args.trim() ? ` ${args.trim()}` : ''}` }),
         timestamp: Date.now(),
       })
     },
-    [activeProject, sessionId],
+    [activeProject, sessionId, t],
   )
 
   return { messages, sendMessage, isStreaming, sessionId, deleteSession, stopGeneration, interruptGeneration, pendingMessages, removePendingMessage, handleCommand }

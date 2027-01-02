@@ -13,10 +13,12 @@ export interface SlashCommand {
   verbs?: Array<{ name: string; desc?: string }>
 }
 
+/** `description` is an i18n key here (the palette runs it through `t`); the
+ *  server's own list carries plain text, which `t` returns as is. */
 const CLIENT_FALLBACK: SlashCommand[] = [
-  { name: '/session', description: 'Manage sessions (new/list/switch/stop/interrupt/compact/context)', type: 'server', argHint: '<verb>' },
-  { name: '/clear', description: 'Clear chat (alias for /session new)', type: 'client' },
-  { name: '/help', description: 'Show available commands', type: 'client' },
+  { name: '/session', description: 'chat.cmd.session', type: 'server', argHint: '<verb>' },
+  { name: '/clear', description: 'chat.cmd.clear', type: 'client' },
+  { name: '/help', description: 'chat.cmd.help', type: 'client' },
 ]
 
 let serverCommands: SlashCommand[] = []

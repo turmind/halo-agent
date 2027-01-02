@@ -116,33 +116,33 @@ export function FileContextMenu({ x, y, path, name, isDir, selectedCount, onActi
   const showOpenDefault = !isDir && !!bridge?.open
   const items: Array<{ icon: typeof Download; label: string; type: ContextMenuAction['type']; danger?: boolean; separatorAfter?: boolean }> = isRoot
     ? [
-        { icon: FilePlus, label: 'New File...', type: 'new-file' },
-        { icon: FolderPlus, label: 'New Folder...', type: 'new-folder' },
-        { icon: Terminal, label: 'Open in Integrated Terminal', type: 'open-terminal' },
-        ...(showReveal ? [{ icon: FolderSearch, label: 'Reveal in File Manager', type: 'reveal-in-file-manager' as const }] : []),
-        { icon: Download, label: 'Download', type: 'download' },
+        { icon: FilePlus, label: t('explorer.menu.newFile'), type: 'new-file' },
+        { icon: FolderPlus, label: t('explorer.menu.newFolder'), type: 'new-folder' },
+        { icon: Terminal, label: t('explorer.menu.openTerminal'), type: 'open-terminal' },
+        ...(showReveal ? [{ icon: FolderSearch, label: t('explorer.menu.reveal'), type: 'reveal-in-file-manager' as const }] : []),
+        { icon: Download, label: t('editor.download'), type: 'download' },
       ]
     : [
-        { icon: FilePlus, label: 'New File...', type: 'new-file', separatorAfter: false },
-        { icon: FolderPlus, label: 'New Folder...', type: 'new-folder', separatorAfter: false },
-        { icon: Terminal, label: 'Open in Integrated Terminal', type: 'open-terminal', separatorAfter: !showReveal },
-        ...(showReveal ? [{ icon: FolderSearch, label: 'Reveal in File Manager', type: 'reveal-in-file-manager' as const, separatorAfter: !showOpenDefault }] : []),
-        ...(showOpenDefault ? [{ icon: ExternalLink, label: 'Open with Default App', type: 'open-with-default-app' as const, separatorAfter: true }] : []),
+        { icon: FilePlus, label: t('explorer.menu.newFile'), type: 'new-file', separatorAfter: false },
+        { icon: FolderPlus, label: t('explorer.menu.newFolder'), type: 'new-folder', separatorAfter: false },
+        { icon: Terminal, label: t('explorer.menu.openTerminal'), type: 'open-terminal', separatorAfter: !showReveal },
+        ...(showReveal ? [{ icon: FolderSearch, label: t('explorer.menu.reveal'), type: 'reveal-in-file-manager' as const, separatorAfter: !showOpenDefault }] : []),
+        ...(showOpenDefault ? [{ icon: ExternalLink, label: t('explorer.menu.openDefault'), type: 'open-with-default-app' as const, separatorAfter: true }] : []),
         ...(!isDir
           ? [
-              { icon: SplitSquareHorizontal, label: 'Open to the Side', type: 'open-to-side' as const, separatorAfter: false },
-              { icon: Download, label: 'Download', type: 'download' as const },
+              { icon: SplitSquareHorizontal, label: t('explorer.menu.openToSide'), type: 'open-to-side' as const, separatorAfter: false },
+              { icon: Download, label: t('editor.download'), type: 'download' as const },
             ]
           // A bundle directory opens like a file, so it can open to the side too.
           // Every folder downloads as a zip (estimate + confirm first).
           : [
-              ...(isBundleName(name) ? [{ icon: SplitSquareHorizontal, label: 'Open to the Side', type: 'open-to-side' as const }] : []),
-              { icon: Download, label: 'Download', type: 'download' as const },
+              ...(isBundleName(name) ? [{ icon: SplitSquareHorizontal, label: t('explorer.menu.openToSide'), type: 'open-to-side' as const }] : []),
+              { icon: Download, label: t('editor.download'), type: 'download' as const },
             ]),
-        { icon: Pencil, label: 'Rename', type: 'rename' },
-        { icon: Trash2, label: 'Delete', type: 'delete', danger: true, separatorAfter: isDir },
+        { icon: Pencil, label: t('explorer.menu.rename'), type: 'rename' },
+        { icon: Trash2, label: t('explorer.menu.delete'), type: 'delete', danger: true, separatorAfter: isDir },
         ...(isDir
-          ? [{ icon: FolderOpen, label: 'Open as Workspace', type: 'open-as-workspace' as const }]
+          ? [{ icon: FolderOpen, label: t('explorer.menu.openAsWorkspace'), type: 'open-as-workspace' as const }]
           : []),
       ]
 

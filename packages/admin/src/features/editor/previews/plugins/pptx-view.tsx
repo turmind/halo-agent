@@ -136,13 +136,13 @@ export function PptxPreview(props: PreviewProps) {
         // whole content-types loop) and can resolve having parsed 0 slides —
         // leaving a bare black wrapper. Surface that as a real error instead.
         if (el.querySelectorAll('.pptx-preview-slide-wrapper').length === 0) {
-          setError('Failed to render presentation (no slides could be parsed)')
+          setError(t('editor.pptx.noSlides'))
           return
         }
         setLoading(false)
       } catch (err) {
         if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return
-        setError(err instanceof Error ? err.message : 'Failed to load presentation')
+        setError(err instanceof Error ? err.message : t('editor.pptx.loadFailed'))
       }
     }
     load()
@@ -175,7 +175,7 @@ export function PptxPreview(props: PreviewProps) {
       if (resizeTimer) clearTimeout(resizeTimer)
       try { previewer?.destroy() } catch { /* ignore */ }
     }
-  }, [viewUrl])
+  }, [viewUrl, t])
 
   // Sidebar only exists when the deck has at least one non-empty note.
   const hasNotes = !!notes?.texts.some((n) => n.trim())

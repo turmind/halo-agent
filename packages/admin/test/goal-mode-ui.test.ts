@@ -75,12 +75,12 @@ describe('goal presentation is hidden without deleting history', () => {
       : createElement(SessionSidebar, {
         ...common, onNew: vi.fn(), onLoadMore: vi.fn(), hasMore: false, loadingMore: false,
       }))
-    expect(container.querySelector('[title="Goal-bound worker session"]')).toBeNull()
+    expect(container.querySelector('[title="goal.workerBadge"]')).toBeNull()
     expect(container.textContent).toContain('🎯 Goal history')
     enable(true)
-    expect(container.querySelectorAll('[title="Goal-bound worker session"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[title="goal.workerBadge"]')).toHaveLength(1)
     enable(false)
-    expect(container.querySelector('[title="Goal-bound worker session"]')).toBeNull()
+    expect(container.querySelector('[title="goal.workerBadge"]')).toBeNull()
     // Dropdown rows hold the title in a <p>; sidebar rows are vertical tabs
     // (with no current session, the selected one on top is the draft row).
     act(() => container.querySelector<HTMLElement>(surface === 'dropdown' ? 'p' : '[aria-selected="false"]')!.click())
@@ -102,12 +102,12 @@ describe('goal presentation is hidden without deleting history', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(350) })
     expect(container.textContent).toContain('Historical child')
     expect(container.textContent).toContain('🎯 Goal history')
-    expect(container.querySelector('[title="Goal-bound worker session"]')).toBeNull()
+    expect(container.querySelector('[title="goal.workerBadge"]')).toBeNull()
     enable(true)
-    expect(container.querySelectorAll('[title="Goal-bound worker session"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[title="goal.workerBadge"]')).toHaveLength(1)
     enable(false)
     expect(container.textContent).toContain('Historical child')
-    expect(container.querySelector('[title="Goal-bound worker session"]')).toBeNull()
+    expect(container.querySelector('[title="goal.workerBadge"]')).toBeNull()
   })
 
   it('removes the goal-only composer lock while off and restores it when enabled', async () => {

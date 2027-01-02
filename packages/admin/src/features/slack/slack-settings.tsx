@@ -21,6 +21,7 @@ interface SlackAccount {
 }
 
 export function SlackSettings() {
+  const t = useT()
   const { accounts, loading, reload } = useChannelAccounts<SlackAccount>('slack', api.slack.listAccounts)
   const [adding, setAdding] = useState(false)
 
@@ -38,7 +39,7 @@ export function SlackSettings() {
           account={a}
           title={a.label || a.teamId}
           deleteName={a.teamId}
-          detail={<>team:{a.teamId} bot:{a.botUserId} → {a.workspacePath}</>}
+          detail={<>{t('slack.detail', { team: a.teamId, bot: a.botUserId })} → {a.workspacePath}</>}
           workspaceMissing={a.workspaceMissing}
           save={(d) => api.slack.updateAccount(a.accountId, d)}
           setEnabled={(enabled) => api.slack.updateAccount(a.accountId, { enabled })}

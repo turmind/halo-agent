@@ -55,26 +55,33 @@
         <circle cx="512" cy="512" r="62" fill="url(#core_su)"/>
       </g>
     </svg>
-    Welcome to Halo
+    <span data-zh="欢迎使用 Halo">Welcome to Halo</span>
   </h1>
-  <p class="lead">Set an admin password to protect your workspace. You'll use it to sign in to the Halo UI.</p>
+  <p class="lead" data-zh="设置一个管理员密码来保护你的工作区，登录 Halo 界面时要用到。">Set an admin password to protect your workspace. You'll use it to sign in to the Halo UI.</p>
 
-  <label for="pw1">Password</label>
-  <input id="pw1" type="password" autocomplete="new-password" placeholder="At least 4 characters">
+  <label for="pw1" data-zh="密码">Password</label>
+  <input id="pw1" type="password" autocomplete="new-password" placeholder="At least 4 characters" data-zh-placeholder="至少 4 个字符">
 
-  <label for="pw2">Confirm password</label>
-  <input id="pw2" type="password" autocomplete="new-password" placeholder="Type the password again">
+  <label for="pw2" data-zh="确认密码">Confirm password</label>
+  <input id="pw2" type="password" autocomplete="new-password" placeholder="Type the password again" data-zh-placeholder="再输入一次密码">
 
   <div class="err" id="err"></div>
 
   <div class="actions">
-    <button class="primary" id="submit">Continue</button>
+    <button class="primary" id="submit" data-zh="继续">Continue</button>
   </div>
 
-  <p class="hint">You can change the password later by running <code>halo setup</code> from a terminal.</p>
+  <p class="hint" data-zh="以后可以在终端运行 halo setup 来修改密码。">You can change the password later by running <code>halo setup</code> from a terminal.</p>
 
   <script>
     const { ipcRenderer } = require('electron')
+    const zh = navigator.language.startsWith('zh')
+    if (zh) {
+      document.documentElement.lang = 'zh-CN'
+      document.title = 'Halo — 初始设置'
+      for (const el of document.querySelectorAll('[data-zh]')) el.textContent = el.dataset.zh
+      for (const el of document.querySelectorAll('[data-zh-placeholder]')) el.placeholder = el.dataset.zhPlaceholder
+    }
     const pw1 = document.getElementById('pw1')
     const pw2 = document.getElementById('pw2')
     const err = document.getElementById('err')
@@ -87,16 +94,16 @@
     async function submit() {
       show('')
       const a = pw1.value, b = pw2.value
-      if (!a || a.length < 4) return show('Password must be at least 4 characters.')
-      if (a !== b) return show("Passwords don't match.")
+      if (!a || a.length < 4) return show(zh ? '密码至少要 4 个字符。' : 'Password must be at least 4 characters.')
+      if (a !== b) return show(zh ? '两次输入的密码不一致。' : "Passwords don't match.")
       btn.disabled = true
-      btn.textContent = 'Saving…'
+      btn.textContent = zh ? '保存中…' : 'Saving…'
       try {
         await ipcRenderer.invoke('halo:set-password', a)
         // main.cjs will close this window and proceed to start the server
       } catch (e) {
         btn.disabled = false
-        btn.textContent = 'Continue'
+        btn.textContent = zh ? '继续' : 'Continue'
         show(String(e && e.message || e))
       }
     }

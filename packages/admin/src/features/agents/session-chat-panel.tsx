@@ -16,7 +16,7 @@ import type { ChatMessage } from '@/shared/types'
 import { MessageList } from '@/shared/components/message-list'
 import { reconcileMessages } from '@/shared/reconcile-messages'
 import { timeAgo } from '@/shared/components/session-list-dropdown'
-import { useT } from '@/shared/i18n'
+import { useI18n } from '@/shared/i18n'
 import { Bot, Bug, FileText, ListFilter, Loader2, X, Copy, Check } from 'lucide-react'
 import { cn } from '@/shared/utils'
 import { useStickToBottom } from '@/shared/stick-to-bottom'
@@ -28,7 +28,7 @@ const noSubscribe = () => () => {}
 /** `visible`: the Sessions tab is on screen. The panel stays mounted once
  *  opened (workspace-layout); while hidden it only marks copies stale. */
 export function SessionChatPanel({ visible }: { visible: boolean }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const selectedSessionId = useSessionViewStore((s) => s.selectedSessionId)
   const selectedSession = useSessionViewStore((s) => s.selectedSession)
   const loadedMessages = useSessionViewStore((s) => s.loadedMessages)
@@ -345,39 +345,39 @@ export function SessionChatPanel({ visible }: { visible: boolean }) {
             )}
             <span
               className="truncate text-xs font-medium text-[var(--foreground)]"
-              title={selectedSession?.title || 'Untitled'}
+              title={selectedSession?.title || t('chat.tabs.untitled')}
             >
-              {selectedSession?.title || 'Untitled'}
+              {selectedSession?.title || t('chat.tabs.untitled')}
             </span>
             <span className="shrink-0 text-[10px] text-[var(--muted-foreground)]">({messages.length})</span>
             {isLive && (
-              <span className="shrink-0 rounded bg-blue-900/50 px-1.5 py-0.5 text-[8px] text-blue-400">live</span>
+              <span className="shrink-0 rounded bg-blue-900/50 px-1.5 py-0.5 text-[8px] text-blue-400">{t('sessions.live')}</span>
             )}
             {selectedSession?.parentSessionId && (
-              <span className="shrink-0 rounded bg-[var(--secondary)] px-1 py-0.5 text-[8px] text-[var(--muted-foreground)]" title="Sub-session">sub</span>
+              <span className="shrink-0 rounded bg-[var(--secondary)] px-1 py-0.5 text-[8px] text-[var(--muted-foreground)]" title={t('sessions.sub')}>{t('sessions.subShort')}</span>
             )}
             {selectedSession?.stoppedAt && (
-              <span className="shrink-0 rounded bg-[var(--secondary)] px-1 py-0.5 text-[8px] text-[var(--muted-foreground)]">stopped</span>
+              <span className="shrink-0 rounded bg-[var(--secondary)] px-1 py-0.5 text-[8px] text-[var(--muted-foreground)]">{t('sessions.stoppedBadge')}</span>
             )}
             {selectedSession?.archivedAt && (
               <span
                 className="shrink-0 rounded bg-amber-900/50 px-1 py-0.5 text-[8px] text-amber-400"
-                title={`Archived: ${new Date(selectedSession.archivedAt).toLocaleString()}`}
+                title={t('sessions.archivedAt', { time: new Date(selectedSession.archivedAt).toLocaleString(bcp) })}
               >
-                archived
+                {t('sessions.archivedBadge')}
               </span>
             )}
             {selectedSession?.createdAt && (
               <span
                 className="shrink-0 text-[10px] text-[var(--muted-foreground)]"
-                title={`Created: ${new Date(selectedSession.createdAt).toLocaleString()}`}
+                title={t('sessions.createdAt', { time: new Date(selectedSession.createdAt).toLocaleString(bcp) })}
               >
-                {timeAgo(selectedSession.createdAt)}
+                {timeAgo(selectedSession.createdAt, t, bcp)}
               </span>
             )}
             <button
               onClick={copySessionId}
-              title={`Session ID: ${selectedSessionId}`}
+              title={t('sessions.id', { id: selectedSessionId })}
               className="shrink-0 flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-mono text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] transition-colors"
             >
               {copied ? <Check className="h-2.5 w-2.5 text-green-400" /> : <Copy className="h-2.5 w-2.5" />}
@@ -387,7 +387,7 @@ export function SessionChatPanel({ visible }: { visible: boolean }) {
         ) : (
           <>
             <Bot className="h-4 w-4 text-[var(--muted-foreground)]" />
-            <span className="text-sm font-medium text-[var(--foreground)]">Session Viewer</span>
+            <span className="text-sm font-medium text-[var(--foreground)]">{t('sessions.viewer')}</span>
           </>
         )}
         {selectedSessionId && (
@@ -401,10 +401,10 @@ export function SessionChatPanel({ visible }: { visible: boolean }) {
                     ? 'bg-purple-900/50 text-purple-400'
                     : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]',
                 )}
-                title="View system prompt"
+                title={t('sessions.viewPrompt')}
               >
                 <FileText className="h-3 w-3" />
-                Prompt
+                {t('sessions.prompt')}
               </button>
             )}
             <button
@@ -415,15 +415,15 @@ export function SessionChatPanel({ visible }: { visible: boolean }) {
                   ? 'bg-amber-900/50 text-amber-400'
                   : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]',
               )}
-              title="Debug mode: show all messages including sub-agent tool calls"
+              title={t('sessions.debugHint')}
             >
               <Bug className="h-3 w-3" />
-              Debug
+              {t('sessions.debug')}
             </button>
           </div>
         )}
         {isStreaming && (
-          <span className="rounded bg-blue-900/50 px-1.5 py-0.5 text-[9px] text-blue-400 animate-pulse">streaming</span>
+          <span className="rounded bg-blue-900/50 px-1.5 py-0.5 text-[9px] text-blue-400 animate-pulse">{t('sessions.streaming')}</span>
         )}
       </div>
 
@@ -431,8 +431,8 @@ export function SessionChatPanel({ visible }: { visible: boolean }) {
         {showPrompt && systemPrompt && (
           <div className="sticky top-2 right-2 z-10 float-right ml-2 mb-2 mr-2 w-[min(520px,80%)] rounded-md border border-purple-900/60 bg-[var(--background)] shadow-lg">
             <div className="flex items-center justify-between border-b border-purple-900/50 bg-purple-950/40 px-3 py-1.5 rounded-t-md">
-              <span className="text-[10px] font-semibold text-purple-400">System Prompt</span>
-              <button onClick={() => setShowPrompt(false)} title="Close" className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
+              <span className="text-[10px] font-semibold text-purple-400">{t('agent.systemPrompt')}</span>
+              <button onClick={() => setShowPrompt(false)} title={t('common.close')} className="rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
                 <X className="h-3 w-3" />
               </button>
             </div>
@@ -441,19 +441,19 @@ export function SessionChatPanel({ visible }: { visible: boolean }) {
         )}
         {loading ? (
           <div className="flex items-center justify-center py-8 text-xs text-[var(--muted-foreground)]">
-            <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> Loading session...
+            <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> {t('sessions.loading')}
           </div>
         ) : !selectedSessionId ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <Bot className="h-8 w-8 text-[var(--muted-foreground)]" />
             <p className="text-sm text-[var(--muted-foreground)]">
-              Select a session from the sidebar to view messages
+              {t('sessions.pick')}
             </p>
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <Bot className="h-8 w-8 text-[var(--muted-foreground)]" />
-            <p className="text-sm text-[var(--muted-foreground)]">No messages in this session</p>
+            <p className="text-sm text-[var(--muted-foreground)]">{t('sessions.noMessages')}</p>
           </div>
         ) : (
           <>

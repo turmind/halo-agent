@@ -253,7 +253,7 @@ export function ChatPanel({ onTitleChange }: {
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--secondary)]',
                   debugMode ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
                 )}
-                title="Debug mode: show all messages including tool calls and usage"
+                title={t('chat.debugHint')}
               >
                 <Bug className="h-4 w-4" />
               </button>
@@ -482,16 +482,16 @@ function ChatTabView({ tab, sessionId, mainMessages, debugMode }: {
       {loading && tab.sessionId ? (
         <div className="flex flex-col items-center justify-center gap-2 py-8 text-xs text-[var(--muted-foreground)]">
           <div className="flex items-center">
-            <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> Loading session...
+            <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> {t('sessions.loading')}
           </div>
           {slowLoading && (
             <div className="flex items-center gap-2">
-              <span>Slow network — still loading…</span>
+              <span>{t('chat.slowLoading')}</span>
               <button
                 onClick={() => retryTabLoad(tabId)}
                 className="text-[var(--primary)] hover:underline"
               >
-                Retry
+                {t('agent.retry')}
               </button>
             </div>
           )}
@@ -503,10 +503,10 @@ function ChatTabView({ tab, sessionId, mainMessages, debugMode }: {
           </div>
           <div>
             <p className="text-sm font-medium text-[var(--foreground)]">
-              Start a conversation
+              {t('chat.empty.title')}
             </p>
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              Describe what you want to build, and agents will work together to deliver it.
+              {t('chat.empty.desc')}
             </p>
           </div>
         </div>

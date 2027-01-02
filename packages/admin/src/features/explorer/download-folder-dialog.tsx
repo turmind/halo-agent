@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, Loader2, X } from 'lucide-react'
 import { api } from '@/shared/api-client'
-import { useT } from '@/shared/i18n'
+import { useI18n } from '@/shared/i18n'
 import { formatFileSize } from '@/shared/utils'
 
 type Estimate = Awaited<ReturnType<typeof api.files.downloadFolderEstimate>>
@@ -25,7 +25,7 @@ const MAX_URL_LENGTH = 8000
  * server's message; a selection too long for one URL is refused up front.
  */
 export function DownloadFolderDialog({ paths, projectId, onClose }: { paths: string[]; projectId: string; onClose: () => void }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const [includeExcluded, setIncludeExcluded] = useState(false)
   // The result is stored with the request it answers; a different key (the
   // checkbox flipped, another folder) reads as loading — no reset in the effect.
@@ -120,7 +120,7 @@ export function DownloadFolderDialog({ paths, projectId, onClose }: { paths: str
           ) : (
             <>
               <p data-testid="download-folder-summary" className="text-sm text-[var(--foreground)]">
-                ≈ {formatFileSize(estimate.bytes)} · {t(estimate.files === 1 ? 'explorer.download.file' : 'explorer.download.files', { n: estimate.files.toLocaleString() })}
+                ≈ {formatFileSize(estimate.bytes)} · {t(estimate.files === 1 ? 'explorer.download.file' : 'explorer.download.files', { n: estimate.files.toLocaleString(bcp) })}
               </p>
               {(named.length > 0 || blocked > 0 || skipped > 0) && (
                 <ul className="flex flex-col gap-1 text-[var(--muted-foreground)]">

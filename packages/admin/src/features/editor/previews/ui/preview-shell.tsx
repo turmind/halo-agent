@@ -67,7 +67,7 @@ export function PreviewShell({ name, downloadUrl, onOpenAsText, extraToolbar, lo
             {children}
             {loading && (
               <div className="absolute inset-0 flex items-center justify-center bg-[var(--background)]/80 text-sm text-[var(--muted-foreground)]">
-                Loading preview...
+                {t('editor.loadingPreview')}
               </div>
             )}
           </>

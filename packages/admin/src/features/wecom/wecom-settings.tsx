@@ -20,6 +20,7 @@ interface WecomAccount {
 }
 
 export function WecomSettings() {
+  const t = useT()
   const { accounts, loading, reload } = useChannelAccounts<WecomAccount>('wecom', api.wecom.listAccounts)
   const [adding, setAdding] = useState(false)
 
@@ -37,7 +38,7 @@ export function WecomSettings() {
           account={a}
           title={a.label || a.botId}
           deleteName={a.botId}
-          detail={<>bot:{a.botId} → {a.workspacePath}</>}
+          detail={<>{t('wecom.detail', { bot: a.botId })} → {a.workspacePath}</>}
           workspaceMissing={a.workspaceMissing}
           save={(d) => api.wecom.updateAccount(a.accountId, d)}
           setEnabled={(enabled) => api.wecom.updateAccount(a.accountId, { enabled })}

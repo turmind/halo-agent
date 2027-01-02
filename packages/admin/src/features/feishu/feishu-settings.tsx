@@ -22,6 +22,7 @@ interface FeishuAccount {
 }
 
 export function FeishuSettings() {
+  const t = useT()
   const { accounts, loading, reload } = useChannelAccounts<FeishuAccount>('feishu', api.feishu.listAccounts)
   const [adding, setAdding] = useState(false)
 
@@ -39,7 +40,7 @@ export function FeishuSettings() {
           account={a}
           title={a.label || a.appId}
           deleteName={a.appId}
-          detail={<>app:{a.appId} bot:{a.botOpenId} → {a.workspacePath}</>}
+          detail={<>{t('feishu.detail', { app: a.appId, bot: a.botOpenId })} → {a.workspacePath}</>}
           workspaceMissing={a.workspaceMissing}
           save={(d) => api.feishu.updateAccount(a.accountId, d)}
           setEnabled={(enabled) => api.feishu.updateAccount(a.accountId, { enabled })}

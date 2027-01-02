@@ -14,7 +14,7 @@ import { noticeAnswer, noticeCanvas, noticeKey, useExtensionNotices } from './no
 /** Persistent queue above workspace chrome (also immersive and phone). No
  * polling: the only timer is the nearest local expiry; reconnect uses WS snapshot. */
 export function ExtensionNoticeQueue() {
-  const { t, lang } = useI18n()
+  const { t, lang, bcp } = useI18n()
   const state = useExtensionNotices()
   const projectId = useProjectStore((s) => s.activeProject?.id)
   const [collapsed, setCollapsed] = useState(false)
@@ -55,7 +55,7 @@ export function ExtensionNoticeQueue() {
             </div>
             <p className="break-all text-[10px] text-[var(--muted-foreground)]">{n.extensionId} · {n.projectId}{n.sessionId ? ` · ${t('extensions.notices.session')}: ${n.sessionId}` : ''}</p>
             <p className="whitespace-pre-wrap break-words text-xs">{n.notice.message}</p>
-            <p className="text-[10px] text-[var(--muted-foreground)]">{t('extensions.notices.expires', { time: new Date(n.expiresAt).toLocaleTimeString() })}</p>
+            <p className="text-[10px] text-[var(--muted-foreground)]">{t('extensions.notices.expires', { time: new Date(n.expiresAt).toLocaleTimeString(bcp) })}</p>
             <div className="flex flex-wrap gap-2 text-xs">
               {view && <button type="button" onClick={() => {
                 openExtensionCanvas(view)

@@ -11,6 +11,7 @@ import type { Skill } from '@/shared/types'
 import { Zap, Puzzle, FileText } from 'lucide-react'
 
 export function SkillsMain() {
+  const t = useT()
   const { skills, selectedKey } = useSkillStore()
   const selected = skills.find((s) => `${s.id}:${s.scope}` === selectedKey) ?? null
 
@@ -18,7 +19,7 @@ export function SkillsMain() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-center bg-[var(--background)]">
         <Zap className="h-10 w-10 text-[var(--muted-foreground)]" />
-        <p className="text-sm text-[var(--muted-foreground)]">Select a skill to edit, or create a new one</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{t('skill.empty')}</p>
       </div>
     )
   }

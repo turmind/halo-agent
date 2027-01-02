@@ -94,6 +94,12 @@ export function I18nProvider({ en, zh, children }: { en: Translations; zh: Trans
     void refreshFromServer()
   }, [refreshFromServer])
 
+  // The static export ships <html lang="en">; keep it on the UI language
+  // (screen readers, CJK font choice, the browser's translate prompt).
+  useEffect(() => {
+    document.documentElement.lang = langToBcp(lang)
+  }, [lang])
+
   const setLang = useCallback((l: Lang) => {
     setLangState(l)
     if (typeof window !== 'undefined') {

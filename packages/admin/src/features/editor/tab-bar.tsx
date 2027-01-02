@@ -17,7 +17,7 @@ import {
   Puzzle,
 } from 'lucide-react'
 import { getFileIcon } from '@/shared/file-icons'
-import { useI18n } from '@/shared/i18n'
+import { useI18n, useT } from '@/shared/i18n'
 import { canvasTitle } from '@/features/extensions/canvas-logic'
 import { canvasEntry, useRegistryVersion } from './previews/registry'
 import { ExtensionMaskIcon } from './previews/extension-icon'
@@ -55,6 +55,7 @@ interface TabContextMenuProps {
 }
 
 function TabContextMenu({ x, y, path, groupIdx, onClose, onCloseTab }: TabContextMenuProps) {
+  const t = useT()
   const useEditorStore = useScopedEditorStore()
   const menuRef = useRef<HTMLDivElement>(null)
   const hostWin = useHostWindow()
@@ -75,9 +76,9 @@ function TabContextMenu({ x, y, path, groupIdx, onClose, onCloseTab }: TabContex
   const pinned = path === store.pinnedTab
 
   const actions = [
-    { label: 'Close', action: () => onCloseTab(path), disabled: pinned },
+    { label: t('editor.tab.close'), action: () => onCloseTab(path), disabled: pinned },
     {
-      label: 'Close Others',
+      label: t('editor.tab.closeOthers'),
       action: () => {
         tabs.forEach((t) => { if (t.path !== path) onCloseTab(t.path) })
       },
@@ -85,20 +86,20 @@ function TabContextMenu({ x, y, path, groupIdx, onClose, onCloseTab }: TabContex
     },
     {
       // The pinned tab sits first, so "right of" it is every other tab.
-      label: 'Close to the Right',
+      label: t('editor.tab.closeRight'),
       action: () => {
         tabs.slice(idx + 1).forEach((t) => onCloseTab(t.path))
       },
       disabled: idx >= tabs.length - 1,
     },
     {
-      label: 'Close Saved',
+      label: t('editor.tab.closeSaved'),
       action: () => {
         tabs.forEach((t) => { if (!t.modified) onCloseTab(t.path) })
       },
     },
     {
-      label: 'Close All',
+      label: t('editor.tab.closeAll'),
       action: () => {
         tabs.forEach((t) => onCloseTab(t.path))
       },
@@ -382,7 +383,7 @@ export function TabBar({ tabs, activeTab, groupIdx, canSplit, onCloseTab, render
             {canRenderActive && (
               <button
                 onClick={onToggleRenderMode}
-                title={renderMode ? 'Switch to source view' : 'Switch to rendered view'}
+                title={t(renderMode ? 'editor.toSource' : 'editor.toRendered')}
                 className={cn(
                   'flex items-center gap-1 rounded px-1.5 py-1 text-[11px] transition-colors',
                   renderMode
@@ -391,7 +392,7 @@ export function TabBar({ tabs, activeTab, groupIdx, canSplit, onCloseTab, render
                 )}
               >
                 {renderMode ? <Pencil className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-                <span>{renderMode ? 'Edit' : 'Preview'}</span>
+                <span>{t(renderMode ? 'editor.edit' : 'editor.preview')}</span>
               </button>
             )}
             {showDiffButton && (

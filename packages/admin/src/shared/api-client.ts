@@ -210,10 +210,10 @@ export const api = {
           if (xhr.status >= 200 && xhr.status < 300) {
             try { resolve(JSON.parse(xhr.responseText)) } catch (err) { reject(err) }
           } else {
-            reject(new Error(`Upload failed: ${xhr.status} ${xhr.statusText}`))
+            reject(new Error(`HTTP ${xhr.status} ${xhr.statusText}`))
           }
         }
-        xhr.onerror = () => reject(new Error('Upload failed: network error'))
+        xhr.onerror = () => reject(new Error('network error'))
         xhr.onabort = () => reject(new DOMException('Upload aborted', 'AbortError'))
         signal?.addEventListener('abort', () => xhr.abort(), { once: true })
         xhr.send(formData)

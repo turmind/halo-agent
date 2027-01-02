@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { SlashCommand } from './slash-commands'
+import { useT } from '@/shared/i18n'
 
 interface CommandPaletteProps {
   commands: SlashCommand[]
@@ -10,6 +11,7 @@ interface CommandPaletteProps {
 }
 
 export function CommandPalette({ commands, selectedIndex, onSelect }: CommandPaletteProps) {
+  const t = useT()
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -41,7 +43,7 @@ export function CommandPalette({ commands, selectedIndex, onSelect }: CommandPal
           {cmd.argHint && (
             <span className="text-xs text-[var(--muted-foreground)]">{cmd.argHint}</span>
           )}
-          <span className="flex-1 truncate text-xs">{cmd.description}</span>
+          <span className="flex-1 truncate text-xs">{t(cmd.description)}</span>
         </button>
       ))}
     </div>

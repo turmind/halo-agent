@@ -6,22 +6,23 @@
 export interface StatusMeta {
   letter: string
   color: string
-  label: string
+  /** i18n key of the tooltip. */
+  labelKey: string
 }
 
 const META: Record<string, StatusMeta> = {
-  M: { letter: 'M', color: '#1B81A8', label: 'Modified' },
-  A: { letter: 'A', color: '#487E02', label: 'Added' },
-  D: { letter: 'D', color: '#F48771', label: 'Deleted' },
-  R: { letter: 'R', color: '#2090D3', label: 'Renamed' },
-  C: { letter: 'C', color: '#2090D3', label: 'Copied' },
+  M: { letter: 'M', color: '#1B81A8', labelKey: 'sc.status.modified' },
+  A: { letter: 'A', color: '#487E02', labelKey: 'sc.status.added' },
+  D: { letter: 'D', color: '#F48771', labelKey: 'sc.status.deleted' },
+  R: { letter: 'R', color: '#2090D3', labelKey: 'sc.status.renamed' },
+  C: { letter: 'C', color: '#2090D3', labelKey: 'sc.status.copied' },
   // git reports unmerged paths with 'U' — surface as a red Conflict badge.
-  U: { letter: 'C', color: '#E4676B', label: 'Conflict' },
+  U: { letter: 'C', color: '#E4676B', labelKey: 'sc.status.conflict' },
   // untracked ('?') shares the green Added family, badge letter 'U'.
-  '?': { letter: 'U', color: '#487E02', label: 'Untracked' },
+  '?': { letter: 'U', color: '#487E02', labelKey: 'sc.status.untracked' },
 }
 
-const FALLBACK: StatusMeta = { letter: '?', color: '#487E02', label: 'Untracked' }
+const FALLBACK: StatusMeta = { letter: '?', color: '#487E02', labelKey: 'sc.status.untracked' }
 
 /** Neutral gray for a directory whose subtree mixes more than one change kind
  *  (VSCode's gitDecoration ignored/mixed tone). Used only for folder dots. */

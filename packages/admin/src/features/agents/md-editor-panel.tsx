@@ -6,6 +6,7 @@ import { api } from '@/shared/api-client'
 import { Save, BookOpen, Loader2 } from 'lucide-react'
 import { cn } from '@/shared/utils'
 import { useTheme, monacoThemeFor, defineMonacoThemes } from '@/shared/theme'
+import { useT } from '@/shared/i18n'
 import '@/features/editor/monaco-loader'
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false })
@@ -15,12 +16,13 @@ interface MdTab {
   label: string
   icon: React.ElementType
   fileType: string
+  /** i18n key */
   description: string
   readOnly?: boolean
 }
 
 const MD_TABS: MdTab[] = [
-  { key: 'agent', label: 'AGENT.md', icon: BookOpen, fileType: 'AGENT.md', description: 'Agent personality, behavior, and role definition' },
+  { key: 'agent', label: 'AGENT.md', icon: BookOpen, fileType: 'AGENT.md', description: 'agent.mdDesc' },
   // INSTRUCTIONS.md belongs to the project/workspace (not an agent attribute), so it's
   // not edited from the Agent management view. Manage it via the project tree instead.
 ]
@@ -44,6 +46,7 @@ export function MdEditorPanel({
   scope: 'global' | 'workspace'
   projectId?: string
 }) {
+  const t = useT()
   const [activeTab, setActiveTab] = useState('agent')
   const [files, setFiles] = useState<Record<string, MdFileState>>({})
   const [loading, setLoading] = useState(true)
@@ -127,7 +130,7 @@ export function MdEditorPanel({
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">
-        <Loader2 className="h-4 w-4 animate-spin mr-2" /> Loading...
+        <Loader2 className="h-4 w-4 animate-spin mr-2" /> {t('common.loading')}
       </div>
     )
   }
@@ -144,7 +147,7 @@ export function MdEditorPanel({
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              title={tab.description}
+              title={t(tab.description)}
               className={cn(
                 'flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium border-b-2 transition-colors whitespace-nowrap',
                 isActive
@@ -155,7 +158,7 @@ export function MdEditorPanel({
               <Icon className="h-3 w-3" />
               {tab.label}
               {file?.dirty && <span className="ml-1 h-1.5 w-1.5 rounded-full bg-amber-500" />}
-              {!file?.exists && !file?.dirty && !file?.readOnly && <span className="ml-1 text-[9px] opacity-50">(new)</span>}
+              {!file?.exists && !file?.dirty && !file?.readOnly && <span className="ml-1 text-[9px] opacity-50">{t('agent.mdNew')}</span>}
             </button>
           )
         })}
@@ -167,7 +170,7 @@ export function MdEditorPanel({
             className="flex items-center gap-1 mr-2 rounded bg-[var(--primary)] px-2.5 py-1 text-[10px] font-medium text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-30"
           >
             <Save className="h-3 w-3" />
-            {activeFile?.saving ? 'Saving...' : 'Save'}
+            {t(activeFile?.saving ? 'common.saving' : 'common.save')}
           </button>
         )}
       </div>
@@ -175,9 +178,9 @@ export function MdEditorPanel({
       {/* Description bar */}
       <div className="px-3 py-1.5 bg-[var(--secondary)]/30 border-b border-[var(--border)]">
         <p className="text-[10px] text-[var(--muted-foreground)]">
-          {activeTabMeta.description}
+          {t(activeTabMeta.description)}
           {activeFile?.readOnly && (
-            <span className="ml-2 rounded bg-[var(--muted)]/50 px-1.5 py-0.5 text-[9px] font-medium">read-only</span>
+            <span className="ml-2 rounded bg-[var(--muted)]/50 px-1.5 py-0.5 text-[9px] font-medium">{t('skill.readOnly')}</span>
           )}
           {activeFile?.path && (
             <span className="ml-2 font-mono opacity-60">{activeFile.path}</span>

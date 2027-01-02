@@ -10,8 +10,8 @@ import { clearSessionViewCache, findLiveTab, getCachedView, putCachedView, remov
 import { useProjectStore } from '@/shared/stores/project-store'
 import { useSessionBus, bumpSessionBus } from '@/shared/session-bus'
 import { api } from '@/shared/api-client'
-import { cn, confirmAction, formatRelativeTime } from '@/shared/utils'
-import { useT } from '@/shared/i18n'
+import { cn, confirmAction, formatSessionStats } from '@/shared/utils'
+import { useI18n } from '@/shared/i18n'
 import { useInfiniteScroll } from '@/shared/use-infinite-scroll'
 import { Bot, Trash2, ChevronRight, MessageSquare, Loader2, StopCircle, Archive, RefreshCw, Pencil } from 'lucide-react'
 import type { ChatMessage } from '@/shared/types'
@@ -155,7 +155,7 @@ function SessionTree({
   onCommitRename: (sid: string) => void
   onCancelRename: () => void
 }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const goalModeEnabled = useGoalStore((s) => s.enabled)
   const pl = 12 + depth * 16
   return (
@@ -171,7 +171,7 @@ function SessionTree({
           <div key={sub.id}>
             <button data-ui="row" data-active={isSubSelected || undefined}
               onClick={() => onSelect(sub)}
-              title="Click to preview sub-agent session"
+              title={t('sessions.previewSubHint')}
               className={cn(
                 'group flex w-full items-center gap-1.5 pr-3 py-1.5 text-left transition-colors border-b border-[var(--border)]/10',
                 isSubSelected ? 'bg-[var(--secondary)]' : 'hover:bg-[var(--secondary)]/40',
@@ -204,28 +204,28 @@ function SessionTree({
                     />
                   ) : (
                     <p className="truncate text-[10px] text-[var(--foreground)]">
-                      {goalModeEnabled && sub.goalSessionId && <span title="Goal-bound worker session" className="mr-1">🎯</span>}
-                      {sub.title || 'Untitled'}
+                      {goalModeEnabled && sub.goalSessionId && <span title={t('goal.workerBadge')} className="mr-1">🎯</span>}
+                      {sub.title || t('chat.tabs.untitled')}
                     </p>
                   )}
                   {isStopped && (
-                    <span title="Stopped"><StopCircle className="h-2.5 w-2.5 shrink-0 text-[var(--muted-foreground)]" /></span>
+                    <span title={t('sessions.stopped')}><StopCircle className="h-2.5 w-2.5 shrink-0 text-[var(--muted-foreground)]" /></span>
                   )}
                   {isArchived && (
-                    <span title="Archived"><Archive className="h-2.5 w-2.5 shrink-0 text-amber-500" /></span>
+                    <span title={t('sessions.archived')}><Archive className="h-2.5 w-2.5 shrink-0 text-amber-500" /></span>
                   )}
                   {hasChildren && (
                     <span className="text-[9px] text-[var(--muted-foreground)]">+{countDescendants(sub.children)}</span>
                   )}
                 </div>
                 <p className="text-[9px] text-[var(--muted-foreground)]">
-                  {sub.exchangeCount} msgs · {formatRelativeTime(sub.updatedAt, t)}
+                  {formatSessionStats(sub, t, bcp)}
                 </p>
               </div>
               {editingId !== sub.id && (
                 <span
                   onClick={(e) => onStartRename(e, sub)}
-                  title="Rename"
+                  title={t('chat.sessions.rename')}
                   className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 hover:text-blue-400 transition-opacity"
                 >
                   <Pencil className="h-2.5 w-2.5" />
@@ -267,7 +267,7 @@ function flattenTree(roots: SessionNode[]): SessionNode[] {
 }
 
 export function AgentSessionsSidebar() {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const isStreaming = useChatStore((s) => s.isStreaming)
   const currentSessionId = useChatStore((s) => s.sessionId)
   const activeProject = useProjectStore((s) => s.activeProject)
@@ -634,7 +634,7 @@ export function AgentSessionsSidebar() {
       {/* Header */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[var(--border)] px-3">
         <MessageSquare className="h-4 w-4 text-[var(--muted-foreground)]" />
-        <span className="text-sm font-medium text-[var(--foreground)]">Sessions</span>
+        <span className="text-sm font-medium text-[var(--foreground)]">{t('chat.sessions.title')}</span>
         {totalSessions > 0 && (
           <span className="text-[10px] text-[var(--muted-foreground)]">
             ({totalSessions}{nextCursor !== null ? '+' : ''})
@@ -645,12 +645,12 @@ export function AgentSessionsSidebar() {
           onClick={() => reloadFirstPage()}
           disabled={loadingGroups}
           className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
-          title="Refresh sessions"
+          title={t('sessions.refresh')}
         >
           <RefreshCw className={cn('h-3.5 w-3.5', loadingGroups && 'animate-spin')} />
         </button>
         {isStreaming && (
-          <span className="rounded bg-blue-900/50 px-1.5 py-0.5 text-[9px] text-blue-400 animate-pulse">running</span>
+          <span className="rounded bg-blue-900/50 px-1.5 py-0.5 text-[9px] text-blue-400 animate-pulse">{t('sessions.running')}</span>
         )}
       </div>
 
@@ -658,13 +658,13 @@ export function AgentSessionsSidebar() {
       <div className="flex-1 overflow-y-auto">
         {loadingGroups ? (
           <div className="flex items-center justify-center py-8 text-xs text-[var(--muted-foreground)]">
-            <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> Loading...
+            <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> {t('common.loading')}
           </div>
         ) : tree.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 p-6 text-center">
             <Bot className="h-8 w-8 text-[var(--muted-foreground)]" />
-            <p className="text-xs text-[var(--muted-foreground)]">No session history yet</p>
-            <p className="text-[10px] text-[var(--muted-foreground)]">Start a conversation in the Chat panel</p>
+            <p className="text-xs text-[var(--muted-foreground)]">{t('sessions.empty')}</p>
+            <p className="text-[10px] text-[var(--muted-foreground)]">{t('sessions.emptyHint')}</p>
           </div>
         ) : (
           <>
@@ -683,7 +683,7 @@ export function AgentSessionsSidebar() {
                 <button data-ui="row" data-active={isMainSelected || undefined}
                   onClick={() => handleSelectSession(main)}
                   onDoubleClick={() => handleLoadSession(main)}
-                  title="Click to preview, double-click to load into chat"
+                  title={t('sessions.previewHint')}
                   className={cn(
                     'group flex w-full items-center gap-1.5 px-3 py-2 text-left border-b border-[var(--border)]/30 transition-colors',
                     isMainSelected ? 'bg-[var(--secondary)]' : 'hover:bg-[var(--secondary)]/50',
@@ -716,16 +716,16 @@ export function AgentSessionsSidebar() {
                         />
                       ) : (
                         <p className="truncate text-[11px] font-medium text-[var(--foreground)]">
-                          {main.title || 'Untitled'}
+                          {main.title || t('chat.tabs.untitled')}
                         </p>
                       )}
                       {isCurrent && (
                         <span className="shrink-0 rounded bg-blue-900/50 px-1 py-0.5 text-[8px] text-blue-400">
-                          active
+                          {t('sessions.active')}
                         </span>
                       )}
                       {isMainArchived && (
-                        <span title="Archived"><Archive className="h-2.5 w-2.5 shrink-0 text-amber-500" /></span>
+                        <span title={t('sessions.archived')}><Archive className="h-2.5 w-2.5 shrink-0 text-amber-500" /></span>
                       )}
                       {hasSubs && (
                         <span className="text-[9px] text-[var(--muted-foreground)]">
@@ -734,13 +734,13 @@ export function AgentSessionsSidebar() {
                       )}
                     </div>
                     <p className="text-[9px] text-[var(--muted-foreground)]">
-                      {main.exchangeCount} msgs · {formatRelativeTime(main.updatedAt, t)}
+                      {formatSessionStats(main, t, bcp)}
                     </p>
                   </div>
                   {editingId !== main.id && (
                     <button
                       onClick={(e) => startRename(e, main)}
-                      title="Rename"
+                      title={t('chat.sessions.rename')}
                       className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 hover:text-blue-400 transition-opacity"
                     >
                       <Pencil className="h-3 w-3" />
@@ -779,9 +779,9 @@ export function AgentSessionsSidebar() {
           {nextCursor !== null && (
             <div ref={sentinelRef} className="flex items-center justify-center py-2 text-[10px] text-[var(--muted-foreground)]">
               {loadingMore ? (
-                <><Loader2 className="h-3 w-3 animate-spin mr-1" /> Loading more…</>
+                <><Loader2 className="h-3 w-3 animate-spin mr-1" /> {t('common.loadingMore')}</>
               ) : (
-                <span className="opacity-50">scroll for more</span>
+                <span className="opacity-50">{t('common.scrollMore')}</span>
               )}
             </div>
           )}

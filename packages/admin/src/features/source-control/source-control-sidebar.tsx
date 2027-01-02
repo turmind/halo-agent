@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { api } from '@/shared/api-client'
 import { useProjectStore } from '@/shared/stores/project-store'
-import { cn } from '@/shared/utils'
+import { cn, errorText } from '@/shared/utils'
 import { useT } from '@/shared/i18n'
 import { useGitStore } from './git-store'
 import { ChangeTree } from './change-tree'
@@ -88,7 +88,7 @@ export function SourceControlSidebar() {
       setError(null)
       setRemotes(r)
     },
-    (err) => setError(err instanceof Error ? err.message : String(err)),
+    (err) => setError(errorText(err, t)),
   )
 
   const files = status?.files ?? []

@@ -472,6 +472,7 @@ const chatStoreState = (ix: StoreLocals, settled: () => void): StateCreator<Chat
       durationMs: msg.durationMs,
       localImages: msg.localImages,
       clientMsgId: msg.clientMsgId,
+      compactStart: msg.compactStart,
     }
     set((state) => {
       const placed = placeAroundStreaming(ix, state.messages, message)

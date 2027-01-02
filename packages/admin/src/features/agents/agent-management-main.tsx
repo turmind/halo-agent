@@ -155,16 +155,14 @@ export function AgentManagementMain() {
 
   async function handleCreate(scope: 'global' | 'workspace') {
     if (scope === 'workspace' && !projectId) return
-    const name = await promptInput('Agent name:')
+    const name = await promptInput(t('agent.prompt.name'))
     if (!name?.trim()) return
-    const description = (await promptInput('Agent description (optional):')) ?? ''
+    const description = (await promptInput(t('agent.prompt.description'))) ?? ''
     const generatedId = name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-').replace(/^-|-$/g, '')
     const otherScope = scope === 'workspace' ? 'global' : 'workspace'
     const conflict = agents.find((a) => a.id === generatedId && a.scope === otherScope)
     if (conflict) {
-      const msg = scope === 'workspace'
-        ? `Global agent "${conflict.name}" has the same ID.\nWorkspace version will override it at runtime.\n\nContinue?`
-        : `Workspace agent "${conflict.name}" has the same ID.\nIt will override this global agent in that project.\n\nContinue?`
+      const msg = t(scope === 'workspace' ? 'agent.conflict.withGlobal' : 'agent.conflict.withWorkspace', { name: conflict.name })
       if (!(await confirmAction(msg))) return
     }
     try {
@@ -185,7 +183,7 @@ export function AgentManagementMain() {
   }
 
   async function handleDelete(agent: AgentMeta) {
-    if (!(await confirmAction(`Delete agent "${agent.name}"?`))) return
+    if (!(await confirmAction(t('agent.confirmDelete', { name: agent.name })))) return
     try {
       await api.agentConfigs.remove(agent.id, { scope: agent.scope, projectId })
       setAgents((prev) => {
@@ -264,7 +262,7 @@ export function AgentManagementMain() {
           {opts.allowCreate && scope !== 'internal' && (
             <button
               onClick={(e) => { e.stopPropagation(); handleCreate(scope as 'global' | 'workspace') }}
-              title={`New ${scope} agent`}
+              title={t(scope === 'global' ? 'agent.newGlobal' : 'agent.newWorkspace')}
               className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
             >
               <Plus className="h-3 w-3" />
@@ -289,7 +287,7 @@ export function AgentManagementMain() {
                 <p className="text-[11px] font-medium text-[var(--foreground)] truncate">{agent.name}</p>
                 {(agent.overridden || agent.disabled || agent.description) && (
                   <p className="text-[10px] text-[var(--muted-foreground)] truncate">
-                    {agent.overridden ? 'overridden' : agent.disabled ? 'disabled' : agent.description}
+                    {agent.overridden ? t('common.overridden') : agent.disabled ? t('common.disabled') : agent.description}
                   </p>
                 )}
               </div>
@@ -301,7 +299,7 @@ export function AgentManagementMain() {
               {scope !== 'internal' && projectId && (
                 <button
                   onClick={(e) => { e.stopPropagation(); handleToggle(agent) }}
-                  title={agent.disabled ? 'Enable (show in roster)' : 'Disable (hide from roster)'}
+                  title={t(agent.disabled ? 'agent.enable' : 'agent.disable')}
                   className={cn(
                     'shrink-0 rounded p-0.5 text-[var(--muted-foreground)] transition-opacity hover:text-[var(--foreground)]',
                     agent.disabled ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
@@ -311,7 +309,7 @@ export function AgentManagementMain() {
                 </button>
               )}
               {agent.scope === 'global' ? (
-                <span title="Global agent (cannot delete)"><Crown className="h-3 w-3 shrink-0 text-amber-500" /></span>
+                <span title={t('agent.globalCannotDelete')}><Crown className="h-3 w-3 shrink-0 text-amber-500" /></span>
               ) : (
                 <button
                   onClick={(e) => { e.stopPropagation(); handleDelete(agent) }}
@@ -339,7 +337,7 @@ export function AgentManagementMain() {
               onClick={() => loadAgents()}
               disabled={refreshing}
               className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
-              title="Refresh agents"
+              title={t('agent.refresh')}
             >
               <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
             </button>
@@ -528,14 +526,14 @@ export function AgentEditorWithChat({ agent, allAgents, modelsRegistry, onSaved 
             <button
               onClick={() => setView('form')}
               className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
-              title="Back to form"
+              title={t('agent.backToForm')}
             >
               <ArrowLeft className="h-3 w-3" />
               {t('agent.back')}
             </button>
           )}
           <span className="text-xs font-medium text-[var(--foreground)]">{agent.name}</span>
-          <span className="rounded bg-[var(--secondary)] px-1.5 py-0.5 text-[9px] text-[var(--muted-foreground)]">{agent.scope}</span>
+          <span className="rounded bg-[var(--secondary)] px-1.5 py-0.5 text-[9px] text-[var(--muted-foreground)]">{t(`common.${agent.scope}`)}</span>
           {view === 'form' && saving && <span className="text-[9px] text-[var(--muted-foreground)]">{t('agent.saving')}</span>}
         </div>
         <div className="flex items-center gap-2">

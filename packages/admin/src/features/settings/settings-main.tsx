@@ -189,7 +189,7 @@ export function SettingsMain() {
           <button
             onClick={refresh}
             disabled={refreshing}
-            title="Refresh"
+            title={t('sc.refresh')}
             className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
@@ -563,7 +563,7 @@ function FieldRow({
           <span
             className="rounded bg-[var(--secondary)] px-1.5 py-px text-[10px] uppercase text-[var(--muted-foreground)]"
             title={t('settings.globalOnlyHint')}
-          >global only</span>
+          >{t('settings.globalOnly')}</span>
         )}
         {canReset && (
           <button
@@ -615,7 +615,7 @@ function renderFieldControl(field: Field, saving: boolean, onSave: (value: strin
     case 'boolean':
       return <BooleanInput value={field.value} saving={saving} onCommit={onSave} />
     case 'enum':
-      return <EnumInput value={field.value} options={field.options ?? []} optionLabels={field.optionLabels} placeholder={field.default ?? ''} saving={saving} onCommit={onSave} />
+      return <EnumInput value={field.value} options={field.options ?? []} optionLabels={field.optionLabels} labelKey={`settings.option.${field.key}`} placeholder={field.default ?? ''} saving={saving} onCommit={onSave} />
     case 'string':
     default:
       return <TextInput initial={field.value ?? ''} placeholder={field.default ?? ''} hint={field.placeholder} saving={saving} onCommit={onSave} />
@@ -731,6 +731,7 @@ function BooleanInput({
   saving: boolean
   onCommit: (v: string) => void
 }) {
+  const { t } = useI18n()
   const checked = value === 'true' || value === '1'
   return (
     <label className="inline-flex cursor-pointer items-center gap-2">
@@ -741,14 +742,14 @@ function BooleanInput({
         onChange={(e) => onCommit(e.target.checked ? 'true' : 'false')}
         className="h-3.5 w-3.5 cursor-pointer rounded border-[var(--border)] bg-[var(--card)] text-[var(--primary)] focus:ring-[var(--primary)]"
       />
-      <span className="text-xs text-[var(--muted-foreground)]">{checked ? 'on' : 'off'}</span>
+      <span className="text-xs text-[var(--muted-foreground)]">{t(checked ? 'quick.on' : 'quick.off')}</span>
     </label>
   )
 }
 
 /** Dropdown for `type: enum`. */
 function EnumInput({
-  value, options, optionLabels, placeholder, saving, onCommit,
+  value, options, optionLabels, labelKey, placeholder, saving, onCommit,
 }: {
   value: string | null
   options: string[]
@@ -756,11 +757,19 @@ function EnumInput({
    *  When omitted (or shorter than `options`), the option code itself
    *  doubles as its label. */
   optionLabels?: string[]
+  /** i18n key prefix: `<labelKey>.<option>` wins over `optionLabels` when it exists. */
+  labelKey: string
   placeholder?: string
   saving: boolean
   onCommit: (v: string) => void
 }) {
+  const { t } = useI18n()
   const current = value ?? placeholder ?? options[0] ?? ''
+  const labelOf = (opt: string, i: number) => {
+    const key = `${labelKey}.${opt}`
+    const label = t(key)
+    return label === key ? optionLabels?.[i] ?? opt : label
+  }
   return (
     <select
       value={current}
@@ -769,7 +778,7 @@ function EnumInput({
       className="h-7 w-full max-w-md cursor-pointer rounded border border-[var(--border)] bg-[var(--card)] px-2 text-xs text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
     >
       {options.map((opt, i) => (
-        <option key={opt} value={opt}>{optionLabels?.[i] ?? opt}</option>
+        <option key={opt} value={opt}>{labelOf(opt, i)}</option>
       ))}
     </select>
   )

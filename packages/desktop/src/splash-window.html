@@ -61,7 +61,13 @@
     // First launch on macOS can take a while: Gatekeeper scans the whole
     // (unsigned) app bundle before our code even runs, then the server boots.
     // Rotate a few reassuring messages so it doesn't look frozen.
-    const msgs = [
+    const msgs = navigator.language.startsWith('zh') ? [
+      '正在启动…',
+      '首次启动可能会慢一些…',
+      '正在校验应用（macOS 安全扫描）…',
+      '正在初始化工作区…',
+      '马上就好…',
+    ] : [
       'Starting up…',
       'First launch may take a little longer…',
       'Verifying app (macOS security scan)…',
@@ -70,6 +76,7 @@
     ]
     let i = 0
     const el = document.getElementById('status')
+    el.textContent = msgs[0]
     setInterval(() => { i = (i + 1) % msgs.length; el.textContent = msgs[i] }, 2600)
   </script>
 </body>

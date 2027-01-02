@@ -58,8 +58,9 @@ export type HostEffect =
   | { type: 'put'; buffer: ArrayBuffer; expectMtime: number | null }
   /** Mirror dirty into the editor store (tab dot, close-confirm). */
   | { type: 'set-modified'; modified: boolean }
-  /** Show above the iframe, with Open as Text / Download. */
-  | { type: 'error'; message: string }
+  /** Show above the iframe, with Open as Text / Download. `key`: an i18n key
+   *  taking `{message}`; without one the message is the extension's own text. */
+  | { type: 'error'; message: string; key?: string }
   /** Disk changed under a dirty document — ask overwrite / discard / cancel,
    *  then call `onConflictChoice`. */
   | { type: 'confirm-conflict'; buffer: ArrayBuffer; diskMtime: number }
@@ -341,7 +342,7 @@ export function onPutResult(state: HostState, buffer: ArrayBuffer, result: PutRe
         state: { ...state, saving: false, retried: false },
         effects: [
           { type: 'post', frame: { haloExt: 1, type: 'save-error', reason: 'conflict', message: 'file changed on disk again', mtime: result.mtime } },
-          { type: 'error', message: 'Save failed: the file keeps changing on disk' },
+          { type: 'error', message: '', key: 'editor.extension.saveConflict' },
         ],
       }
     }
@@ -351,7 +352,7 @@ export function onPutResult(state: HostState, buffer: ArrayBuffer, result: PutRe
     state: { ...state, saving: false, retried: false },
     effects: [
       { type: 'post', frame: { haloExt: 1, type: 'save-error', reason: 'io', message: result.message } },
-      { type: 'error', message: `Save failed: ${result.message}` },
+      { type: 'error', message: result.message, key: 'editor.extension.saveFailed' },
     ],
   }
 }

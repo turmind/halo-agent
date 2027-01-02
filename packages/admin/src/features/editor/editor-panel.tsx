@@ -40,7 +40,7 @@ import {
   PanelLeftOpen,
   Maximize2,
   Minimize2, MonitorDown, MonitorUp } from 'lucide-react'
-import { useT } from '@/shared/i18n'
+import { useI18n } from '@/shared/i18n'
 
 /** Locate a node in the file tree by its workspace-relative path and report
  *  whether it's a directory. Used by the context-menu "create" actions when
@@ -57,8 +57,8 @@ function isPathDir(tree: import('@turmind/halo-core').FileTreeNode | null, relPa
   return cur.type === 'directory'
 }
 
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, {
+function formatDate(ms: number, bcp: string): string {
+  return new Date(ms).toLocaleString(bcp, {
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit',
   })
@@ -138,7 +138,7 @@ interface EditorPanelProps {
 }
 
 export function EditorPanel({ projectId, mode = 'full', showMaximize = true, host }: EditorPanelProps) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const useEditorStore = useScopedEditorStore()
   const tabs = useEditorStore((s) => s.tabs)
   const activeTab = useEditorStore((s) => s.groups[s.activeGroupIdx]?.activeTab ?? null)
@@ -645,10 +645,10 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
     const buf = state.buffers[path]
     const otherPaneHasIt = state.groups.some((g, i) => i !== groupIdx && g.tabs.includes(path))
     if (buf?.modified && (!otherPaneHasIt || buf.preview)) {
-      if (!(await confirmAction(`"${path.split('/').pop()}" has unsaved changes. Close anyway?`))) return
+      if (!(await confirmAction(t('editor.confirmCloseDirty', { name: path.split('/').pop() ?? '' })))) return
     }
     useEditorStore.getState().closeTabIn(groupIdx, path)
-  }, [])
+  }, [t])
 
   // Delete / rename / move of a busy bundle tab's directory (or an ancestor):
   // confirm like a tab close, then close those tabs BEFORE the file op so the
@@ -658,11 +658,11 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
       .filter((b) => b.modified && b.preview?.bundle && paths.some((p) => b.path === p || b.path.startsWith(`${p}/`)))
       .map((b) => b.path)
     for (const p of busy) {
-      if (!(await confirmAction(`"${baseName(p)}" has unsaved changes. Close anyway?`))) return false
+      if (!(await confirmAction(t('editor.confirmCloseDirty', { name: baseName(p) })))) return false
     }
     for (const p of busy) useEditorStore.getState().closeTab(p)
     return true
-  }, [useEditorStore])
+  }, [useEditorStore, t])
 
   const handleOpenAsText = useCallback(async (filePath: string) => {
     if (!projectId || isCanvasKey(filePath)) return
@@ -745,10 +745,10 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
         loadFileTree(projectId, useEditorStore)
       } catch (err) {
         console.error('[EditorPanel] Move failed:', err)
-        window.alert(err instanceof Error ? err.message : 'Move failed')
+        window.alert(err instanceof Error ? err.message : t('explorer.moveFailed'))
       }
     },
-    [projectId, closeBusyBundleTabs],
+    [projectId, closeBusyBundleTabs, t],
   )
 
   const handleSelectionChange = useCallback((paths: Set<string>, anchor: string) => {
@@ -828,7 +828,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
           }
         } catch (err) {
           console.error('[EditorPanel] Open to the side failed:', err)
-          window.alert(err instanceof Error ? err.message : 'Open to the side failed')
+          window.alert(err instanceof Error ? err.message : t('editor.openToSideFailed'))
         }
         return
       }
@@ -925,10 +925,10 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
           : [action.path]
 
         if (pathsToDelete.length > 1) {
-          if (!(await confirmAction(`Delete ${pathsToDelete.length} items?`))) return
+          if (!(await confirmAction(t('explorer.confirmDeleteItems', { n: pathsToDelete.length })))) return
         } else {
-          const label = action.isDir ? 'folder' : 'file'
-          if (!(await confirmAction(`Delete ${label} "${action.path.split('/').pop()}"?`))) return
+          const name = action.path.split('/').pop() ?? ''
+          if (!(await confirmAction(t(action.isDir ? 'explorer.confirmDeleteFolder' : 'explorer.confirmDeleteFile', { name })))) return
         }
         if (!(await closeBusyBundleTabs(pathsToDelete))) return
 
@@ -941,12 +941,12 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
           loadFileTree(projectId, useEditorStore)
         } catch (err) {
           console.error('[EditorPanel] Delete failed:', err)
-          window.alert(err instanceof Error ? err.message : 'Delete failed')
+          window.alert(err instanceof Error ? err.message : t('explorer.deleteFailed'))
           loadFileTree(projectId, useEditorStore)
         }
       }
     },
-    [projectId, selectedPaths, closeBusyBundleTabs],
+    [projectId, selectedPaths, closeBusyBundleTabs, t],
   )
 
   const cancelPendingEdit = useCallback(() => {
@@ -975,7 +975,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
           loadFileTree(projectId, useEditorStore)
         } catch (err) {
           console.error('[EditorPanel] Rename failed:', err)
-          window.alert(err instanceof Error ? err.message : 'Rename failed')
+          window.alert(err instanceof Error ? err.message : t('explorer.renameFailed'))
         }
         setPendingEdit(null)
         return
@@ -995,11 +995,11 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
         if (bundle) void handleFileSelect(fullPath, { bundle: true })
       } catch (err) {
         console.error('[EditorPanel] Create failed:', err)
-        window.alert(err instanceof Error ? err.message : 'Create failed')
+        window.alert(err instanceof Error ? err.message : t('explorer.createFailed'))
       }
       setPendingEdit(null)
     },
-    [projectId, pendingEdit, useEditorStore, handleFileSelect, closeBusyBundleTabs],
+    [projectId, pendingEdit, useEditorStore, handleFileSelect, closeBusyBundleTabs, t],
   )
 
   // Chat path links (shared/path-link). The main Explorer's tree panel is the
@@ -1220,11 +1220,11 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
         {uploadBar}
         <div ref={treeContainerRef} tabIndex={0} className="flex-1 overflow-y-auto outline-none">
           {loading ? (
-            <div className="p-3 text-xs text-[var(--muted-foreground)]">Loading...</div>
+            <div className="p-3 text-xs text-[var(--muted-foreground)]">{t('common.loading')}</div>
           ) : tree ? (
             <FileTree node={tree} projectId={projectId!} onSelect={handleFileSelect} onContextMenu={handleContextMenu} onDropFiles={handleDropFiles} onMoveFile={handleMoveFile} selectedPaths={selectedPaths} onSelectionChange={handleSelectionChange} lastAnchor={lastAnchor} depth={0} pendingEdit={pendingEdit} onCommitEdit={commitPendingEdit} onCancelEdit={cancelPendingEdit} />
           ) : (
-            <div className="p-3 text-xs text-[var(--muted-foreground)]">No files</div>
+            <div className="p-3 text-xs text-[var(--muted-foreground)]">{t('explorer.noFiles')}</div>
           )}
         </div>
         {ctxMenu && (
@@ -1271,8 +1271,8 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
             <span className="text-[10px] text-[var(--muted-foreground)]">
               ({[
                 activeFile.size != null ? formatFileSize(activeFile.size) : '',
-                activeFile.createdAt != null ? `Created ${formatDate(activeFile.createdAt)}` : '',
-                activeFile.mtime != null ? `Modified ${formatDate(activeFile.mtime)}` : '',
+                activeFile.createdAt != null ? t('editor.created', { time: formatDate(activeFile.createdAt, bcp) }) : '',
+                activeFile.mtime != null ? t('editor.modified', { time: formatDate(activeFile.mtime, bcp) }) : '',
               ].filter(Boolean).join(' · ')})
             </span>
           )}
@@ -1312,7 +1312,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
               if (!s.maximized) armImmersiveFullscreen()
               s.toggleMaximized()
             }}
-            title={maximized ? 'Exit full screen' : 'Maximize editor'}
+            title={t(maximized ? 'editor.restore' : 'editor.maximize')}
             className="rounded p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
           >
             {maximized ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
@@ -1331,17 +1331,17 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
               <div ref={treeContainerRef} tabIndex={0} className="flex-1 overflow-y-auto outline-none">
               {!projectId ? (
                 <div className="p-3 text-xs text-[var(--muted-foreground)]">
-                  Open a folder to view files
+                  {t('explorer.openFolderHint')}
                 </div>
               ) : loading ? (
                 <div className="p-3 text-xs text-[var(--muted-foreground)]">
-                  Loading...
+                  {t('common.loading')}
                 </div>
               ) : tree ? (
                 <FileTree node={tree} projectId={projectId!} onSelect={handleFileSelect} onContextMenu={handleContextMenu} onDropFiles={handleDropFiles} onMoveFile={handleMoveFile} selectedPaths={selectedPaths} onSelectionChange={handleSelectionChange} lastAnchor={lastAnchor} depth={0} pendingEdit={pendingEdit} onCommitEdit={commitPendingEdit} onCancelEdit={cancelPendingEdit} />
               ) : (
                 <div className="p-3 text-xs text-[var(--muted-foreground)]">
-                  No files
+                  {t('explorer.noFiles')}
                 </div>
               )}
               </div>
@@ -1464,7 +1464,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
                           <div className="h-full flex flex-col">
                             <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--card)] px-3 py-1.5">
                               <span className="text-xs text-[var(--muted-foreground)]">
-                                Diff: {paneDiff.path}
+                                {t('editor.diffOf', { path: paneDiff.path })}
                               </span>
                               <button
                                 onClick={() => handleCloseDiff(group.id)}
@@ -1521,7 +1521,7 @@ export function EditorPanel({ projectId, mode = 'full', showMaximize = true, hos
                             <div className="text-center">
                               <Code2 className="mx-auto h-8 w-8 text-[var(--muted-foreground)]" />
                               <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                                Open a file to start editing
+                                {t('editor.empty')}
                               </p>
                             </div>
                           </div>

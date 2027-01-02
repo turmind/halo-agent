@@ -14,8 +14,8 @@ import { FileContextMenu, type ContextMenuAction } from '../src/features/explore
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const OPEN = 'Open with Default App'
-const REVEAL = 'Reveal in File Manager'
+const OPEN = 'explorer.menu.openDefault'
+const REVEAL = 'explorer.menu.reveal'
 
 let container: HTMLDivElement
 let root: Root

@@ -3,6 +3,7 @@
 import { useState, useMemo, useRef, useEffect, useLayoutEffect, memo } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { isCompactStartNotice } from '@turmind/halo-core/protocol'
 import type { ChatMessage, ToolCallInfo, ContentBlock } from '@/shared/types'
 import { inferMessageType } from '@/shared/types'
 import { MediaAttachments, parseMediaMarkers } from '@/shared/components/media-attachments'
@@ -16,7 +17,7 @@ import { useArchiveStore } from '@/features/chat/archive-store'
 import { useSessionArchiveStore } from '@/features/agents/session-archive-store'
 import { useProjectStore } from '@/shared/stores/project-store'
 import { wsClient } from '@/shared/ws-client'
-import { useT } from '@/shared/i18n'
+import { useI18n, useT } from '@/shared/i18n'
 import { CAPTURE_MARKER } from '@/features/chat/web-capture'
 import { useStickToBottom } from '@/shared/stick-to-bottom'
 import { openPath, parsePathRef, type PathRef } from '@/shared/path-link'
@@ -135,6 +136,24 @@ function buildExchanges(messages: ChatMessage[]): Exchange[] {
   return exchanges
 }
 
+/**
+ * The "Compacting context…" row whose compact is still in flight: nothing has
+ * settled after it. Every way a compact ends logs another notification row
+ * (done / skipped / cancelled / failed / local fallback), so that row stops the
+ * spinner. A user message or the turn's still-empty streaming bubble can sit
+ * below it while the compact runs — neither counts. The "message queued" notice
+ * (`chat:queued`) has no field of its own, so it stops the spinner early.
+ */
+function compactingRowId(messages: ChatMessage[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    if (m.role === 'user') continue
+    if (m.role === 'assistant' && m.streaming && !m.content && !m.toolCalls?.length) continue
+    return m.role === 'system' && isCompactStartNotice(m) ? m.id : undefined
+  }
+  return undefined
+}
+
 function ExchangeView({ messages, debugMode, readOnly, userOrdinalBase }: { messages: ChatMessage[]; debugMode?: boolean; readOnly?: boolean; userOrdinalBase?: number }) {
   const exchanges = useMemo(() => buildExchanges(messages), [messages])
 
@@ -153,12 +172,15 @@ function ExchangeView({ messages, debugMode, readOnly, userOrdinalBase }: { mess
   // exchanges get -1 (no Delete button). `userOrdinalBase` offsets the count
   // when the caller passed a tail slice of the log (chat-panel windowing).
   let userCount = userOrdinalBase ?? 0
+  const compactingId = readOnly ? undefined : compactingRowId(messages)
 
   return (
     <div className="flex flex-col">
       {exchanges.map((ex) => {
         const ordinal = ex.user.role === 'user' ? userCount++ : -1
-        return <ExchangeRow key={ex.user.id} user={ex.user} responses={ex.responses} debugMode={debugMode} userOrdinal={ordinal} deletable={deletable} />
+        // Only the exchange holding the row gets the id — the others keep their memo.
+        const holdsCompacting = compactingId !== undefined && (ex.user.id === compactingId || ex.responses.some((m) => m.id === compactingId))
+        return <ExchangeRow key={ex.user.id} user={ex.user} responses={ex.responses} debugMode={debugMode} userOrdinal={ordinal} deletable={deletable} compactingId={holdsCompacting ? compactingId : undefined} />
       })}
     </div>
   )
@@ -174,8 +196,8 @@ function ExchangeView({ messages, debugMode, readOnly, userOrdinalBase }: { mess
  * element-wise compare instead of trusting the array identity.
  */
 const ExchangeRow = memo(function ExchangeRow({
-  user, responses, debugMode, userOrdinal, deletable,
-}: { user: ChatMessage; responses: ChatMessage[]; debugMode?: boolean; userOrdinal: number; deletable: boolean }) {
+  user, responses, debugMode, userOrdinal, deletable, compactingId,
+}: { user: ChatMessage; responses: ChatMessage[]; debugMode?: boolean; userOrdinal: number; deletable: boolean; compactingId?: string }) {
   const deleted = !!user.deleted
   return (
     <div data-ui="exchange" className={cn('border-b border-[var(--border)]/50 last:border-b-0', deleted && 'opacity-50')}>
@@ -189,12 +211,12 @@ const ExchangeRow = memo(function ExchangeRow({
         )
       ) : (
         <div className="px-3 py-2">
-          <MessageItem message={user} debugMode={debugMode} />
+          <MessageItem message={user} debugMode={debugMode} compacting={user.id === compactingId} />
         </div>
       )}
 
       {responses.length > 0 && (
-        <ExchangeResponses responses={responses} debugMode={debugMode} />
+        <ExchangeResponses responses={responses} debugMode={debugMode} compactingId={compactingId} />
       )}
     </div>
   )
@@ -203,6 +225,7 @@ const ExchangeRow = memo(function ExchangeRow({
   prev.debugMode === next.debugMode &&
   prev.userOrdinal === next.userOrdinal &&
   prev.deletable === next.deletable &&
+  prev.compactingId === next.compactingId &&
   prev.responses.length === next.responses.length &&
   prev.responses.every((m, i) => m === next.responses[i]),
 )
@@ -238,11 +261,11 @@ function ExchangeActions({ copyText, userOrdinal, deleted, messageId, deletable 
 
   return (
     <>
-      <button onClick={handleCopy} title="Copy message" className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--background)]/40">
+      <button onClick={handleCopy} title={t('chat.copyMessage')} className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--background)]/40">
         {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
       </button>
       {canDelete && (
-        <button onClick={handleDelete} title="Delete message" className="rounded p-1 text-[var(--muted-foreground)] hover:bg-red-900/30 hover:text-red-400">
+        <button onClick={handleDelete} title={t('chat.deleteMessage')} className="rounded p-1 text-[var(--muted-foreground)] hover:bg-red-900/30 hover:text-red-400">
           <Trash2 className="h-3 w-3" />
         </button>
       )}
@@ -266,6 +289,7 @@ function parseSubAgentReport(content: string): { sessionId: string; body: string
 }
 
 function SubAgentReport({ content, ...actionProps }: ExchangeActionProps & { content: string }) {
+  const t = useT()
   const parsed = parseSubAgentReport(content)!
   const shortId = parsed.sessionId.split('>').pop() ?? parsed.sessionId
   const { contentRef, clamped, expanded, toggle, contentStyle } = useCollapsible(4)
@@ -282,9 +306,9 @@ function SubAgentReport({ content, ...actionProps }: ExchangeActionProps & { con
         className="mb-1 flex w-full items-center gap-2 pr-16 text-left text-[10px] font-medium text-emerald-400 enabled:hover:text-emerald-300"
       >
         {clamped && (expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />)}
-        <span>Report from sub-session</span>
+        <span>{t('chat.subReport')}</span>
         <span className="rounded bg-emerald-900/40 px-1 py-0.5 font-mono text-emerald-300/80">{shortId}</span>
-        {actionProps.deleted && <span className={DELETED_BADGE_CLS}>deleted</span>}
+        {actionProps.deleted && <span className={DELETED_BADGE_CLS}>{t('chat.deletedBadge')}</span>}
       </button>
       <div ref={contentRef} style={contentStyle}>
         <div className="text-xs text-[var(--foreground)] whitespace-pre-wrap leading-relaxed">
@@ -310,6 +334,7 @@ function parseCompactSummary(content: string): { olderCount: number; body: strin
 }
 
 function CompactSummary({ content, ...actionProps }: ExchangeActionProps & { content: string }) {
+  const t = useT()
   const parsed = parseCompactSummary(content)!
   const [open, setOpen] = useState(false)
   // Default collapsed: only the small purple header is visible. The summary
@@ -331,9 +356,9 @@ function CompactSummary({ content, ...actionProps }: ExchangeActionProps & { con
         className="flex w-full items-center gap-2 px-3 py-2 pr-14 text-[10px] font-medium text-purple-400 hover:bg-purple-900/30 transition-colors"
       >
         {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-        <span>Conversation summary sent to LLM</span>
-        <span className="rounded bg-purple-900/40 px-1 py-0.5 font-mono text-purple-300/80">{parsed.olderCount} messages compacted</span>
-        {actionProps.deleted && <span className={DELETED_BADGE_CLS}>deleted</span>}
+        <span>{t('chat.summary')}</span>
+        <span className="rounded bg-purple-900/40 px-1 py-0.5 font-mono text-purple-300/80">{t('chat.summaryCount', { n: parsed.olderCount })}</span>
+        {actionProps.deleted && <span className={DELETED_BADGE_CLS}>{t('chat.deletedBadge')}</span>}
       </button>
       {open && (
         <div className="px-3 pb-2 text-xs text-[var(--foreground)] whitespace-pre-wrap leading-relaxed max-h-[40vh] overflow-y-auto">
@@ -345,7 +370,7 @@ function CompactSummary({ content, ...actionProps }: ExchangeActionProps & { con
 }
 
 /** Render exchange responses — in debug mode, interleaves usage badges with assistant content */
-function ExchangeResponses({ responses, debugMode }: { responses: ChatMessage[]; debugMode?: boolean }) {
+function ExchangeResponses({ responses, debugMode, compactingId }: { responses: ChatMessage[]; debugMode?: boolean; compactingId?: string }) {
   // Partition usages to their owning assistant message by turnId so each message
   // only sees its own metrics (otherwise every message re-renders them cumulatively).
   const usagesByMessage = useMemo(() => {
@@ -390,7 +415,7 @@ function ExchangeResponses({ responses, debugMode }: { responses: ChatMessage[];
   return (
     <div className="px-3 py-2">
       {responses.map((msg) => (
-        <MessageItem key={msg.id} message={msg} debugMode={debugMode} usages={usagesByMessage.get(msg.id)} />
+        <MessageItem key={msg.id} message={msg} debugMode={debugMode} usages={usagesByMessage.get(msg.id)} compacting={msg.id === compactingId} />
       ))}
     </div>
   )
@@ -398,6 +423,7 @@ function ExchangeResponses({ responses, debugMode }: { responses: ChatMessage[];
 
 /** Single compact usage badge line */
 function UsageLine({ message }: { message: ChatMessage }) {
+  const { t, bcp } = useI18n()
   const u = message.usage
   if (!u) return null
   const shortModel = message.modelId?.replace(/^global\.anthropic\./, '') ?? ''
@@ -415,25 +441,25 @@ function UsageLine({ message }: { message: ChatMessage }) {
     <div className="flex flex-wrap items-center gap-1 py-0.5 text-[10px] font-mono text-[var(--muted-foreground)]">
       <span
         className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px opacity-70"
-        title={ts.toLocaleString()}
+        title={ts.toLocaleString(bcp)}
       >{tsLabel}</span>
-      <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">in</span>{(u.inputTokens / 1000).toFixed(1)}K</span>
-      <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">out</span>{(u.outputTokens / 1000).toFixed(1)}K</span>
-      <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">ctx</span>{(contextTokens / 1000).toFixed(1)}K</span>
-      {(u.cacheReadInputTokens ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-emerald-900/30 px-1 py-px text-emerald-400"><span className="opacity-60">read</span>{((u.cacheReadInputTokens ?? 0) / 1000).toFixed(1)}K</span>}
-      {(u.cacheWriteInputTokens ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-amber-900/30 px-1 py-px text-amber-400"><span className="opacity-60">write</span>{((u.cacheWriteInputTokens ?? 0) / 1000).toFixed(1)}K</span>}
-      {cachePercent > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-emerald-900/30 px-1 py-px text-emerald-400"><span className="opacity-60">cache</span>{cachePercent}%</span>}
-      {u.ttftMs != null && <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">ttft</span>{fmtMs(u.ttftMs)}</span>}
-      {u.e2eMs != null && <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">e2e</span>{fmtMs(u.e2eMs)}</span>}
-      {u.thinkingEffort && u.thinkingEffort !== 'off' && <span className="inline-flex items-center gap-0.5 rounded bg-purple-900/30 px-1 py-px text-purple-400"><span className="opacity-60">think</span>{u.thinkingEffort}</span>}
-      {u.thinkingEffort === 'off' && <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px opacity-50">think off</span>}
+      <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">{t('chat.usage.in')}</span>{(u.inputTokens / 1000).toFixed(1)}K</span>
+      <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">{t('chat.usage.out')}</span>{(u.outputTokens / 1000).toFixed(1)}K</span>
+      <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">{t('chat.usage.ctx')}</span>{(contextTokens / 1000).toFixed(1)}K</span>
+      {(u.cacheReadInputTokens ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-emerald-900/30 px-1 py-px text-emerald-400"><span className="opacity-60">{t('chat.usage.read')}</span>{((u.cacheReadInputTokens ?? 0) / 1000).toFixed(1)}K</span>}
+      {(u.cacheWriteInputTokens ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-amber-900/30 px-1 py-px text-amber-400"><span className="opacity-60">{t('chat.usage.write')}</span>{((u.cacheWriteInputTokens ?? 0) / 1000).toFixed(1)}K</span>}
+      {cachePercent > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-emerald-900/30 px-1 py-px text-emerald-400"><span className="opacity-60">{t('chat.usage.cache')}</span>{cachePercent}%</span>}
+      {u.ttftMs != null && <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">{t('chat.usage.ttft')}</span>{fmtMs(u.ttftMs)}</span>}
+      {u.e2eMs != null && <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px"><span className="opacity-60">{t('chat.usage.e2e')}</span>{fmtMs(u.e2eMs)}</span>}
+      {u.thinkingEffort && u.thinkingEffort !== 'off' && <span className="inline-flex items-center gap-0.5 rounded bg-purple-900/30 px-1 py-px text-purple-400"><span className="opacity-60">{t('chat.usage.think')}</span>{u.thinkingEffort}</span>}
+      {u.thinkingEffort === 'off' && <span className="inline-flex items-center gap-0.5 rounded bg-[var(--secondary)] px-1 py-px opacity-50">{t('chat.usage.thinkOff')}</span>}
       {shortModel && <span className="inline-flex items-center gap-0.5 rounded bg-blue-900/30 px-1 py-px text-blue-400">{shortModel}</span>}
     </div>
   )
 }
 
 /** Render a single message — debug mode adds usage/context/agent badges inline */
-function MessageItem({ message, debugMode, usages }: { message: ChatMessage; debugMode?: boolean; usages?: ChatMessage[] }) {
+function MessageItem({ message, debugMode, usages, compacting }: { message: ChatMessage; debugMode?: boolean; usages?: ChatMessage[]; compacting?: boolean }) {
   const tr = useT()
   const t = inferMessageType(message)
   const isAssistant = t === 'assistant'
@@ -461,7 +487,7 @@ function MessageItem({ message, debugMode, usages }: { message: ChatMessage; deb
     return (
       <div className="my-0.5 px-1">
         <span className={cn('inline-block rounded px-1.5 py-0.5 text-[9px]', t === 'agent_start' ? 'bg-blue-900/40 text-blue-400' : 'bg-emerald-900/40 text-emerald-400')}>
-          {message.agentName ?? 'Agent'}: {message.content || (t === 'agent_start' ? 'started' : 'done')}
+          {message.agentName ?? 'Agent'}: {message.content || tr(t === 'agent_start' ? 'chat.agentStarted' : 'chat.agentDone')}
         </span>
       </div>
     )
@@ -499,7 +525,7 @@ function MessageItem({ message, debugMode, usages }: { message: ChatMessage; deb
     return (
       <div className="flex items-center gap-1.5 py-1">
         <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)]" />
-        <span className="text-xs text-[var(--muted-foreground)]">Thinking...</span>
+        <span className="text-xs text-[var(--muted-foreground)]">{tr('chat.thinking')}</span>
       </div>
     )
   }
@@ -553,14 +579,11 @@ function MessageItem({ message, debugMode, usages }: { message: ChatMessage; deb
     if (message.content) {
       // Live "Compacting context (XXK tokens)…" notice — show a spinner
       // alongside the text so the user knows the LLM call is still in
-      // flight. The "Auto-compacted N older messages" success message that
-      // follows is a separate notification, so this spinner just naturally
-      // disappears when compaction completes.
-      const isCompactingNotice = !isAssistant && /^Compacting context /.test(message.content)
+      // flight (see compactingRowId for when it stops).
       elements.push(
         isAssistant
           ? <TextBlock key="txt" text={message.content} streaming={message.streaming} />
-          : isCompactingNotice
+          : compacting
             ? <span key="txt" className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
                 <Loader2 className="h-3 w-3 animate-spin shrink-0" />
                 <span className="whitespace-pre-wrap">{message.content}</span>
@@ -581,6 +604,7 @@ function MessageItem({ message, debugMode, usages }: { message: ChatMessage; deb
 const PROSE_CLS = 'prose prose-sm prose-invert max-w-none prose-p:my-1.5 prose-headings:my-2 prose-ul:my-1.5 prose-ol:my-1.5 prose-li:my-0.5 prose-pre:my-2 prose-code:text-amber-300 prose-code:before:content-none prose-code:after:content-none prose-pre:bg-[var(--secondary)] prose-pre:border prose-pre:border-[var(--border)] prose-a:text-[var(--primary)] prose-code:bg-[var(--secondary)] prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-th:border prose-th:border-[var(--border)] prose-th:px-2 prose-th:py-1 prose-th:bg-[var(--secondary)] prose-td:border prose-td:border-[var(--border)] prose-td:px-2 prose-td:py-1'
 
 function ThinkingBlock({ text }: { text: string }) {
+  const { t, bcp } = useI18n()
   const [expanded, setExpanded] = useState(false)
   return (
     <div className="my-1 rounded border border-purple-900/50 bg-purple-950/20">
@@ -589,8 +613,8 @@ function ThinkingBlock({ text }: { text: string }) {
         className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-[11px] text-purple-400 hover:bg-purple-900/20 transition-colors"
       >
         {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-        <span className="font-medium">Thinking</span>
-        <span className="text-[10px] text-purple-400/60">{text.length.toLocaleString()} chars</span>
+        <span className="font-medium">{t('settings.models.cap.thinking')}</span>
+        <span className="text-[10px] text-purple-400/60">{t('chat.chars', { n: text.length.toLocaleString(bcp) })}</span>
       </button>
       {expanded && (
         <pre className="px-2 pb-2 text-[11px] text-[var(--foreground)] whitespace-pre-wrap break-words leading-relaxed max-h-[50vh] overflow-y-auto">{text}</pre>
@@ -604,6 +628,7 @@ function ThinkingBlock({ text }: { text: string }) {
  *  scrolls only this panel (`scroll` doesn't bubble to the chat container),
  *  and a reader scrolling inside it stops the tail (useStickToBottom). */
 function LiveThinkingBlock({ text }: { text: string }) {
+  const { t, bcp } = useI18n()
   const bodyRef = useRef<HTMLPreElement>(null)
   const detached = useRef(false)
   const pin = useStickToBottom(bodyRef, detached)
@@ -612,8 +637,8 @@ function LiveThinkingBlock({ text }: { text: string }) {
     <div data-thinking-live="" className="my-1 rounded border border-purple-900/50 bg-purple-950/20">
       <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-purple-400">
         <Loader2 className="h-3 w-3 animate-spin" />
-        <span className="font-medium">Thinking...</span>
-        <span className="text-[10px] text-purple-400/60">{text.length.toLocaleString()} chars</span>
+        <span className="font-medium">{t('chat.thinking')}</span>
+        <span className="text-[10px] text-purple-400/60">{t('chat.chars', { n: text.length.toLocaleString(bcp) })}</span>
       </div>
       <pre ref={bodyRef} className="max-h-40 overflow-y-auto px-2 pb-2 text-[11px] leading-relaxed text-[var(--muted-foreground)] whitespace-pre-wrap break-words">{text}</pre>
     </div>
@@ -625,7 +650,7 @@ function LiveThinkingBlock({ text }: { text: string }) {
  *  doesn't cover them when scrolled.
  */
 function UserExchangeHeader({ content, localImages, timestamp, userOrdinal, deleted, messageId, deletable, sendFailed }: ExchangeActionProps & { content: string; localImages?: string[]; timestamp: number; sendFailed?: boolean }) {
-  const tr = useT()
+  const { t: tr, bcp } = useI18n()
   const { text, media } = useMemo(() => parseMediaMarkers(content), [content])
   const [zoom, setZoom] = useState<string | null>(null)
   // Every message is one header row: marker · time · one-line preview. A
@@ -637,7 +662,7 @@ function UserExchangeHeader({ content, localImages, timestamp, userOrdinal, dele
   const previewRef = useRef<HTMLSpanElement>(null)
   const lines = text.trim().split('\n')
   const multiline = lines.length > 1
-  const preview = (multiline ? `${lines[0].trim()}…` : lines[0].trim()) || (media.length > 0 || localImages?.length ? '(attachment)' : '')
+  const preview = (multiline ? `${lines[0].trim()}…` : lines[0].trim()) || (media.length > 0 || localImages?.length ? tr('chat.attachment') : '')
   const expandable = multiline || overflow
   // ResizeObserver, not a one-shot measure: the chat panel may be display:none
   // at mount (width 0), and the row width follows the window. The marker
@@ -663,7 +688,7 @@ function UserExchangeHeader({ content, localImages, timestamp, userOrdinal, dele
           near-identical slate fg; on other themes they follow the palette */}
       <div data-ui="pin" className={cn('sticky top-0 z-10 bg-[var(--accent)] border-b border-[var(--border)] border-l-2 px-4 py-2.5 shadow-sm', deleted || sendFailed ? 'border-l-red-500/60' : 'border-l-blue-500')}>
         <div className="absolute top-1.5 right-1.5 z-20 flex items-center gap-0.5">
-          {deleted && <span className={cn('mr-1', DELETED_BADGE_CLS)}>deleted</span>}
+          {deleted && <span className={cn('mr-1', DELETED_BADGE_CLS)}>{tr('chat.deletedBadge')}</span>}
           {/* Ack/resend gave up — the server never confirmed this message
               (zombie-socket loss). Make the failure visible on the bubble
               instead of losing it silently. */}
@@ -684,7 +709,7 @@ function UserExchangeHeader({ content, localImages, timestamp, userOrdinal, dele
           <span className="flex w-3 shrink-0 justify-center text-[var(--muted-foreground)]">
             {!expandable ? '·' : expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
           </span>
-          <span className="shrink-0 text-[10px] font-mono text-[var(--muted-foreground)] opacity-70" title={sent.toLocaleString()}>
+          <span className="shrink-0 text-[10px] font-mono text-[var(--muted-foreground)] opacity-70" title={sent.toLocaleString(bcp)}>
             {pad2(sent.getHours())}:{pad2(sent.getMinutes())}
           </span>
           {/* Stays mounted while expanded (just invisible) so the overflow
@@ -924,6 +949,7 @@ const STATUS_COLORS = { running: 'bg-amber-400 animate-pulse', success: 'bg-emer
 // ─── Inline tool call (used in normal mode assistant messages) ───
 
 function InlineToolCall({ call, isStreaming, isLast }: { call: ToolCallInfo; isStreaming?: boolean; isLast?: boolean }) {
+  const t = useT()
   const [expanded, setExpanded] = useState(false)
   const status = getToolStatus(call, isStreaming, isLast)
   const hasOutput = call.output !== undefined && call.output !== ''
@@ -945,19 +971,19 @@ function InlineToolCall({ call, isStreaming, isLast }: { call: ToolCallInfo; isS
       {expanded && (
         <div className="ml-[22px] mt-0.5 mb-1 rounded border border-[var(--border)] bg-[var(--card)] overflow-hidden">
           <div className="border-b border-[var(--border)] px-2.5 py-1.5">
-            <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] opacity-60 mb-0.5">IN</div>
+            <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] opacity-60 mb-0.5">{t('chat.tool.input')}</div>
             <pre className="text-[11px] text-[var(--foreground)] whitespace-pre-wrap break-all leading-relaxed">{summary}</pre>
           </div>
           {hasOutput && (
             <div className="px-2.5 py-1.5">
-              <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] opacity-60 mb-0.5">OUT</div>
+              <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] opacity-60 mb-0.5">{t('chat.tool.output')}</div>
               <pre className={cn('text-[11px] whitespace-pre-wrap break-all leading-relaxed max-h-[200px] overflow-y-auto', outputColor)}>{formattedOutput}</pre>
             </div>
           )}
           {status === 'running' && (
             <div className="px-2.5 py-1.5 flex items-center gap-1.5">
               <Loader2 className="h-3 w-3 animate-spin text-amber-400" />
-              <span className="text-[11px] text-[var(--muted-foreground)]">Running...</span>
+              <span className="text-[11px] text-[var(--muted-foreground)]">{t('chat.tool.running')}</span>
             </div>
           )}
         </div>

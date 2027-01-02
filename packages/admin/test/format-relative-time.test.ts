@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { formatRelativeTime } from '../src/shared/utils'
+import { errorText, formatRelativeTime, formatSessionStats } from '../src/shared/utils'
 
 /**
  * Contract: one shared relative-time implementation (shared/utils) behind
  * every "{n}m ago" label. Without `t` it renders the English literals
  * (compat with the old session-list-dropdown timeAgo); with `t` it delegates
  * to the `time.*` i18n keys so Chinese UIs stop showing English timestamps.
- * Beyond 30 days it switches to an absolute locale date.
+ * Beyond 30 days it switches to an absolute date, in the UI language's format
+ * when `bcp` is passed.
  */
 
 const NOW = new Date('2026-08-06T12:00:00Z').getTime()
@@ -78,5 +79,26 @@ describe('formatRelativeTime (i18n path)', () => {
   it('still uses the absolute locale date at 30+ days (no key)', () => {
     const old = NOW - 45 * 24 * 60 * 60_000
     expect(formatRelativeTime(old, t)).toBe(new Date(old).toLocaleDateString())
+  })
+
+  it('formats the absolute date for `bcp`, not the browser locale', () => {
+    const old = NOW - 45 * 24 * 60 * 60_000
+    expect(formatRelativeTime(old, t, 'zh-CN')).toBe(new Date(old).toLocaleDateString('zh-CN'))
+    expect(formatRelativeTime(old, t, 'en-US')).toBe(new Date(old).toLocaleDateString('en-US'))
+  })
+
+  it('session stats use the singular key for exactly one message', () => {
+    expect(formatSessionStats({ exchangeCount: 1, updatedAt: NOW }, t, 'zh-CN')).toBe('chat.sessions.msg · 刚刚')
+    expect(formatSessionStats({ exchangeCount: 2, updatedAt: NOW }, t, 'zh-CN')).toBe('chat.sessions.msgs · 刚刚')
+  })
+})
+
+describe('errorText', () => {
+  const t = (key: string) => key
+
+  it('translates our own request deadline and leaves every other message as sent', () => {
+    expect(errorText(new DOMException('Request timed out after 15s', 'TimeoutError'), t)).toBe('common.requestTimeout')
+    expect(errorText(new Error('API error 500: boom'), t)).toBe('API error 500: boom')
+    expect(errorText('plain', t)).toBe('plain')
   })
 })

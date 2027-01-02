@@ -32,7 +32,7 @@ import { LONG_PRESS_MS } from '@/features/chat/session-context-menu'
 import { useEditorStore } from '@/shared/stores/editor-store'
 import { useProjectStore } from '@/shared/stores/project-store'
 import { useI18n, useT } from '@/shared/i18n'
-import { cn, formatRelativeTime } from '@/shared/utils'
+import { cn, formatRelativeTime, formatSessionStats } from '@/shared/utils'
 
 /** One row of the More page: a built-in page, an extension page or the terminal. */
 export interface MobileEntry {
@@ -80,7 +80,7 @@ interface MobileShellProps {
  * section) and moves to the detail when a row it holds becomes selected.
  */
 export function MobileShell({ entries, extensions, quickToggles, explorer, projectId, bottomSlotRef }: MobileShellProps) {
-  const { t, lang } = useI18n()
+  const { t, lang, bcp } = useI18n()
   const [view] = useState(initialView)
   const [tab, setTab] = useState<Tab>(view === 'canvas' ? 'files' : view)
   const [filesView, setFilesView] = useState<'tree' | 'canvas'>(view === 'canvas' ? 'canvas' : 'tree')
@@ -215,7 +215,7 @@ export function MobileShell({ entries, extensions, quickToggles, explorer, proje
       className="flex w-full flex-col items-start justify-center gap-0.5 px-4 py-2 text-left data-[active]:bg-[var(--secondary)]"
     >
       <span className="w-full truncate text-sm text-[var(--foreground)]">{s.title || t('chat.tabs.untitled')}</span>
-      <span className="text-xs text-[var(--muted-foreground)]">{s.exchangeCount} msgs · {formatRelativeTime(s.updatedAt, t)}</span>
+      <span className="text-xs text-[var(--muted-foreground)]">{formatSessionStats(s, t, bcp)}</span>
     </button>
   )
   const chatTitle = activeSessionId === null
@@ -292,7 +292,7 @@ export function MobileShell({ entries, extensions, quickToggles, explorer, proje
                     <ChevronRight className={cn('h-4 w-4 shrink-0 text-[var(--muted-foreground)] transition-transform', open && 'rotate-90')} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="w-full truncate text-sm text-[var(--foreground)]">{g.label} ({g.sessions.length})</span>
-                      <span className="text-xs text-[var(--muted-foreground)]">{formatRelativeTime(g.sessions[0]!.updatedAt, t)}</span>
+                      <span className="text-xs text-[var(--muted-foreground)]">{formatRelativeTime(g.sessions[0]!.updatedAt, t, bcp)}</span>
                     </span>
                   </button>
                   {open && <div className="pl-6">{g.sessions.map(renderSessionRow)}</div>}

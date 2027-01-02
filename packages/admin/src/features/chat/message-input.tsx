@@ -542,7 +542,7 @@ function CaptureControl({ modelSupportsImage }: { modelSupportsImage: boolean })
     if (!granted) { setCameraDenied(true); return }
     const list = await camera!.list()
     if (list.length === 0) { bindCamera('', undefined); return } // no enumerable device — bind default
-    setCameraList(list)
+    setCameraList(list.map((c, i) => ({ ...c, label: c.label || t('chat.cameraN', { n: i + 1 }) })))
     setCameraMenuOpen(true)
   }
 
@@ -749,6 +749,7 @@ function TokenRing({ onCompact }: { onCompact?: () => void }) {
   const maxTokens = useChatStore((s) => s.maxContextTokens)
   const isCompacting = useChatStore((s) => s.isCompacting)
   const isStreaming = useChatStore((s) => s.isStreaming)
+  const t = useT()
 
   // Prefer server-reported value. If server has reported 0 (e.g. right after a
   // compact), treat it as truth and hide the ring until the next usage event
@@ -778,7 +779,7 @@ function TokenRing({ onCompact }: { onCompact?: () => void }) {
       <ToolbarDivider />
       <div
         className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', canCompact && 'cursor-pointer hover:bg-[var(--secondary)]')}
-        title={isCompacting ? 'Compacting...' : `~${kTokens}K / ${maxTokens / 1000}K tokens (${Math.round(pct)}%)${canCompact ? '\nClick to compact context' : ''}`}
+        title={isCompacting ? t('chat.compacting') : `~${kTokens}K / ${maxTokens / 1000}K tokens (${Math.round(pct)}%)${canCompact ? `\n${t('chat.compactHint')}` : ''}`}
         onClick={canCompact ? onCompact : undefined}
       >
         <svg width="16" height="16" viewBox="0 0 22 22" className={cn('transform -rotate-90', isCompacting && 'animate-pulse')}>
@@ -841,13 +842,13 @@ export function MessageInput({ onSend, disabled, isStreaming, onStop, onInterrup
     if (selectedText && activeTab) {
       const file = activeTab.split('/').pop() ?? activeTab
       const range = selectedRange ? `:${selectedRange.startLine}-${selectedRange.endLine}` : ''
-      return `${file}${range} (${selectedText.length} chars)`
+      return `${file}${range} (${t('chat.chars', { n: selectedText.length })})`
     }
     if (activeTab) {
       return activeTab.split('/').pop() ?? activeTab
     }
     return null
-  }, [selectedText, selectedRange, activeTab])
+  }, [selectedText, selectedRange, activeTab, t])
 
   const matchedCmds = useMemo(() => {
     // Command palette only while typing the command word itself. Once a space
@@ -1253,7 +1254,7 @@ export function MessageInput({ onSend, disabled, isStreaming, onStop, onInterrup
 
       {isDragging && (
         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-[var(--accent)]/80 border-2 border-dashed border-[var(--primary)]">
-          <p className="text-sm text-[var(--primary)]">Drop images here</p>
+          <p className="text-sm text-[var(--primary)]">{t('chat.dropImages')}</p>
         </div>
       )}
 
@@ -1276,7 +1277,7 @@ export function MessageInput({ onSend, disabled, isStreaming, onStop, onInterrup
         <textarea
           ref={textareaRef} value={text} onChange={handleInput} onKeyDown={handleKeyDown} onPaste={handlePaste}
           onSelect={(e) => setCursorPos((e.target as HTMLTextAreaElement).selectionStart)}
-          placeholder={noUsableAgent ? 'All agents are disabled — enable one in the Agents tab to chat' : goalLocked ? t('goal.inputLocked') : isStreaming ? 'Send to interrupt current response...' : 'Type @ to reference files...'}
+          placeholder={t(noUsableAgent ? 'chat.noAgent' : goalLocked ? 'goal.inputLocked' : isStreaming ? 'chat.placeholder.streaming' : 'chat.placeholder')}
           rows={1}
           className="w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] outline-none max-h-[200px]"
         />
@@ -1291,7 +1292,7 @@ export function MessageInput({ onSend, disabled, isStreaming, onStop, onInterrup
           <LiveSourceChips />
           <TokenRing onCompact={onCompact} />
           <ToolbarDivider />
-          <button onClick={() => fileInputRef.current?.click()} disabled={disabled} title="Attach images"
+          <button onClick={() => fileInputRef.current?.click()} disabled={disabled} title={t('chat.attachImages')}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
             <Paperclip className="h-4 w-4" />
           </button>
@@ -1305,7 +1306,7 @@ export function MessageInput({ onSend, disabled, isStreaming, onStop, onInterrup
           {contextLabel && (
             <button
               onClick={() => setContextEnabled(!contextEnabled)}
-              title={contextEnabled ? 'Click to exclude context' : 'Click to include context'}
+              title={t(contextEnabled ? 'chat.context.exclude' : 'chat.context.include')}
               className={cn(
                 'flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:bg-[var(--secondary)]',
                 contextEnabled ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] line-through opacity-50',
@@ -1350,13 +1351,13 @@ export function MessageInput({ onSend, disabled, isStreaming, onStop, onInterrup
           <div className="flex-1" />
 
           {isStreaming && !text.trim() && pendingFiles.length === 0 ? (
-            <button onClick={onStop} title="Stop generation"
+            <button onClick={onStop} title={t('chat.stop')}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-600 text-white transition-colors hover:bg-red-700">
               <Square className="h-3.5 w-3.5 fill-current" />
             </button>
           ) : (
             <button onClick={handleSend} disabled={noUsableAgent || goalSendBlocked || (!text.trim() && pendingFiles.length === 0)}
-              title={noUsableAgent ? 'All agents are disabled — enable one to chat' : goalSendBlocked ? t('goal.inputLocked') : isStreaming && text.trim() ? 'Send (interrupts current response)' : 'Send (Enter)'}
+              title={t(noUsableAgent ? 'chat.noAgent' : goalSendBlocked ? 'goal.inputLocked' : isStreaming && text.trim() ? 'chat.sendInterrupt' : 'chat.send')}
               className={cn(
                 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
                 !noUsableAgent && !goalSendBlocked && (text.trim() || pendingFiles.length > 0)

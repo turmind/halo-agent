@@ -7,8 +7,10 @@ import { wsClient } from '@/shared/ws-client'
 import { LoginPage } from '@/features/auth/login-page'
 import { applyEnvBadge } from '@/shared/env-badge'
 import { useGoalStore } from '@/features/chat/goal-store'
+import { useT } from '@/shared/i18n'
 
 export default function HomePage() {
+  const t = useT()
   const { linkState } = useWebSocket()
   const [authState, setAuthState] = useState<'checking' | 'login' | 'authenticated'>('checking')
 
@@ -45,7 +47,7 @@ export default function HomePage() {
   if (authState === 'checking') {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-[var(--background)]">
-        <div className="text-sm text-[var(--muted-foreground)]">Loading...</div>
+        <div className="text-sm text-[var(--muted-foreground)]">{t('common.loading')}</div>
       </div>
     )
   }

@@ -11,7 +11,7 @@ import { Clock, Plus, RefreshCw } from 'lucide-react'
 import { api } from '@/shared/api-client'
 import { wsClient } from '@/shared/ws-client'
 import { cn } from '@/shared/utils'
-import { useT } from '@/shared/i18n'
+import { useI18n } from '@/shared/i18n'
 import { useInfiniteScroll } from '@/shared/use-infinite-scroll'
 import { useCronStore } from './cron-store'
 
@@ -20,7 +20,7 @@ type Job = Awaited<ReturnType<typeof api.cron.listJobs>>['jobs'][number]
 const PAGE_SIZE = 20
 
 export function CronSidebar() {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -154,18 +154,18 @@ export function CronSidebar() {
                       <span className="shrink-0 rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]">{t('cron.badge.ended')}</span>
                     ) : j.activeFrom != null && j.activeFrom > loadedAt ? (
                       <span className="shrink-0 rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]">
-                        {t('cron.badge.activeFrom', { date: new Date(j.activeFrom).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })}
+                        {t('cron.badge.activeFrom', { date: new Date(j.activeFrom).toLocaleString(bcp, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })}
                       </span>
                     ) : null}
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
-                    <span className="font-mono">{j.webhookPath ? t('cron.form.mode.webhook') : j.runAt ? new Date(j.runAt).toLocaleString() : j.schedule}</span>
+                    <span className="font-mono">{j.webhookPath ? t('cron.form.mode.webhook') : j.runAt ? new Date(j.runAt).toLocaleString(bcp) : j.schedule}</span>
                     <span>{j.agentId}</span>
                   </div>
                   <div className="mt-0.5 truncate text-[var(--muted-foreground)]">{j.workspacePath}</div>
                   {j.nextRunAt && j.enabled === 1 && (
                     <div className="mt-0.5 text-[var(--muted-foreground)]">
-                      {t('cron.next')} {new Date(j.nextRunAt).toLocaleString()}
+                      {t('cron.next')} {new Date(j.nextRunAt).toLocaleString(bcp)}
                     </div>
                   )}
                 </li>

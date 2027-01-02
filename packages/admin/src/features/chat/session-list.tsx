@@ -12,8 +12,8 @@ import { api } from '@/shared/api-client'
 import { wsClient } from '@/shared/ws-client'
 import { onWsReconnect } from '@/shared/ws-reconnect'
 import { bumpSessionBus } from '@/shared/session-bus'
-import { cn, formatRelativeTime } from '@/shared/utils'
-import { useT } from '@/shared/i18n'
+import { cn, formatSessionStats } from '@/shared/utils'
+import { useI18n, useT } from '@/shared/i18n'
 import { HoverTip } from '@/shared/components/hover-tip'
 import { useGoalStore } from './goal-store'
 import { useChatTabs } from './chat-tabs'
@@ -124,7 +124,7 @@ export function useSessionListView({
   hasMore = false,
   loadingMore = false,
 }: SessionSidebarProps) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const goalModeEnabled = useGoalStore((s) => s.enabled)
   const activeProject = useProjectStore((s) => s.activeProject)
 
@@ -234,7 +234,7 @@ export function useSessionListView({
 
   // "<n> msgs · <how long ago>" — the row tooltip's second line and the
   // collapsed square's tip detail; the state text is appended by each.
-  const statsOf = (s: SessionMeta) => `${t('chat.sessions.msgs', { n: s.exchangeCount })} · ${formatRelativeTime(s.updatedAt, t)}`
+  const statsOf = (s: SessionMeta) => formatSessionStats(s, t, bcp)
 
   const tooltipOf = (s: SessionMeta) => {
     const model = typeof s.agentSnapshot?.model === 'string' ? ` · ${s.agentSnapshot.model.split('.').pop()}` : ''
@@ -258,7 +258,7 @@ export function useSessionListView({
 
   const labelOf = (s: SessionMeta) => (
     <>
-      {goalModeEnabled && s.goalSessionId && <span title="Goal-bound worker session" className="mr-1">🎯</span>}
+      {goalModeEnabled && s.goalSessionId && <span title={t('goal.workerBadge')} className="mr-1">🎯</span>}
       {titleOf(s)}
     </>
   )
@@ -294,7 +294,7 @@ export function useSessionListView({
       )}
       {sessions.length === 0 ? (
         <div className="px-3 py-4 text-center text-[10px] text-[var(--muted-foreground)]">
-          No sessions yet
+          {t('chat.sessions.empty')}
         </div>
       ) : (
         items.map((item) => {
@@ -312,9 +312,9 @@ export function useSessionListView({
       {hasMore && (
         <div ref={sentinelRef} className="flex items-center justify-center py-2 text-[9px] text-[var(--muted-foreground)]">
           {loadingMore ? (
-            <><Loader2 className="h-2.5 w-2.5 animate-spin mr-1" /> Loading…</>
+            <><Loader2 className="h-2.5 w-2.5 animate-spin mr-1" /> {t('common.loading')}</>
           ) : (
-            <span className="opacity-50">scroll for more</span>
+            <span className="opacity-50">{t('common.scrollMore')}</span>
           )}
         </div>
       )}

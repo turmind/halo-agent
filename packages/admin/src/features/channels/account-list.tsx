@@ -136,11 +136,11 @@ export interface ChannelAccount {
   language?: string
 }
 
-const ACCESS_BADGE: Record<AccessLevel, { text: string; className: string }> = {
-  readonly: { text: 'Readonly', className: 'bg-emerald-500/15 text-emerald-300' },
-  observer: { text: 'Observer', className: 'bg-teal-500/15 text-teal-300' },
-  workspace: { text: 'Workspace', className: 'bg-blue-500/15 text-blue-300' },
-  full: { text: 'Full', className: 'bg-amber-500/15 text-amber-300' },
+const ACCESS_BADGE: Record<AccessLevel, { labelKey: string; className: string }> = {
+  readonly: { labelKey: 'chat.access.readonly', className: 'bg-emerald-500/15 text-emerald-300' },
+  observer: { labelKey: 'channels.observer', className: 'bg-teal-500/15 text-teal-300' },
+  workspace: { labelKey: 'chat.access.workspace', className: 'bg-blue-500/15 text-blue-300' },
+  full: { labelKey: 'chat.access.full', className: 'bg-amber-500/15 text-amber-300' },
 }
 
 function errorText(err: unknown) {
@@ -213,7 +213,7 @@ export function ChannelAccountRow<X extends object = Record<never, never>>(props
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-[var(--foreground)]">{props.title}</span>
           <span className={cn('rounded px-1.5 py-0.5 text-[9px] font-medium', badge.className)}>
-            {badge.text}
+            {t(badge.labelKey)}
           </span>
           {props.titleExtra}
         </div>

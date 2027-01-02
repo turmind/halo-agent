@@ -231,7 +231,7 @@ function PageFrame({ info, title, onFrame, onInsert, onBusy, onFocusChat, onImme
           )}
           {phase !== 'ready' && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[var(--background)]/80 text-sm text-[var(--muted-foreground)]">
-              Loading...
+              {t('common.loading')}
             </div>
           )}
         </div>

@@ -66,7 +66,7 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
 
   async function handleNewFile() {
     if (!projectId) return
-    const name = await promptInput('New file name (relative path, e.g. src/hello.ts):')
+    const name = await promptInput(t('explorer.newFilePrompt'))
     if (!name?.trim()) return
     const path = name.trim()
     // Bundle suffix (`src/x.htrans`) → make the bundle DIRECTORY and open it in
@@ -80,20 +80,20 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
       if (bundle) useEditorStore.getState().openPreview(path, '', '', { bundle: true })
     } catch (err) {
       console.error('[Explorer] Failed to create file:', err)
-      window.alert(err instanceof Error ? err.message : 'Failed to create file')
+      window.alert(err instanceof Error ? err.message : t('explorer.createFileFailed'))
     }
   }
 
   async function handleNewFolder() {
     if (!projectId) return
-    const name = await promptInput('New folder name (relative path, e.g. src/utils):')
+    const name = await promptInput(t('explorer.newFolderPrompt'))
     if (!name?.trim()) return
     try {
       await api.files.mkdir(name.trim(), projectId)
       loadFileTree(projectId)
     } catch (err) {
       console.error('[Explorer] Failed to create folder:', err)
-      window.alert(err instanceof Error ? err.message : 'Failed to create folder')
+      window.alert(err instanceof Error ? err.message : t('explorer.createFolderFailed'))
     }
   }
 
@@ -103,7 +103,7 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
     e.target.value = ''
   }
 
-  const projectName = activeProject?.path.split('/').filter(Boolean).pop() ?? 'EXPLORER'
+  const projectName = activeProject?.path.split('/').filter(Boolean).pop() ?? t('nav.explorer')
 
   return (
     <div className="flex h-full flex-col bg-[var(--background)]">
@@ -115,7 +115,7 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
           <button
             onClick={handleRefresh}
             disabled={loading}
-            title="Refresh"
+            title={t('sc.refresh')}
             className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
@@ -124,7 +124,7 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
         {projectId && (
           <button
             onClick={collapseAllPaths}
-            title="Collapse All"
+            title={t('explorer.collapseAll')}
             className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] transition-colors"
           >
             <CopyMinus className="h-3.5 w-3.5" />
@@ -145,7 +145,7 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
               if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) { setDropdownOpen(false); onOpenFolder() }
               else if (e.key === 'Escape') setDropdownOpen(false)
             }}
-            placeholder="Enter folder path, press Enter"
+            placeholder={t('explorer.pathPlaceholder')}
             className="w-full rounded border border-[var(--border)] bg-[var(--secondary)] px-2 py-1.5 text-xs text-[var(--foreground)] placeholder-[var(--muted-foreground)] outline-none focus:border-[var(--primary)]"
           />
           {dropdownOpen && recentMatches.length > 0 && (
@@ -163,7 +163,7 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
                   </div>
                   <button
                     onClick={(e) => { e.stopPropagation(); remove(p) }}
-                    title="Remove from recent"
+                    title={t('explorer.removeRecent')}
                     className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] opacity-0 hover:bg-[var(--border)] hover:text-[var(--foreground)] group-hover:opacity-100"
                   >
                     <X className="h-3 w-3" />
@@ -175,7 +175,7 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
         </div>
         <button
           onClick={() => setShowPicker(true)}
-          title="Browse for folder"
+          title={t('explorer.browse')}
           className="shrink-0 rounded border border-[var(--border)] p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
         >
           <FolderSearch className="h-3.5 w-3.5" />
@@ -204,13 +204,13 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
             <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">{projectName}</span>
           </div>
           <div className="flex items-center gap-0.5">
-            <button onClick={handleNewFile} title="New File" className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
+            <button onClick={handleNewFile} title={t('explorer.newFile')} className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
               <FilePlus className="h-3.5 w-3.5" />
             </button>
-            <button onClick={handleNewFolder} title="New Folder" className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
+            <button onClick={handleNewFolder} title={t('explorer.newFolder')} className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
               <FolderPlus className="h-3.5 w-3.5" />
             </button>
-            <button onClick={() => uploadRef.current?.click()} title="Upload Files" className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
+            <button onClick={() => uploadRef.current?.click()} title={t('explorer.upload')} className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]">
               <Upload className="h-3.5 w-3.5" />
             </button>
             <input ref={uploadRef} type="file" multiple className="hidden" onChange={handleUpload} />
@@ -224,7 +224,7 @@ export function ExplorerSidebar({ projectId, pathInput, onPathInputChange, onOpe
         ) : (
           <div className="flex flex-col items-center justify-center gap-2 p-6 text-center">
             <FolderOpen className="h-8 w-8 text-[var(--muted-foreground)]" />
-            <p className="text-xs text-[var(--muted-foreground)]">Enter a folder path to explore files</p>
+            <p className="text-xs text-[var(--muted-foreground)]">{t('explorer.empty')}</p>
           </div>
         )}
       </div>

@@ -10,7 +10,7 @@ import { Lightbulb, RefreshCw, Sparkles } from 'lucide-react'
 import { api } from '@/shared/api-client'
 import { wsClient } from '@/shared/ws-client'
 import { cn, formatRelativeTime } from '@/shared/utils'
-import { useT } from '@/shared/i18n'
+import { useI18n, useT } from '@/shared/i18n'
 import { useInfiniteScroll } from '@/shared/use-infinite-scroll'
 import { useEvolutionStore } from './evolution-store'
 import { StatusBadge } from './status-badge'
@@ -198,7 +198,7 @@ function EmptyState({ label }: { label: string }) {
 }
 
 function RunListRow({ run, selected, onClick }: { run: RunListItem; selected: boolean; onClick: () => void }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   return (
     <button data-ui="row" data-active={selected || undefined}
       onClick={onClick}
@@ -235,7 +235,7 @@ function RunListRow({ run, selected, onClick }: { run: RunListItem; selected: bo
         {run.userHint ?? <span className="italic">{t('evolution.list.noHint')}</span>}
       </div>
       <div className="flex items-center gap-2 text-[10px] text-[var(--muted-foreground)]">
-        <span>{formatRelativeTime(run.createdAt, t)}</span>
+        <span>{formatRelativeTime(run.createdAt, t, bcp)}</span>
         <span>•</span>
         <span title={run.workspacePath} className="truncate">
           {run.workspacePath.split('/').pop()}

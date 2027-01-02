@@ -4,8 +4,7 @@ import { WecomSettings } from './wecom-settings'
 
 export const wecomAdminDescriptor: AdminChannelDescriptor = {
   id: 'wecom',
-  // Brand name — same in every locale, no i18n key needed.
-  label: 'WeCom',
+  label: 'channels.wecom',
   Icon: Briefcase,
   Component: WecomSettings,
 }

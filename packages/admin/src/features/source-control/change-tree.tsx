@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { GitFileStatus } from './types'
 import { statusMeta } from './status-meta'
 import { cn } from '@/shared/utils'
+import { useT } from '@/shared/i18n'
 import { getFileIcon } from '@/shared/file-icons'
 import { ChevronRight, ChevronDown, Plus, Minus } from 'lucide-react'
 
@@ -79,6 +80,7 @@ interface ChangeTreeProps {
 }
 
 export function ChangeTree({ files, group, selectedPath, onSelect, onAction }: ChangeTreeProps) {
+  const t = useT()
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const charOf = (f: GitFileStatus) => (group === 'staged' ? f.index : f.workingDir)
   const nodes = buildTree(files, charOf)
@@ -135,7 +137,7 @@ export function ChangeTree({ files, group, selectedPath, onSelect, onAction }: C
             e.stopPropagation()
             onAction([node.file.path])
           }}
-          title={group === 'staged' ? 'Unstage' : 'Stage'}
+          title={t(group === 'staged' ? 'sc.unstage' : 'sc.stage')}
           className="hidden shrink-0 rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] group-hover:block"
         >
           <ActionIcon className="h-3.5 w-3.5" />
@@ -143,7 +145,7 @@ export function ChangeTree({ files, group, selectedPath, onSelect, onAction }: C
         <span
           className="w-4 shrink-0 text-center font-mono text-[11px] font-semibold"
           style={{ color: meta.color }}
-          title={meta.label}
+          title={t(meta.labelKey)}
         >
           {meta.letter}
         </span>

@@ -4,8 +4,7 @@ import { FeishuSettings } from './feishu-settings'
 
 export const feishuAdminDescriptor: AdminChannelDescriptor = {
   id: 'feishu',
-  // Brand name — same in every locale, no i18n key needed.
-  label: 'Feishu',
+  label: 'channels.feishu',
   Icon: Building2,
   Component: FeishuSettings,
 }

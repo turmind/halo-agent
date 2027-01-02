@@ -102,7 +102,7 @@ describe('directory listing failure', () => {
     await advance(0)
     expect(tree).toHaveBeenCalledTimes(1)
     expect(text()).toContain('explorer.tree.loadFailed')
-    expect(text()).not.toContain('Loading...')
+    expect(text()).not.toContain('common.loading')
 
     await advance(1_999)
     expect(tree).toHaveBeenCalledTimes(1)
@@ -127,12 +127,12 @@ describe('directory listing failure', () => {
       new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason))))
     mountTree()
     await advance(0)
-    expect(text()).toContain('Loading...')
+    expect(text()).toContain('common.loading')
 
     await advance(TREE_FETCH_TIMEOUT_MS - 1)
-    expect(text()).toContain('Loading...')
+    expect(text()).toContain('common.loading')
     await advance(1)
-    expect(text()).not.toContain('Loading...')
+    expect(text()).not.toContain('common.loading')
     expect(text()).toContain('explorer.tree.loadFailed')
     expect(tree.mock.calls[0][2]?.aborted).toBe(true)
 
@@ -172,12 +172,12 @@ describe('reconnect while loading', () => {
     const { tree, calls } = heldListings()
     mountTree()
     await advance(0)
-    expect(text()).toContain('Loading...')
+    expect(text()).toContain('common.loading')
 
     await act(async () => { fakeWs.emit('_connected'); await vi.advanceTimersByTimeAsync(0) })
     expect(calls[0].signal.aborted).toBe(true)
     expect(tree).toHaveBeenCalledTimes(2)
-    expect(text()).toContain('Loading...')
+    expect(text()).toContain('common.loading')
     expect(text()).not.toContain('explorer.tree.loadFailed')
     expect(console.error).not.toHaveBeenCalled()
 

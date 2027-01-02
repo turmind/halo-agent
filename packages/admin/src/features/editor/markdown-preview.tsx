@@ -292,7 +292,7 @@ export function MarkdownPreview({ content, filePath, projectId }: MarkdownPrevie
                 const resolved = resolveSrc(typeof src === 'string' ? src : '', filePath, projectId)
                 if (!resolved) {
                   // Unresolvable — don't let the browser hit the current origin and 404
-                  return <span className="rounded border border-[var(--border)] bg-[var(--secondary)]/30 px-2 py-1 text-xs text-[var(--muted-foreground)]">[image unavailable: {alt || String(src)}]</span>
+                  return <span className="rounded border border-[var(--border)] bg-[var(--secondary)]/30 px-2 py-1 text-xs text-[var(--muted-foreground)]">[{t('common.imageUnavailable')}: {alt || String(src)}]</span>
                 }
                 return <SafeImage src={resolved} alt={alt ?? ''} {...rest} placeholderClassName="my-2 aspect-[4/3] w-full max-w-sm" />
               },

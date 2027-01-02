@@ -222,6 +222,9 @@ interface TerminalPanelProps {
 
 export function TerminalPanel({ headerless, onActiveNameChange }: TerminalPanelProps = {}) {
   const t = useT()
+  // Same reason as themeRef below: the ws handlers must not re-subscribe on a language switch.
+  const tRef = useRef(t)
+  useEffect(() => { tRef.current = t }, [t])
   const hostRef = useRef<HTMLDivElement>(null)
   const instancesRef = useRef<Map<string, TermInstance>>(new Map())
   const [tabs, setTabs] = useState<{ id: string; name: string }[]>([])
@@ -390,7 +393,7 @@ export function TerminalPanel({ headerless, onActiveNameChange }: TerminalPanelP
           inst.exited = true
           // Through the predictor too, so pending predictions are rolled back
           // before the line instead of by a later timer above it.
-          inst.term.write(inst.typeAhead.beforeServerInput('\r\n\x1b[90m[Process exited]\x1b[0m\r\n'))
+          inst.term.write(inst.typeAhead.beforeServerInput(`\r\n\x1b[90m[${tRef.current('terminal.exited')}]\x1b[0m\r\n`))
         }
       }
     }))

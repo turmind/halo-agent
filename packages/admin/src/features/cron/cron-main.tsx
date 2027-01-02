@@ -17,7 +17,7 @@ import { api } from '@/shared/api-client'
 import { wsClient } from '@/shared/ws-client'
 import { cn, confirmAction } from '@/shared/utils'
 import { useProjectStore } from '@/shared/stores/project-store'
-import { useT } from '@/shared/i18n'
+import { useI18n, useT } from '@/shared/i18n'
 import { useInfiniteScroll } from '@/shared/use-infinite-scroll'
 import { Combobox } from '@/shared/components/combobox'
 import { openTab } from '@/features/chat/chat-tabs'
@@ -116,7 +116,7 @@ function CronDetail({ job, onEdit, onDelete, onRunNow }: {
   onDelete: () => void
   onRunNow: () => void
 }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const [runs, setRuns] = useState<Run[]>([])
   const [logRunId, setLogRunId] = useState<string | null>(null)
   const [logBody, setLogBody] = useState<string | null>(null)
@@ -178,9 +178,9 @@ function CronDetail({ job, onEdit, onDelete, onRunNow }: {
     setLogLoading(true)
     try {
       const { log } = await api.cron.getRunLog(runId)
-      setLogBody(log ?? '(log file not available — retention or never written)')
+      setLogBody(log ?? t('cron.log.missing'))
     } catch (err) {
-      setLogBody(`error: ${err instanceof Error ? err.message : String(err)}`)
+      setLogBody(t('cron.error', { error: err instanceof Error ? err.message : String(err) }))
     } finally {
       setLogLoading(false)
     }
@@ -211,12 +211,12 @@ function CronDetail({ job, onEdit, onDelete, onRunNow }: {
           {job.webhookPath
             ? <div className="col-span-2 truncate"><span className="text-[var(--foreground)]">{t('cron.field.webhook')}</span> <span className="font-mono">{location.origin + job.webhookPath}</span></div>
             : job.runAt
-            ? <div><span className="text-[var(--foreground)]">{t('cron.field.runAt')}</span> <span className="font-mono">{new Date(job.runAt).toLocaleString()}{job.timezone ? ` (${job.timezone})` : ''}</span></div>
+            ? <div><span className="text-[var(--foreground)]">{t('cron.field.runAt')}</span> <span className="font-mono">{new Date(job.runAt).toLocaleString(bcp)}{job.timezone ? ` (${job.timezone})` : ''}</span></div>
             : <div><span className="text-[var(--foreground)]">{t('cron.field.schedule')}</span> <span className="font-mono">{job.schedule}{job.timezone ? ` (${job.timezone})` : ''}</span></div>}
           <div><span className="text-[var(--foreground)]">{t('cron.field.agent')}</span> {job.agentId}</div>
           <div><span className="text-[var(--foreground)]">{t('cron.field.timeoutSec')}</span> {job.timeoutSec != null ? `${job.timeoutSec}s` : t('cron.field.timeoutSecDefault')}</div>
-          {job.activeFrom != null && <div><span className="text-[var(--foreground)]">{t('cron.field.activeFrom')}</span> <span className="font-mono">{new Date(job.activeFrom).toLocaleString()}</span></div>}
-          {job.activeUntil != null && <div><span className="text-[var(--foreground)]">{t('cron.field.activeUntil')}</span> <span className="font-mono">{new Date(job.activeUntil).toLocaleString()}</span></div>}
+          {job.activeFrom != null && <div><span className="text-[var(--foreground)]">{t('cron.field.activeFrom')}</span> <span className="font-mono">{new Date(job.activeFrom).toLocaleString(bcp)}</span></div>}
+          {job.activeUntil != null && <div><span className="text-[var(--foreground)]">{t('cron.field.activeUntil')}</span> <span className="font-mono">{new Date(job.activeUntil).toLocaleString(bcp)}</span></div>}
           <div className="col-span-2 truncate"><span className="text-[var(--foreground)]">{t('cron.field.workspace')}</span> {job.workspacePath}</div>
           <div className="col-span-2 truncate"><span className="text-[var(--foreground)]">{t('cron.field.folder')}</span> <span className="font-mono">{job.workingDir ?? t('cron.field.folderRoot')}</span></div>
           <div className="col-span-2 truncate"><span className="text-[var(--foreground)]">{t('cron.field.session')}</span> <span className="font-mono">{job.stateless ? t('cron.field.sessionStateless') : (job.sessionId ?? t('cron.field.sessionDefault', { id: job.effectiveSessionId }))}</span></div>
@@ -247,17 +247,17 @@ function CronDetail({ job, onEdit, onDelete, onRunNow }: {
                         r.status === 'running' ? 'bg-amber-700 text-amber-50' :
                         r.status === 'skipped' ? 'bg-[var(--accent)] text-[var(--foreground)]' :
                         'bg-red-700 text-red-50',
-                      )}>{r.status}</span>
-                      <span className="text-[var(--muted-foreground)]">{new Date(r.startedAt).toLocaleString()}</span>
+                      )}>{t(`cron.run.status.${r.status}`)}</span>
+                      <span className="text-[var(--muted-foreground)]">{new Date(r.startedAt).toLocaleString(bcp)}</span>
                       <span className="text-[var(--muted-foreground)]">·</span>
-                      <span className="text-[var(--muted-foreground)]">{r.triggerKind}</span>
+                      <span className="text-[var(--muted-foreground)]">{t(`cron.run.trigger.${r.triggerKind}`)}</span>
                       {r.eventCount > 0 && <span className="text-[var(--muted-foreground)]">{t('cron.run.events', { n: r.eventCount })}</span>}
                       {r.sessionId && <span className="truncate font-mono text-[10px] text-[var(--muted-foreground)]" title={t('cron.run.session')}>{r.sessionId}</span>}
                     </div>
                     {/* Pre-in-process runs have a log file; newer ones ran in a session (live in chat).
                         Chat tabs belong to the open workspace, so only its sessions can be opened here. */}
                     {r.logPath
-                      ? <button onClick={() => { void onShowLog(r.id) }} className="rounded bg-[var(--accent)] px-2 py-0.5 text-[10px] hover:opacity-90">Log</button>
+                      ? <button onClick={() => { void onShowLog(r.id) }} className="rounded bg-[var(--accent)] px-2 py-0.5 text-[10px] hover:opacity-90">{t('cron.run.log')}</button>
                       : r.sessionId && (r.workspacePath ?? job.workspacePath) === activeProject?.path && (
                         <button onClick={() => onOpenSession(r.sessionId!)} className="flex shrink-0 items-center gap-1 rounded bg-[var(--accent)] px-2 py-0.5 text-[10px] hover:opacity-90">
                           <MessageSquare className="h-3 w-3" /> {t('cron.run.openSession')}
@@ -411,10 +411,10 @@ function CronForm({ initial, onClose, onSaved }: {
     const tzs = listTimezones()
     const pinned = tzs.includes(hostTz) ? hostTz : tzs[0]
     return [
-      { id: pinned, label: `${pinned} (default)` },
+      { id: pinned, label: t('cron.field.sessionDefault', { id: pinned }) },
       ...tzs.filter((tz) => tz !== pinned).map((tz) => ({ id: tz, label: tz })),
     ]
-  }, [hostTz])
+  }, [hostTz, t])
   // Empty string = "use host TZ" sentinel (server stores null). The UI
   // shows a labelled default option for clarity.
   const [timezone, setTimezone] = useState(initial?.timezone ?? '')
@@ -899,7 +899,7 @@ function CronForm({ initial, onClose, onSaved }: {
                 // (its dispatcher uses the QR-bound owner) so we hide
                 // the input there.
                 const needsChatId = tg.channelType !== 'wechat'
-                const chatIdHint = tg.channelType === 'slack' ? 'D… (DM) / C… (channel) / C…:1700.0 (thread)'
+                const chatIdHint = tg.channelType === 'slack' ? t('cron.form.chatIdHint.slack')
                   : tg.channelType === 'telegram' ? t('cron.form.chatIdHint.telegram')
                   : tg.channelType === 'feishu' ? t('cron.form.chatIdHint.feishu')
                   : tg.channelType === 'wecom' ? t('cron.form.chatIdHint.wecom')

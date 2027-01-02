@@ -23,6 +23,7 @@ import { useState, useEffect } from 'react'
 import { useProjectStore } from '@/shared/stores/project-store'
 import { SafeImage } from '@/shared/components/safe-image'
 import { X, Download, FileText, Music, Video, Image as ImageIcon } from 'lucide-react'
+import { useT } from '@/shared/i18n'
 
 export interface MediaRef {
   path: string
@@ -150,6 +151,7 @@ function KindIcon({ kind }: { kind: MediaRef['kind'] }) {
 }
 
 function MediaModal({ media, onClose }: { media: MediaRef; onClose: () => void }) {
+  const t = useT()
   const projectPath = useProjectStore((s) => s.activeProject?.path ?? null)
   const url = buildMediaUrl(media.path, projectPath)
   // Cache-buster captured once per modal open: workspace files can be
@@ -183,8 +185,8 @@ function MediaModal({ media, onClose }: { media: MediaRef; onClose: () => void }
           download={fileName}
           onClick={(e) => e.stopPropagation()}
           className="absolute right-14 top-4 rounded p-2 text-white/80 hover:bg-white/10 hover:text-white"
-          aria-label="Download"
-          title="Download"
+          aria-label={t('editor.download')}
+          title={t('editor.download')}
         >
           <Download className="h-5 w-5" />
         </a>
@@ -192,7 +194,7 @@ function MediaModal({ media, onClose }: { media: MediaRef; onClose: () => void }
       <button
         onClick={onClose}
         className="absolute right-4 top-4 rounded p-2 text-white/80 hover:bg-white/10 hover:text-white"
-        aria-label="Close"
+        aria-label={t('common.close')}
       >
         <X className="h-5 w-5" />
       </button>
@@ -217,7 +219,7 @@ function MediaModal({ media, onClose }: { media: MediaRef; onClose: () => void }
             download={fileName}
             className="rounded bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20 no-underline"
           >
-            Download {fileName}
+            {t('chat.downloadFile', { name: fileName })}
           </a>
         )}
         <div className="max-w-[90vw] truncate font-mono text-[11px] text-white/60">

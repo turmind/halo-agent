@@ -55,15 +55,15 @@ const render = (path: string, onClose: () => void = () => {}) =>
 
 describe('Explorer folder download', () => {
   it('the context menu offers Download on files, folders and the workspace root', () => {
-    expect(menuItems('src/a.ts', false)).toContain('Download')
-    expect(menuItems('src', true)).toContain('Download')
-    expect(menuItems('', true)).toContain('Download')
+    expect(menuItems('src/a.ts', false)).toContain('editor.download')
+    expect(menuItems('src', true)).toContain('editor.download')
+    expect(menuItems('', true)).toContain('editor.download')
   })
 
   it('folder Download hands the folder to onAction as a directory', () => {
     const onAction = vi.fn()
     act(() => root.render(createElement(FileContextMenu, { x: 0, y: 0, path: 'src', name: 'src', isDir: true, onAction, onClose: () => {} })))
-    act(() => button('Download')!.click())
+    act(() => button('editor.download')!.click())
     expect(onAction).toHaveBeenCalledWith({ type: 'download', path: 'src', isDir: true })
   })
 
@@ -160,7 +160,7 @@ describe('Explorer folder download', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, estimateBody(2)))
     const t = vi.fn((key: string, params?: Record<string, string | number>) => `${key}${params ? JSON.stringify(params) : ''}`)
     const i18n = await import('../src/shared/i18n/context')
-    vi.spyOn(i18n, 'useT').mockReturnValue(t)
+    vi.spyOn(i18n, 'useI18n').mockReturnValue({ t, lang: 'en', bcp: 'en-US' } as unknown as ReturnType<typeof i18n.useI18n>)
     render('')
     await flush()
     expect(container.querySelector('[role="dialog"]')!.getAttribute('aria-label')).toBe('explorer.download.title{"name":"my-ws"}')
@@ -184,7 +184,7 @@ describe('Explorer multi-select download', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, estimateBody(4)))
     const t = vi.fn((key: string, params?: Record<string, string | number>) => `${key}${params ? JSON.stringify(params) : ''}`)
     const i18n = await import('../src/shared/i18n/context')
-    vi.spyOn(i18n, 'useT').mockReturnValue(t)
+    vi.spyOn(i18n, 'useI18n').mockReturnValue({ t, lang: 'en', bcp: 'en-US' } as unknown as ReturnType<typeof i18n.useI18n>)
     act(() => root.render(createElement(DownloadFolderDialog, { paths: ['docs/a.txt', 'docs/b c.md', 'docs/dir'], projectId: '/ws', onClose: () => {} })))
     await flush()
     expect(fetchMock.mock.calls[0][0]).toBe('/api/files/download-folder?path=docs%2Fa.txt&path=docs%2Fb%20c.md&path=docs%2Fdir&projectId=%2Fws&estimate=1')

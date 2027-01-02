@@ -115,17 +115,17 @@ export function SkillsSidebar() {
 
   async function handleCreate(scope: 'global' | 'workspace') {
     if (scope === 'workspace' && !projectId) return
-    const name = await promptInput(`New ${scope} skill name:`)
+    const name = await promptInput(t(`skill.newPrompt.${scope}`))
     if (!name?.trim()) return
     const generatedId = name.trim().toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '-').replace(/^-|-$/g, '')
     // Same id in another scope: precedence is workspace > global > extension.
     const conflict = skills.find((s) => s.id === generatedId && s.scope !== scope)
     if (conflict) {
       const msg = conflict.scope === 'workspace'
-        ? `Workspace skill "${conflict.name}" has the same ID.\nIt will override this global skill in that project.\n\nContinue?`
+        ? t('skill.conflict.workspace', { name: conflict.name })
         : conflict.scope === 'extension'
-          ? `Skill "${conflict.name}" from extension ${conflict.extId ?? ''} has the same ID.\nThe new ${scope} skill will override it at runtime.\n\nContinue?`
-          : `Global skill "${conflict.name}" has the same ID.\nWorkspace version will override it at runtime.\n\nContinue?`
+          ? t('skill.conflict.extension', { name: conflict.name, ext: conflict.extId ?? '' })
+          : t('skill.conflict.global', { name: conflict.name })
       if (!(await confirmAction(msg))) return
     }
     try {
@@ -156,7 +156,7 @@ export function SkillsSidebar() {
 
   async function handleDelete(e: React.MouseEvent, skill: Skill) {
     e.stopPropagation()
-    if (!(await confirmAction(`Delete skill "${skill.name}"?`))) return
+    if (!(await confirmAction(t('skill.confirmDelete', { name: skill.name })))) return
     try {
       await api.skills.remove(
         skill.id,
@@ -207,7 +207,7 @@ export function SkillsSidebar() {
           {!readOnly && (
             <button
               onClick={(e) => { e.stopPropagation(); handleCreate(scope) }}
-              title={`New ${scope} skill`}
+              title={t(`skill.new.${scope}`)}
               className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
             >
               <Plus className="h-3 w-3" />
@@ -231,7 +231,7 @@ export function SkillsSidebar() {
                 <p className="text-[11px] font-medium text-[var(--foreground)] truncate">{skill.name}</p>
                 {(skill.disabled || skill.overridden || skill.description || readOnly) && (
                   <p className="text-[10px] text-[var(--muted-foreground)] truncate">
-                    {skill.disabled ? 'disabled' : skill.overridden ? 'overridden' : readOnly ? t('skill.fromExtension', { ext: skill.extId ?? '' }) : skill.description}
+                    {skill.disabled ? t('common.disabled') : skill.overridden ? t('common.overridden') : readOnly ? t('skill.fromExtension', { ext: skill.extId ?? '' }) : skill.description}
                   </p>
                 )}
               </div>
@@ -241,7 +241,7 @@ export function SkillsSidebar() {
                   'shrink-0 rounded p-0.5 text-[var(--muted-foreground)] transition-opacity hover:text-[var(--foreground)]',
                   skill.disabled ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                 )}
-                title={skill.disabled ? 'Enable skill' : 'Disable skill'}
+                title={t(skill.disabled ? 'skill.enable' : 'skill.disable')}
               >
                 {skill.disabled ? <ToggleLeft className="h-4.5 w-4.5" /> : <ToggleRight className="h-4.5 w-4.5 text-blue-500" />}
               </button>
@@ -249,7 +249,7 @@ export function SkillsSidebar() {
                 <button
                   onClick={(e) => handleDelete(e, skill)}
                   className="shrink-0 rounded p-0.5 text-[var(--muted-foreground)] opacity-0 transition-opacity group-hover:opacity-100 hover:text-red-400"
-                  title="Delete skill"
+                  title={t('skill.delete')}
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -270,7 +270,7 @@ export function SkillsSidebar() {
         <button
           onClick={() => bumpSkillBus()}
           disabled={refreshing}
-          title="Refresh skills"
+          title={t('skill.refresh')}
           className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />

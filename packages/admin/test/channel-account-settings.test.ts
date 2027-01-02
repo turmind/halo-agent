@@ -84,12 +84,12 @@ describe('channel settings: wecom (shared list shell + add dialog)', () => {
     const rows = container.querySelectorAll('li')
     expect(rows).toHaveLength(2)
     expect(rows[0].textContent).toContain('Ops Bot')
-    expect(rows[0].textContent).toContain('Workspace')
-    expect(rows[0].textContent).toContain('bot:wecombot_1 → /ws/a')
+    expect(rows[0].textContent).toContain('chat.access.workspace')
+    expect(rows[0].textContent).toContain('wecom.detail → /ws/a')
     expect(rows[0].textContent).not.toContain('wecom.pathMissing')
     // No label → falls back to the bot id; missing path is flagged.
     expect(rows[1].textContent).toContain('wecombot_2')
-    expect(rows[1].textContent).toContain('Readonly')
+    expect(rows[1].textContent).toContain('chat.access.readonly')
     expect(rows[1].textContent).toContain('wecom.pathMissing')
   })
 
@@ -210,10 +210,10 @@ describe('channel settings: observer on a chat channel', () => {
   it('badges an observer account as Observer, not Full', async () => {
     vi.spyOn(api.wecom, 'listAccounts').mockResolvedValue({ accounts: [observerAccount] })
     await mount(WecomSettings)
-    const badge = [...container.querySelectorAll('li span')].find((el) => el.textContent === 'Observer')
+    const badge = [...container.querySelectorAll('li span')].find((el) => el.textContent === 'channels.observer')
     expect(badge).toBeDefined()
     expect(badge!.className).toContain('bg-teal-500/15')
-    expect(container.querySelector('li')!.textContent).not.toContain('Full')
+    expect(container.querySelector('li')!.textContent).not.toContain('chat.access.full')
   })
 
   it('edit form shows observer as a disabled entry and leaves it out of the patch unless changed', async () => {

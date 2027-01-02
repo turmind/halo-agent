@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { GitBranch, Tag } from 'lucide-react'
 import { api } from '@/shared/api-client'
 import { timeAgo } from '@/shared/components/session-list-dropdown'
-import { useT } from '@/shared/i18n'
-import { cn } from '@/shared/utils'
+import { useI18n, useT } from '@/shared/i18n'
+import { cn, errorText } from '@/shared/utils'
 import { getFileIcon } from '@/shared/file-icons'
 import { useGitStore } from './git-store'
 import { statusMeta } from './status-meta'
@@ -89,6 +89,7 @@ function CommitFileRow({
   active: boolean
   onSelect: () => void
 }) {
+  const t = useT()
   const meta = statusMeta(file.status)
   const { Icon, color } = getFileIcon(file.path)
   const { name, dir } = splitPath(file.path)
@@ -107,7 +108,7 @@ function CommitFileRow({
       <span
         className="w-4 shrink-0 text-center font-mono text-[11px] font-semibold"
         style={{ color: meta.color }}
-        title={meta.label}
+        title={t(meta.labelKey)}
       >
         {meta.letter}
       </span>
@@ -127,7 +128,7 @@ function CommitFileRow({
  * git-store selection — the same viewer the Changes list drives.
  */
 export function GitGraph({ projectId }: { projectId: string }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const select = useGitStore((s) => s.select)
   const selected = useGitStore((s) => s.selected)
   const [commits, setCommits] = useState<Commit[]>([])
@@ -161,7 +162,7 @@ export function GitGraph({ projectId }: { projectId: string }) {
       setLoaded(true)
     },
     (err) => {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err, t))
       setLoaded(true)
     },
   )
@@ -258,7 +259,7 @@ export function GitGraph({ projectId }: { projectId: string }) {
                 <div className="mt-1 flex items-center gap-1.5 text-[10px] text-[var(--muted-foreground)]">
                   <span className="font-mono">{commit.shortHash}</span>
                   <span className="truncate">{commit.author}</span>
-                  <span className="shrink-0">· {timeAgo(commit.date)}</span>
+                  <span className="shrink-0">· {timeAgo(commit.date, t, bcp)}</span>
                 </div>
                 {refs.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">

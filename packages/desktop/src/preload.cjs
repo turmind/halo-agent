@@ -16,6 +16,9 @@
 // collide with page SVGs. Unique id suffix `_bvo` avoids any clash.
 const HALO_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><defs><radialGradient id="core_bvo" cx="42%" cy="38%" r="68%"><stop offset="0" stop-color="#d8e6ff"/><stop offset="0.35" stop-color="#8aa6ff"/><stop offset="1" stop-color="#9b6bff"/></radialGradient><linearGradient id="ring_bvo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6f9bff"/><stop offset="1" stop-color="#a06bff"/></linearGradient><linearGradient id="bg_bvo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e1430"/><stop offset="1" stop-color="#070a16"/></linearGradient><clipPath id="sq_bvo"><rect x="104" y="104" width="816" height="816" rx="182"/></clipPath></defs><g clip-path="url(#sq_bvo)"><rect x="104" y="104" width="816" height="816" fill="url(#bg_bvo)"/><circle cx="512" cy="512" r="118" fill="none" stroke="url(#ring_bvo)" stroke-width="15" opacity="0.34"/><circle cx="512" cy="512" r="176" fill="none" stroke="url(#ring_bvo)" stroke-width="12" opacity="0.20"/><circle cx="512" cy="512" r="62" fill="url(#core_bvo)"/></g></svg>`
 
+// The admin keeps <html lang> on its UI language (shared/i18n/context.tsx).
+const tr = (en, zh) => document.documentElement.lang.startsWith('zh') ? zh : en
+
 function showOverlay(message, kind /* 'alert' | 'confirm' */, onConfirm) {
   const overlay = document.createElement('div')
   overlay.style.cssText = `
@@ -48,13 +51,13 @@ function showOverlay(message, kind /* 'alert' | 'confirm' */, onConfirm) {
   actions.style.cssText = 'display: flex; gap: 8px; justify-content: flex-end;'
 
   const okBtn = document.createElement('button')
-  okBtn.textContent = 'OK'
+  okBtn.textContent = tr('OK', '确定')
   okBtn.style.cssText = 'padding: 4px 14px; border-radius: 4px; border: 1px solid transparent; background: #0a84ff; color: #fff; cursor: pointer;'
   okBtn.onclick = () => { document.body.removeChild(overlay); onConfirm(true) }
 
   if (kind === 'confirm') {
     const cancelBtn = document.createElement('button')
-    cancelBtn.textContent = 'Cancel'
+    cancelBtn.textContent = tr('Cancel', '取消')
     cancelBtn.style.cssText = 'padding: 4px 14px; border-radius: 4px; border: 1px solid #2a2a2a; background: #27272a; color: #ededed; cursor: pointer;'
     cancelBtn.onclick = () => { document.body.removeChild(overlay); onConfirm(false) }
     actions.appendChild(cancelBtn)
@@ -118,12 +121,12 @@ window.haloPrompt = function (message, defaultValue) {
     const finish = (value) => { if (overlay.parentNode) document.body.removeChild(overlay); resolve(value) }
 
     const cancelBtn = document.createElement('button')
-    cancelBtn.textContent = 'Cancel'
+    cancelBtn.textContent = tr('Cancel', '取消')
     cancelBtn.style.cssText = 'padding: 4px 14px; border-radius: 4px; border: 1px solid #2a2a2a; background: #27272a; color: #ededed; cursor: pointer;'
     cancelBtn.onclick = () => finish(null)
 
     const okBtn = document.createElement('button')
-    okBtn.textContent = 'OK'
+    okBtn.textContent = tr('OK', '确定')
     okBtn.style.cssText = 'padding: 4px 14px; border-radius: 4px; border: 1px solid transparent; background: #0a84ff; color: #fff; cursor: pointer;'
     okBtn.onclick = () => finish(input.value)
 
@@ -274,7 +277,7 @@ window.haloCamera = {
       const devices = await navigator.mediaDevices.enumerateDevices()
       return devices
         .filter((d) => d.kind === 'videoinput')
-        .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }))
+        .map((d, i) => ({ deviceId: d.deviceId, label: d.label || tr(`Camera ${i + 1}`, `摄像头 ${i + 1}`) }))
     } catch {
       return []
     }
@@ -395,7 +398,7 @@ ipcRenderer.on('halo:display-pick', (_e, { reqId, sources, audioSupported }) => 
   iconWrap.style.cssText = 'flex: none; width: 36px; height: 36px;'
   iconWrap.innerHTML = HALO_ICON_SVG.replace('width="32" height="32"', 'width="36" height="36"')
   const title = document.createElement('div')
-  title.textContent = '选择要共享的窗口或屏幕 / Choose a window or screen'
+  title.textContent = tr('Choose a window or screen', '选择要共享的窗口或屏幕')
   title.style.cssText = 'font-weight: 600;'
   header.appendChild(iconWrap)
   header.appendChild(title)
@@ -412,7 +415,7 @@ ipcRenderer.on('halo:display-pick', (_e, { reqId, sources, audioSupported }) => 
   let selectedTile = null
   let includeAudio = null
   const shareBtn = document.createElement('button')
-  shareBtn.textContent = '共享 / Share'
+  shareBtn.textContent = tr('Share', '共享')
   shareBtn.disabled = true
   shareBtn.style.cssText = 'padding: 4px 14px; border-radius: 4px; border: 1px solid transparent; background: #0a84ff; color: #fff; cursor: pointer; opacity: .5;'
   const share = () => { if (selectedId) finish(selectedId, includeAudio ? includeAudio.checked : false) }
@@ -430,7 +433,7 @@ ipcRenderer.on('halo:display-pick', (_e, { reqId, sources, audioSupported }) => 
       img.style.cssText = 'width: 100%; height: 100%; object-fit: contain;'
       preview.appendChild(img)
     } else {
-      preview.textContent = '无预览 / No preview'
+      preview.textContent = tr('No preview', '无预览')
     }
     const label = document.createElement('div')
     label.style.cssText = 'display: flex; align-items: center; gap: 6px; margin-top: 6px; min-width: 0;'
@@ -462,7 +465,7 @@ ipcRenderer.on('halo:display-pick', (_e, { reqId, sources, audioSupported }) => 
   }
   if (!sources.length) {
     const empty = document.createElement('div')
-    empty.textContent = '没有可共享的窗口或屏幕 / No windows or screens available'
+    empty.textContent = tr('No windows or screens available', '没有可共享的窗口或屏幕')
     empty.style.cssText = 'grid-column: 1 / -1; color: #71717a; padding: 24px 0; text-align: center;'
     grid.appendChild(empty)
   }
@@ -474,13 +477,13 @@ ipcRenderer.on('halo:display-pick', (_e, { reqId, sources, audioSupported }) => 
     includeAudio.type = 'checkbox'
     includeAudio.checked = true
     audioLabel.appendChild(includeAudio)
-    audioLabel.appendChild(document.createTextNode('同时录制系统声音 / Include system audio'))
+    audioLabel.appendChild(document.createTextNode(tr('Include system audio', '同时录制系统声音')))
     actions.appendChild(audioLabel)
   } else {
     actions.style.justifyContent = 'flex-end'
   }
   const cancelBtn = document.createElement('button')
-  cancelBtn.textContent = '取消 / Cancel'
+  cancelBtn.textContent = tr('Cancel', '取消')
   cancelBtn.style.cssText = 'padding: 4px 14px; border-radius: 4px; border: 1px solid #2a2a2a; background: #27272a; color: #ededed; cursor: pointer;'
   cancelBtn.onclick = () => finish(null, false)
   actions.appendChild(cancelBtn)

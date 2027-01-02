@@ -62,12 +62,14 @@ export function confirmAction(message: string): Promise<boolean> {
  *
  * Pass the i18n `t` (from `useT()`) to render in the active language via the
  * `time.*` keys; without it the English literals are used — kept for callers
- * that render outside a component context. Beyond 30 days an absolute
- * locale date is shown instead of an ever-growing day count.
+ * that render outside a component context. Beyond 30 days an absolute date is
+ * shown instead of an ever-growing day count, in `bcp`'s format (the
+ * browser's without it).
  */
 export function formatRelativeTime(
   date: string | number,
   t?: (key: string, params?: Record<string, string | number>) => string,
+  bcp?: string,
 ): string {
   const ms = typeof date === 'number' ? date : new Date(date).getTime()
   const minutes = Math.floor((Date.now() - ms) / 60_000)
@@ -77,7 +79,24 @@ export function formatRelativeTime(
   if (hours < 24) return t ? t('time.hours', { n: hours }) : `${hours}h ago`
   const days = Math.floor(hours / 24)
   if (days < 30) return t ? t('time.days', { n: days }) : `${days}d ago`
-  return new Date(ms).toLocaleDateString()
+  return new Date(ms).toLocaleDateString(bcp)
+}
+
+/** "{n} msgs · {how long ago}" — the stats line of every session list. */
+export function formatSessionStats(
+  s: { exchangeCount: number; updatedAt: number },
+  t: (key: string, params?: Record<string, string | number>) => string,
+  bcp: string,
+): string {
+  const count = t(s.exchangeCount === 1 ? 'chat.sessions.msg' : 'chat.sessions.msgs', { n: s.exchangeCount })
+  return `${count} · ${formatRelativeTime(s.updatedAt, t, bcp)}`
+}
+
+/** A caught request error as display text: our own deadline (`withDeadline`)
+ *  reads in the UI language, a server message stays as sent. */
+export function errorText(err: unknown, t: (key: string) => string): string {
+  if (err instanceof DOMException && err.name === 'TimeoutError') return t('common.requestTimeout')
+  return err instanceof Error ? err.message : String(err)
 }
 
 /** Human-readable byte size — B / KB / MB with one decimal. */

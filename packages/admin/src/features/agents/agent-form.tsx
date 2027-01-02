@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { cn } from '@/shared/utils'
-import { useT } from '@/shared/i18n'
+import { useI18n, useT } from '@/shared/i18n'
 import { Combobox } from '@/shared/components/combobox'
 import { resolveModelEndpoints } from './model-endpoints'
 
@@ -151,7 +151,7 @@ function migrateContext(
  *  integers within it — an over-max draft stays local with an error, an empty
  *  one silently, so autosave never sees it (the server would 400 an over-max). */
 function ContextTokensInput({ value, max, onCommit }: { value: number; max?: number; onCommit: (v: number) => void }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const [draft, setDraft] = useState(String(value))
   const [prevValue, setPrevValue] = useState(value)
   if (value !== prevValue) { setPrevValue(value); setDraft(String(value)) }
@@ -171,7 +171,7 @@ function ContextTokensInput({ value, max, onCommit }: { value: number; max?: num
       />
       {max !== undefined && (
         <p className={cn(DESC_CLS, 'mt-0.5', over && 'text-red-500')}>
-          {t(over ? 'agent.contextOverMax' : 'agent.contextMax', { max: max.toLocaleString() })}
+          {t(over ? 'agent.contextOverMax' : 'agent.contextMax', { max: max.toLocaleString(bcp) })}
         </p>
       )}
     </>
@@ -182,6 +182,16 @@ const INPUT_CLS = 'h-7 w-full rounded border border-[var(--border)] bg-[var(--ca
 const SELECT_CLS = 'h-7 w-full rounded border border-[var(--border)] bg-[var(--card)] px-2 text-xs text-[var(--foreground)] outline-none focus:border-[var(--primary)] appearance-none cursor-pointer'
 const LABEL_CLS = 'text-[11px] font-medium text-[var(--foreground)]'
 const DESC_CLS = 'text-[10px] text-[var(--muted-foreground)]'
+
+/** Preset labels come from the provider yaml ("High", "5min"); known ones are
+ *  shown in the UI language, anything else as written. */
+function presetOptions(presets: Array<{ value: string; label: string }>, t: ReturnType<typeof useT>) {
+  return presets.map((p) => {
+    const key = `agent.preset.${p.label.toLowerCase()}`
+    const label = t(key)
+    return { id: p.value, label: label === key ? p.label : label }
+  })
+}
 
 /**
  * One capability row: a checkbox that enables/disables the capability, plus an
@@ -204,6 +214,7 @@ function CapabilityControl({
   presets: Array<{ value: string; label: string }>
   onChange: (next: string | undefined) => void
 }) {
+  const t = useT()
   return (
     <div className="flex items-center gap-2">
       <label className="flex items-center gap-1.5 cursor-pointer">
@@ -218,7 +229,7 @@ function CapabilityControl({
       {enabled && (
         <Combobox
           value={value || defaultValue}
-          presets={presets.map((p) => ({ id: p.value, label: p.label }))}
+          presets={presetOptions(presets, t)}
           onCommit={(next) => onChange(next || undefined)}
           minWidth={110}
           className="h-7"
@@ -305,7 +316,7 @@ export function AgentForm({
   onUpdateNested: (parentKey: string, childKey: string, value: unknown) => void
   onToggleArrayItem: (key: string, item: string) => void
 }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const model = (data.model ?? {}) as Record<string, unknown>
   const context = (data.context ?? {}) as Record<string, string | number>
   const skills = Array.isArray(data.skills) ? (data.skills as string[]) : []
@@ -437,7 +448,7 @@ export function AgentForm({
                 <Combobox
                   value={selectedModelId}
                   presets={providerModels.map((m) => ({ id: m.id, label: m.displayName ?? m.id }))}
-                  placeholder="model id"
+                  placeholder={t('agent.modelId.placeholder')}
                   onCommit={(next) => changeModelId(next)}
                   className="mt-1"
                 />
@@ -465,7 +476,7 @@ export function AgentForm({
                   className="mt-1"
                 />
                 {defaultEp && !model.endpoint && (
-                  <p className={cn(DESC_CLS, 'mt-0.5')}>Default: {defaultEp}</p>
+                  <p className={cn(DESC_CLS, 'mt-0.5')}>{t('agent.endpointDefault', { endpoint: defaultEp })}</p>
                 )}
                 {endpointNote && (
                   <p className={cn(DESC_CLS, 'mt-0.5')}>{endpointNote}</p>
@@ -485,11 +496,11 @@ export function AgentForm({
               value={model.maxTokens != null ? String(model.maxTokens) : ''}
               onChange={(e) => onUpdateNested('model', 'maxTokens', e.target.value ? Number(e.target.value) : undefined)}
               className={cn(INPUT_CLS, 'mt-1')}
-              placeholder={selectedModel?.maxOutputTokens ? String(selectedModel.maxOutputTokens) : 'auto'}
+              placeholder={selectedModel?.maxOutputTokens ? String(selectedModel.maxOutputTokens) : t('agent.maxTokensAutoPlaceholder')}
             />
             <p className={cn(DESC_CLS, 'mt-0.5')}>
               {selectedModel?.maxOutputTokens
-                ? t('agent.maxTokensDefault', { max: selectedModel.maxOutputTokens.toLocaleString() })
+                ? t('agent.maxTokensDefault', { max: selectedModel.maxOutputTokens.toLocaleString(bcp) })
                 : t('agent.maxTokensAuto')}
             </p>
           </div>
@@ -507,7 +518,7 @@ export function AgentForm({
                   the field (not sent). Default value from registry. */}
               {ttlPresets && (
                 <CapabilityControl
-                  label="Prompt Caching"
+                  label={t('agent.promptCaching')}
                   enabled={!!model.promptCaching}
                   value={typeof model.promptCaching === 'string' ? model.promptCaching : ''}
                   defaultValue={caps.promptCaching?.default ?? ttlPresets[0].value}
@@ -521,7 +532,7 @@ export function AgentForm({
                   removes the field so nothing is sent (server falls back to default). */}
               {caps.verbosity?.presets?.length && (
                 <CapabilityControl
-                  label="Verbosity"
+                  label={t('agent.verbosity')}
                   enabled={typeof model.verbosity === 'string'}
                   value={typeof model.verbosity === 'string' ? model.verbosity : ''}
                   defaultValue={caps.verbosity.default ?? caps.verbosity.presets[0].value}
@@ -558,9 +569,9 @@ export function AgentForm({
                   )
                   return (
                     <div className="flex items-center gap-1">
-                      <Toggle field="image" label="Image" value={userImage} />
-                      <Toggle field="video" label="Video" value={userVideo} />
-                      <Toggle field="audio" label="Audio" value={userAudio} />
+                      <Toggle field="image" label={t('media.image')} value={userImage} />
+                      <Toggle field="video" label={t('media.video')} value={userVideo} />
+                      <Toggle field="audio" label={t('settings.models.cap.audio')} value={userAudio} />
                     </div>
                   )
                 }
@@ -569,17 +580,17 @@ export function AgentForm({
                   <div className="flex items-center gap-1">
                     {caps.image !== undefined && (
                       <span className={cn('rounded px-2 py-0.5 text-[10px] font-medium', caps.image ? 'bg-emerald-500/15 text-emerald-600' : 'bg-[var(--secondary)] text-[var(--muted-foreground)]')}>
-                        Image
+                        {t('media.image')}
                       </span>
                     )}
                     {caps.video !== undefined && (
                       <span className={cn('rounded px-2 py-0.5 text-[10px] font-medium', caps.video ? 'bg-emerald-500/15 text-emerald-600' : 'bg-[var(--secondary)] text-[var(--muted-foreground)]')}>
-                        Video
+                        {t('media.video')}
                       </span>
                     )}
                     {caps.audio !== undefined && (
                       <span className={cn('rounded px-2 py-0.5 text-[10px] font-medium', caps.audio ? 'bg-emerald-500/15 text-emerald-600' : 'bg-[var(--secondary)] text-[var(--muted-foreground)]')}>
-                        Audio
+                        {t('settings.models.cap.audio')}
                       </span>
                     )}
                   </div>
@@ -612,12 +623,12 @@ export function AgentForm({
                         }}
                         className="rounded border-[var(--border)] bg-[var(--card)] text-[var(--primary)] focus:ring-[var(--primary)] h-3.5 w-3.5 cursor-pointer"
                       />
-                      <span className={LABEL_CLS}>Thinking</span>
+                      <span className={LABEL_CLS}>{t('settings.models.cap.thinking')}</span>
                     </label>
                     {enabled && effectiveMode === 'adaptive' && effortPresets && (
                       <Combobox
                         value={((thinkingObj?.effort ?? thinkingObj?.budget) as string | undefined) ?? defaultEffort}
-                        presets={effortPresets.map((p) => ({ id: p.value, label: p.label }))}
+                        presets={presetOptions(effortPresets, t)}
                         onCommit={(next) => onUpdateNested('model', 'thinking', { enabled: true, effort: next })}
                         minWidth={110}
                         className="h-7"
@@ -625,7 +636,7 @@ export function AgentForm({
                     )}
                     {enabled && effectiveMode === 'manual' && (
                       <div className="flex items-center gap-1.5">
-                        <span className={DESC_CLS}>budget</span>
+                        <span className={DESC_CLS}>{t('agent.thinkingBudget')}</span>
                         <input
                           type="number"
                           min={1024}
@@ -639,7 +650,7 @@ export function AgentForm({
                           }}
                           className="h-6 w-24 rounded border border-[var(--border)] bg-[var(--card)] px-2 text-[10px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
                         />
-                        <span className={DESC_CLS}>tokens</span>
+                        <span className={DESC_CLS}>{t('agent.thinkingTokens')}</span>
                       </div>
                     )}
                     {/* Custom-model only: let user flip between effort label and explicit budget. */}
@@ -655,7 +666,7 @@ export function AgentForm({
                         }}
                         className="text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline cursor-pointer"
                       >
-                        {effectiveMode === 'adaptive' ? 'use budget' : 'use effort'}
+                        {t(effectiveMode === 'adaptive' ? 'agent.useBudget' : 'agent.useEffort')}
                       </button>
                     )}
                   </div>
@@ -737,7 +748,7 @@ export function AgentForm({
                       : 'bg-[var(--secondary)] text-[var(--muted-foreground)] hover:bg-[var(--secondary)]/80 hover:text-[var(--foreground)]',
                   )}
                 >
-                  {a.name}{a.id === selfId ? ' (you)' : ''}
+                  {a.name}{a.id === selfId ? t('agent.teamSelf') : ''}
                 </button>
               )
             })}
@@ -746,7 +757,7 @@ export function AgentForm({
 
       {/* Tools */}
       <section className="space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Tools</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">{t('agent.tools')}</h3>
         {availableTools.length === 0 ? (
           <p className={DESC_CLS}>{t('agent.loadingTools')}</p>
         ) : (() => {
@@ -772,13 +783,14 @@ export function AgentForm({
           const modelImageCap = userImageOverride ?? selectedModel?.capabilities?.image
           const visionGated = (name: string): boolean =>
             name === 'view_image' && selectedModelId !== '' && modelImageCap !== true
+          const visionNote = t('agent.visionGatedNote')
           return (
             <div className="flex flex-wrap gap-2">
               {availableTools.map((t) => {
                 const active = tools.includes(t.name)
                 const dimmed = visionGated(t.name)
                 const tip = dimmed
-                  ? `${t.description}\n\nNote: the selected model does not declare capabilities.image: true — view_image will be dropped from this agent's tool list at runtime.`
+                  ? `${t.description}\n\n${visionNote}`
                   : t.description
                 return (
                   <button
@@ -802,7 +814,7 @@ export function AgentForm({
                 <button
                   key={`missing-${name}`}
                   type="button"
-                  title={`Tool "${name}" is not available in this server. Click to remove from this agent.`}
+                  title={t('agent.missingTool', { name })}
                   onClick={() => onToggleArrayItem('tools', name)}
                   className="rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer border border-[var(--destructive)] bg-[var(--destructive)]/10 text-[var(--destructive)] hover:bg-[var(--destructive)]/20"
                 >
@@ -816,7 +828,7 @@ export function AgentForm({
 
       {/* Skills */}
       <section className="space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Skills</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">{t('skill.skills')}</h3>
         {(() => {
           // Shadowed copies (same id, lower precedence) are not separate skills.
           const enabledSkills = availableSkills.filter((s) => !s.disabled && !s.overridden)
@@ -833,7 +845,7 @@ export function AgentForm({
                   <button
                     key={skill.id}
                     type="button"
-                    title={[skill.description, `(${skill.scope})`].filter(Boolean).join(' ')}
+                    title={[skill.description, `(${t(`common.${skill.scope}`)})`].filter(Boolean).join(' ')}
                     onClick={() => onToggleArrayItem('skills', skill.id)}
                     className={cn(
                       'rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
@@ -850,7 +862,7 @@ export function AgentForm({
                 <button
                   key={`missing-${id}`}
                   type="button"
-                  title={`Skill "${id}" is not installed. Add it to ~/.halo/global/skills/ or ${'<workspace>'}/.halo/skills/, or click to remove from this agent.`}
+                  title={t('agent.missingSkill', { id })}
                   onClick={() => onToggleArrayItem('skills', id)}
                   className="rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer border border-[var(--destructive)] bg-[var(--destructive)]/10 text-[var(--destructive)] hover:bg-[var(--destructive)]/20"
                 >

@@ -116,7 +116,7 @@ export function CodeEditor({ path, content, language, onChange, onSave, onClose,
       // Register Cmd+S / Ctrl+S
       editor.addAction({
         id: 'halo-save',
-        label: 'Save File',
+        label: t('editor.saveFile'),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
         run: () => {
           onSaveRef.current?.()
@@ -126,7 +126,7 @@ export function CodeEditor({ path, content, language, onChange, onSave, onClose,
       // Register Alt+W → close tab (Cmd+W can't be overridden in browsers)
       editor.addAction({
         id: 'halo-close-tab',
-        label: 'Close Tab',
+        label: t('editor.closeTab'),
         keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyW],
         run: () => {
           onCloseRef.current?.()
@@ -135,7 +135,7 @@ export function CodeEditor({ path, content, language, onChange, onSave, onClose,
 
       applyReveal()
     },
-    [applyReveal],
+    [applyReveal, t],
   )
 
   return (
@@ -184,7 +184,7 @@ export function CodeEditor({ path, content, language, onChange, onSave, onClose,
       }}
       loading={
         <div className="flex h-full items-center justify-center bg-[var(--background)]">
-          <span className="text-sm text-[var(--muted-foreground)]">Loading editor...</span>
+          <span className="text-sm text-[var(--muted-foreground)]">{t('editor.loading')}</span>
         </div>
       }
     />

@@ -6,7 +6,7 @@ import { useScopedEditorStore } from '@/shared/stores/editor-store'
 import { loadDirChildren } from './use-file-tree'
 import { useGitDecorations, MIXED, isPathIgnored } from './git-decorations'
 import { statusMeta, MIXED_STATUS_COLOR } from '@/features/source-control/status-meta'
-import { cn } from '@/shared/utils'
+import { cn, errorText } from '@/shared/utils'
 import { wsClient } from '@/shared/ws-client'
 import { useT } from '@/shared/i18n'
 import {
@@ -308,7 +308,7 @@ export function FileTree({ node, projectId, onSelect, onContextMenu, onDropFiles
   const [expanded, setExpandedRaw] = useState(() => node.path ? isPathExpanded(node.path) : false)
   const [dragOver, setDragOver] = useState(false)
   const [loadState, setLoadState] = useState<'idle' | 'loading' | 'error'>('idle')
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<unknown>(null)
   // The in-flight listing (aborted on collapse / unmount / supersede), the
   // pending auto-retry, and consecutive failures (drives the backoff).
   const loadAbortRef = useRef<AbortController | null>(null)
@@ -374,7 +374,7 @@ export function FileTree({ node, projectId, onSelect, onContextMenu, onDropFiles
         loadAbortRef.current = null
         const failures = ++failuresRef.current
         console.error('[Explorer] Failed to load directory:', node.path, err)
-        setLoadError(err instanceof Error ? err.message : String(err))
+        setLoadError(err)
         setLoadState('error')
         if (failures <= LOAD_MAX_AUTO_RETRIES) {
           retryTimerRef.current = setTimeout(run, Math.min(LOAD_RETRY_BASE_MS * 2 ** (failures - 1), LOAD_RETRY_MAX_MS))
@@ -784,7 +784,7 @@ export function FileTree({ node, projectId, onSelect, onContextMenu, onDropFiles
                 <span
                   className="w-3 text-center font-mono text-[11px] font-semibold"
                   style={{ color: gitMeta.color }}
-                  title={gitMeta.label}
+                  title={t(gitMeta.labelKey)}
                 >
                   {gitMeta.letter}
                 </span>
@@ -798,7 +798,7 @@ export function FileTree({ node, projectId, onSelect, onContextMenu, onDropFiles
           style={{ paddingLeft: `${(depth + 1) * 12 + 8}px` }}
         >
           <Loader2 className="h-3 w-3 animate-spin" />
-          <span>Loading...</span>
+          <span>{t('common.loading')}</span>
         </div>
       )}
 
@@ -806,7 +806,7 @@ export function FileTree({ node, projectId, onSelect, onContextMenu, onDropFiles
         <div
           className="flex items-center gap-1.5 py-1 text-[10px] text-[var(--muted-foreground)]"
           style={{ paddingLeft: `${(depth + 1) * 12 + 8}px` }}
-          title={loadError ?? undefined}
+          title={loadError != null ? errorText(loadError, t) : undefined}
         >
           <CircleAlert className="h-3 w-3 shrink-0 text-red-400" />
           <span>{t('explorer.tree.loadFailed')}</span>

@@ -294,12 +294,12 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     // microtask.
     void (async () => {
       if (tab?.modified) {
-        if (!(await confirmAction(`"${tab.path.split('/').pop()}" has unsaved changes. Close anyway?`))) return
+        if (!(await confirmAction(t('editor.confirmCloseDirty', { name: tab.path.split('/').pop() ?? '' })))) return
       }
       store.closeTab(activeTab)
     })()
     return true
-  }, [])
+  }, [t])
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -470,12 +470,12 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     try {
       const res = await api.fs.exists(path)
       if (!res.exists || !res.isDirectory) {
-        window.alert(`Workspace not found: ${path}`)
+        window.alert(t('workspace.notFound', { path }))
         workspaceJumpInFlight.current = false
         return
       }
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Failed to validate path')
+      window.alert(err instanceof Error ? err.message : t('workspace.checkFailed'))
       workspaceJumpInFlight.current = false
       return
     }
@@ -485,7 +485,7 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     const dirty = Object.values(useEditorStore.getState().buffers).filter((t) => t.modified)
     if (dirty.length > 0) {
       const names = dirty.map((t) => t.path.split('/').pop()).join(', ')
-      if (!(await confirmAction(`Unsaved changes in ${names} will be lost. Switch workspace anyway?`))) {
+      if (!(await confirmAction(t('workspace.confirmSwitchDirty', { names })))) {
         workspaceJumpInFlight.current = false
         return
       }
@@ -534,10 +534,10 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     { id: 'explorer', icon: FolderTree, label: t('nav.explorer') },
     { id: 'sessions', icon: MessageSquare, label: t('nav.sessions') },
     { id: 'source-control', icon: GitBranch, label: t('nav.sourceControl') },
-    { id: 'management', icon: Bot, label: 'Agents' },
-    { id: 'skills', icon: Zap, label: 'Skills' },
+    { id: 'management', icon: Bot, label: t('agent.agents') },
+    { id: 'skills', icon: Zap, label: t('skill.skills') },
     { id: 'channels', icon: MessageCircle, label: t('nav.channels') },
-    { id: 'evolution', icon: Sparkles, label: 'Evolution' },
+    { id: 'evolution', icon: Sparkles, label: t('evolution.title') },
     { id: 'cron', icon: Clock, label: t('nav.cron') },
     { id: 'settings', icon: Settings2, label: t('nav.settings'), position: 'bottom' },
   ] as const).map(({ icon: Icon, ...tab }) => ({ ...tab, icon: <Icon className="h-5 w-5" />, desc: t(`nav.desc.${tab.id}`) }))
@@ -665,7 +665,7 @@ export function WorkspaceLayout({ linkState }: WorkspaceLayoutProps) {
     // Same as the sign-in check's in app/page.tsx, which it follows.
     return (
       <div className="flex h-full items-center justify-center">
-        <div className="text-sm text-[var(--muted-foreground)]">Loading...</div>
+        <div className="text-sm text-[var(--muted-foreground)]">{t('common.loading')}</div>
       </div>
     )
   }

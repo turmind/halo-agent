@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { History, Trash2, Loader2 } from 'lucide-react'
-import { cn, formatRelativeTime } from '@/shared/utils'
-import { useT } from '@/shared/i18n'
+import { cn, formatSessionStats } from '@/shared/utils'
+import { useI18n } from '@/shared/i18n'
 import { useGoalStore } from '@/features/chat/goal-store'
 
 /** Compat alias — the implementation moved to shared/utils
@@ -60,7 +60,7 @@ export function SessionListDropdown({
   onToggle?: () => void
   direction?: 'up' | 'down'
 }) {
-  const t = useT()
+  const { t, bcp } = useI18n()
   const goalModeEnabled = useGoalStore((s) => s.enabled)
   const [internalOpen, setInternalOpen] = useState(false)
   const open = controlledOpen ?? internalOpen
@@ -105,20 +105,20 @@ export function SessionListDropdown({
           )}>
             <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
               <span className="text-[10px] font-medium text-[var(--muted-foreground)] uppercase tracking-wider">
-                Recent Sessions
+                {t('chat.sessions.recent')}
               </span>
               {onNew && (
                 <button
                   onClick={() => { onNew(); close() }}
                   className="text-[10px] text-[var(--primary)] hover:underline"
                 >
-                  + New
+                  + {t('cron.new')}
                 </button>
               )}
             </div>
             {sessions.length === 0 ? (
               <div className="px-3 py-4 text-center text-[10px] text-[var(--muted-foreground)]">
-                No sessions yet
+                {t('chat.sessions.empty')}
               </div>
             ) : (
               sessions.map((s) => (
@@ -132,11 +132,11 @@ export function SessionListDropdown({
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] text-[var(--foreground)] truncate">
-                      {goalModeEnabled && s.goalSessionId && <span title="Goal-bound worker session" className="mr-1">🎯</span>}
+                      {goalModeEnabled && s.goalSessionId && <span title={t('goal.workerBadge')} className="mr-1">🎯</span>}
                       {s.title}
                     </p>
                     <p className="text-[9px] text-[var(--muted-foreground)]">
-                      {s.exchangeCount} msgs · {formatRelativeTime(s.updatedAt, t)}
+                      {formatSessionStats(s, t, bcp)}
                       {typeof s.agentSnapshot?.model === 'string' && (
                         <span className="ml-1 opacity-60">· {s.agentSnapshot.model.split('.').pop()}</span>
                       )}
@@ -154,9 +154,9 @@ export function SessionListDropdown({
             {hasMore && (
               <div ref={sentinelRef} className="flex items-center justify-center py-2 text-[9px] text-[var(--muted-foreground)]">
                 {loadingMore ? (
-                  <><Loader2 className="h-2.5 w-2.5 animate-spin mr-1" /> Loading…</>
+                  <><Loader2 className="h-2.5 w-2.5 animate-spin mr-1" /> {t('common.loading')}</>
                 ) : (
-                  <span className="opacity-50">scroll for more</span>
+                  <span className="opacity-50">{t('common.scrollMore')}</span>
                 )}
               </div>
             )}

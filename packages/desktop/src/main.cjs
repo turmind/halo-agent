@@ -35,6 +35,11 @@ let serverProcess = null
 let mainWindow = null
 let splashWindow = null
 
+// Native dialogs and menus follow the system language: they can show before the
+// server (which holds the UI language setting) is up. Call after 'ready'.
+const isZh = () => app.getLocale().toLowerCase().startsWith('zh')
+const tr = (en, zh) => isZh() ? zh : en
+
 // Keep last N lines of server stderr/stdout so a crash dialog can show
 // what actually failed. The packaged app has no console the user can see.
 const TAIL_MAX = 80
@@ -204,7 +209,7 @@ function showSetupWindow() {
     const win = new BrowserWindow({
       width: 480, height: 540,
       resizable: false, minimizable: false, maximizable: false,
-      title: 'Halo — Setup',
+      title: tr('Halo — Setup', 'Halo — 初始设置'),
       backgroundColor: '#0a0a0a',
       webPreferences: {
         // Renderer needs `require('electron')` for ipcRenderer in the simple
@@ -241,12 +246,12 @@ function showSetupWindow() {
 function startServer() {
   const { serverEntry, serverCwd, adminOut, nodeBin } = resolveRuntimePaths()
   if (!fs.existsSync(serverEntry)) {
-    dialog.showErrorBox('Server bundle missing', `Expected ${serverEntry}`)
+    dialog.showErrorBox(tr('Server bundle missing', '缺少服务端程序'), tr(`Expected ${serverEntry}`, `应位于 ${serverEntry}`))
     app.exit(1)
     return
   }
   if (app.isPackaged && !fs.existsSync(nodeBin)) {
-    dialog.showErrorBox('Node binary missing', `Expected ${nodeBin}`)
+    dialog.showErrorBox(tr('Node binary missing', '缺少 Node 程序'), tr(`Expected ${nodeBin}`, `应位于 ${nodeBin}`))
     app.exit(1)
     return
   }
@@ -285,8 +290,11 @@ function startServer() {
     if (!app.isQuitting) {
       const tail = serverTail.slice(-30).join('\n')
       dialog.showErrorBox(
-        'Server stopped',
-        `Halo server exited (code=${code}).\n\nFull log: ${LOG_FILE}\n\nLast output:\n${tail || '(no output)'}`
+        tr('Server stopped', '服务已停止'),
+        tr(
+          `Halo server exited (code=${code}).\n\nFull log: ${LOG_FILE}\n\nLast output:\n${tail || '(no output)'}`,
+          `Halo 服务已退出（code=${code}）。\n\n完整日志：${LOG_FILE}\n\n最后的输出：\n${tail || '（无输出）'}`,
+        )
       )
       app.exit(1)
     }
@@ -433,7 +441,7 @@ function bindPageHandlers(win, opener = win) {
   // would just be blocked silently), so ask with a native dialog instead:
   // preventDefault() here = ignore the page's veto and let the unload proceed.
   win.webContents.on('will-prevent-unload', (event) => {
-    const zh = app.getLocale().toLowerCase().startsWith('zh')
+    const zh = isZh()
     const choice = dialog.showMessageBoxSync(win, {
       type: 'question',
       buttons: zh ? ['离开', '留下'] : ['Leave', 'Stay'],
@@ -446,7 +454,7 @@ function bindPageHandlers(win, opener = win) {
     if (choice === 0) event.preventDefault()
   })
   win.webContents.on('context-menu', (_e, params) => {
-    const template = buildContextMenuTemplate(params, app.getLocale().toLowerCase().startsWith('zh'))
+    const template = buildContextMenuTemplate(params, isZh())
     if (template.length) Menu.buildFromTemplate(template).popup({ window: win })
   })
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
@@ -995,7 +1003,7 @@ function buildCliLauncher(nodeBin, cliEntry) {
 function installCliCommand() {
   const { nodeBin, cliEntry } = resolveRuntimePaths()
   if (!fs.existsSync(cliEntry)) {
-    dialog.showErrorBox('CLI not bundled', `Expected ${cliEntry}`)
+    dialog.showErrorBox(tr('CLI not bundled', '缺少命令行程序'), tr(`Expected ${cliEntry}`, `应位于 ${cliEntry}`))
     return
   }
   const target = '/usr/local/bin/halo'
@@ -1007,7 +1015,7 @@ function installCliCommand() {
   try {
     fs.mkdirSync('/usr/local/bin', { recursive: true })
     fs.writeFileSync(target, script, { mode: 0o755 })
-    dialog.showMessageBox({ type: 'info', message: "'halo' command installed", detail: `Run \`halo tui\` or \`halo cli\` from any terminal.\n\nInstalled at ${target}` })
+    dialog.showMessageBox({ type: 'info', message: tr("'halo' command installed", 'halo 命令已安装'), detail: tr(`Run \`halo tui\` or \`halo cli\` from any terminal.\n\nInstalled at ${target}`, `在任意终端运行 \`halo tui\` 或 \`halo cli\`。\n\n安装位置：${target}`) })
     return
   } catch { /* needs privileges — fall through */ }
 
@@ -1017,10 +1025,10 @@ function installCliCommand() {
   const osa = `do shell script "${shellCmd.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}" with administrator privileges`
   execFile('osascript', ['-e', osa], (err) => {
     if (err) {
-      dialog.showErrorBox('Install failed', `Could not write ${target}.\n\n${err.message}`)
+      dialog.showErrorBox(tr('Install failed', '安装失败'), tr(`Could not write ${target}.\n\n${err.message}`, `无法写入 ${target}。\n\n${err.message}`))
       return
     }
-    dialog.showMessageBox({ type: 'info', message: "'halo' command installed", detail: `Run \`halo tui\` or \`halo cli\` from any terminal.\n\nInstalled at ${target}` })
+    dialog.showMessageBox({ type: 'info', message: tr("'halo' command installed", 'halo 命令已安装'), detail: tr(`Run \`halo tui\` or \`halo cli\` from any terminal.\n\nInstalled at ${target}`, `在任意终端运行 \`halo tui\` 或 \`halo cli\`。\n\n安装位置：${target}`) })
   })
 }
 
@@ -1034,7 +1042,7 @@ function setupAppMenu() {
       submenu: [
         { role: 'about' },
         { type: 'separator' },
-        { label: "Install 'halo' Command in PATH", click: () => installCliCommand() },
+        { label: tr("Install 'halo' Command in PATH", '安装 halo 命令到 PATH'), click: () => installCliCommand() },
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
@@ -1046,9 +1054,9 @@ function setupAppMenu() {
       ],
     },
     {
-      label: 'File',
+      label: tr('File', '文件'),
       submenu: [
-        { label: 'New Window', accelerator: 'CmdOrCtrl+N', click: () => createWindow() },
+        { label: tr('New Window', '新建窗口'), accelerator: 'CmdOrCtrl+N', click: () => createWindow() },
       ],
     },
     { role: 'editMenu' },
@@ -1106,7 +1114,7 @@ app.on('ready', async () => {
     }
   } catch (err) {
     closeSplash()
-    dialog.showErrorBox('Setup failed', String(err && err.message || err))
+    dialog.showErrorBox(tr('Setup failed', '初始设置失败'), String(err && err.message || err))
     app.exit(1)
     return
   }
@@ -1114,7 +1122,7 @@ app.on('ready', async () => {
   try { await waitForHealth() } catch (err) {
     closeSplash()
     logDesktop(`server failed health check: ${String(err)}`)
-    dialog.showErrorBox('Server failed to start', String(err))
+    dialog.showErrorBox(tr('Server failed to start', '服务启动失败'), String(err))
     // The child is alive but unhealthy here, and app.exit() skips will-quit
     // — kill explicitly or this path guarantees an orphaned node.exe on
     // Windows (the process 'exit' hook would also catch it; this is the
