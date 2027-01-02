@@ -1,6 +1,6 @@
 id: gemini
 runtime: gemini
-revision: 2027010202
+revision: 2027010201
 displayName: Google Gemini
 displayName_zh: Google Gemini
 description: Google Gemini 4 Hydrogen / Helium and Gemini 3.x via the Gemini API's OpenAI-compatible chat completions surface
@@ -45,9 +45,7 @@ secrets:
 # xhigh (doc: /docs/thinking table; default high; `minimal` 400s, live).
 #
 # 2027-01-02 census: gemini-helium added. gemini-4-neon and gemini-4-carbon have no
-# free tier (429, quota limit 0 on this key) — still not shipped. `xhigh` is sent
-# since Halo 2.5.9; older runtimes drop it and run at the default (high), so the
-# halo-hub copy offers no xhigh and defaults to high.
+# free tier (429, quota limit 0 on this key) — still not shipped.
 #
 # Not shipped: gemini-3.1-pro-preview — this key is free-tier and every call
 # 429s with quota limit 0, so the tool round-trip couldn't be probed. Aliases

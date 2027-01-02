@@ -1,6 +1,6 @@
 id: zhipu
 runtime: zhipu
-revision: 2027010202
+revision: 2027010201
 displayName: Zhipu AI (GLM)
 displayName_zh: 智谱 AI（GLM）
 description: Zhipu GLM-5.x family on open.bigmodel.cn, OpenAI-compatible chat completions
@@ -40,8 +40,6 @@ models:
   # 400; tool call OK; automatic cache hit on turn 2. Image: a 64×64 solid PNG gets
   # a wrong colour, but a 512px one, a table, shapes and an error screenshot were
   # all read correctly.
-  # NOT in the halo-hub copy: before Halo 2.5.9 zhipu-agent sends
-  # thinking:disabled to this id when thinking is off, which 400s.
   - id: glm-5.4
     displayName: GLM-5.4
     maxOutputTokens: 131072

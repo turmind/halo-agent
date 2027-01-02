@@ -1,6 +1,6 @@
 id: minimax
 runtime: minimax
-revision: 2027010202
+revision: 2027010201
 displayName: MiniMax
 displayName_zh: MiniMax
 description: MiniMax M4 / M3.1 / M3 family via the Anthropic-compatible Messages API
@@ -20,10 +20,8 @@ secrets:
 # were removed. MiniMax-M4-Highspeed (pay-as-you-go accounts only) answers
 # "unknown model" on our key — add after a probe by someone with access.
 #
-# Effort: minimax-agent sends output_config.effort for low … max since Halo
-# 2.5.9; the `adaptive` label sends no effort (server default, max). The halo-hub
-# copy offers only `adaptive` on M4 / M3.1-Flash, because older runtimes never
-# send the level.
+# Effort: minimax-agent sends output_config.effort for low … max; the `adaptive`
+# label sends no effort (server default, max).
 models:
   # MiniMax-M4 (platform.minimaxi.com/docs/guides/models-intro +
   # /api-reference/text-anthropic-api: 1M context, default output 128K, effort low …

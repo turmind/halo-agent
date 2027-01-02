@@ -1,6 +1,6 @@
 id: kimi
 runtime: kimi
-revision: 2027010202
+revision: 2027010201
 displayName: Kimi (Moonshot AI)
 displayName_zh: Kimi（月之暗面）
 description: Kimi K3.1 Pro / K3.2 Flash / K3 via OpenAI-compatible chat completions API
@@ -18,8 +18,7 @@ secrets:
 #   - Caching is automatic; cached_tokens shows up reliably from turn 2 once the
 #     prompt is long enough (~2K+).
 #   - Thinking is graded by the top-level `reasoning_effort` field and can't be
-#     switched off. kimi-agent sends the picked level since Halo 2.5.9; older
-#     versions always send "max", so the halo-hub copy offers only `max`.
+#     switched off.
 # 2027-01-02 census: kimi-k2.7-code / -highspeed / kimi-k2.6 are listed as offline
 # (platform.kimi.com/docs/models, full shutdown end of 2026-12; live: 404) and
 # were removed.

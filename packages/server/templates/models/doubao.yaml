@@ -1,6 +1,6 @@
 id: doubao
 runtime: doubao
-revision: 2027010202
+revision: 2027010201
 displayName: Doubao (Volcengine)
 displayName_zh: 豆包（火山方舟）
 description: ByteDance Doubao Seed-2.2 / 2.1 / 2.0 family on Volcengine Ark — pro / lite / turbo / mini, OpenAI-compatible
@@ -56,10 +56,8 @@ secrets:
 # 2027-01-02 census: + doubao-seed-2-2-turbo-261215. 2.0-code-preview-260215
 # shut down 2026-11-24 (docs/82379/1350667; live: 400 ClosedEndpoint), removed.
 # 2.0-pro-260215's shutdown moved to 2027-01-22, and /models gives it 229376 max
-# input. Ark's `reasoning_effort` is sent for Seed 2.2 only (since Halo 2.5.9):
-# 2.1 / 2.0 agents all store the On/Off label `medium`, which would lower 2.1
-# from its default high. Older runtimes never send it, so the halo-hub copy gives
-# 2.2 a plain On/Off.
+# input. Ark's `reasoning_effort` is sent for Seed 2.2 only: 2.1 / 2.0 agents all
+# store the On/Off label `medium`, which would lower 2.1 from its default high.
 models:
   # Official model list (docs/82379/1330310): 1024k context, 256k output. Live
   # probe 2027-01-02: reasoning_effort low / high / max 200 (medium folds to high,

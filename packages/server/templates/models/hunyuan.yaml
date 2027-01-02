@@ -1,6 +1,6 @@
 id: hunyuan
 runtime: hunyuan
-revision: 2027010202
+revision: 2027010201
 displayName: Hunyuan (Tencent)
 displayName_zh: 混元（腾讯）
 description: Tencent Hunyuan Hy4 / Hy4 Flash / Hy3 on TokenHub — agent-oriented MoE with no_think / think_low / think_high modes
@@ -74,11 +74,9 @@ secrets:
 # → tagged deprecated below.
 # 2027-01-02 census: hy4-preview went offline on 2026-12-07 (same list; live: 402
 # "taken offline"), removed. The list now calls hy4-flash "Hy4.1 flash". Image:
-# hunyuan-agent dropped every image before Halo 2.5.9, whatever this file said; it
-# sends them now. With real-size images (512px colours, table, shapes, error
-# screenshot) hy4 and hy4-flash got 5 of 5, so both are image:true here (hy4 only
-# fails on tiny 64×64 solids). The halo-hub copy keeps both image:false for older
-# runtimes.
+# with real-size images (512px colours, table, shapes, error screenshot) hy4 and
+# hy4-flash got 5 of 5, so both are image:true (hy4 only fails on tiny 64×64
+# solids).
 models:
   - id: hy4
     displayName: Hunyuan Hy4

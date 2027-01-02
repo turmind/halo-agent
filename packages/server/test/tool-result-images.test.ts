@@ -7,6 +7,7 @@ import { OpenAIAgent } from '../src/agents/openai-agent.js'
 import { ZhipuAgent } from '../src/agents/zhipu-agent.js'
 import { DoubaoAgent } from '../src/agents/doubao-agent.js'
 import { HunyuanAgent } from '../src/agents/hunyuan-agent.js'
+import { toChatMessages } from '../src/agents/openai-chat-format.js'
 import { sseResponse } from './helpers/sse-response.js'
 
 /**
@@ -72,6 +73,7 @@ describe('tool_result images reach OpenAI-format runtimes', () => {
     ['OpenAI', () => new OpenAIAgent(base)],
     ['Zhipu', () => new ZhipuAgent(base)],
     ['Doubao', () => new DoubaoAgent(base)],
+    ['Hunyuan', () => new HunyuanAgent(base)],
   ]
   for (const [name, make] of chatRuntimes) {
     it(`${name} (Chat Completions) follows the tool message with a user image message`, async () => {
@@ -88,16 +90,10 @@ describe('tool_result images reach OpenAI-format runtimes', () => {
     })
   }
 
-  const textOnlyRuntimes: Array<[string, () => AgentLoop]> = [
-    ['Hunyuan', () => new HunyuanAgent(base)],
-  ]
-  for (const [name, make] of textOnlyRuntimes) {
-    it(`${name} (no vision) keeps an [image] placeholder and forwards no image`, async () => {
-      const body = await captureBody(make(), chatOk)
-      const msgs = body.messages as Array<Record<string, unknown>>
-      expect(msgs[msgs.length - 1]).toEqual({ role: 'tool', tool_call_id: 'call_1', content: 'shot.png (4 bytes)\n[image]' })
-    })
-  }
+  it("'drop' mode keeps an [image] placeholder and forwards no image", () => {
+    const msgs = toChatMessages('sys', history, 'drop')
+    expect(msgs[msgs.length - 1]).toEqual({ role: 'tool', tool_call_id: 'call_1', content: 'shot.png (4 bytes)\n[image]' })
+  })
 
   it('text-only tool results add no extra user message', async () => {
     const textOnly = structuredClone(history)
