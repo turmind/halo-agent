@@ -1,10 +1,10 @@
 id: gemini
 runtime: gemini
-revision: 2026111401
+revision: 2027010202
 displayName: Google Gemini
 displayName_zh: Google Gemini
-description: Google Gemini 4 Hydrogen and Gemini 3.x via the Gemini API's OpenAI-compatible chat completions surface
-description_zh: Google Gemini 4 Hydrogen 与 Gemini 3.x，通过 Gemini API 的 OpenAI 兼容 chat completions 接口调用
+description: Google Gemini 4 Hydrogen / Helium and Gemini 3.x via the Gemini API's OpenAI-compatible chat completions surface
+description_zh: Google Gemini 4 Hydrogen / Helium 与 Gemini 3.x，通过 Gemini API 的 OpenAI 兼容 chat completions 接口调用
 defaultEndpoint: https://generativelanguage.googleapis.com/v1beta/openai
 defaultModelId: gemini-4-hydrogen
 
@@ -27,8 +27,8 @@ secrets:
 #
 # Thinking can't be switched off on Gemini 3 (doc + reasoning_effort "none"
 # 400s on 3.5-flash-lite, still thinks on 3.8-flash). Levels per model, from
-# the thinking doc's table and the API's own 400s: xhigh / max are invalid
-# everywhere, `minimal` 400s on 3.8-flash. The runtime sends the level as
+# the thinking doc's table and the API's own 400s: max is invalid everywhere,
+# xhigh is Gemini 4 only, `minimal` 400s on 3.8-flash. The runtime sends the level as
 # extra_body.google.thinking_config.thinking_level + include_thoughts (the
 # summary streams inline as <thought>…</thought>, split out into thinking);
 # Off sends nothing — model default level, no summary.
@@ -43,6 +43,11 @@ secrets:
 # `limit: 0` on this key, so they can't be probed — add after a probe by
 # someone with a paid key. Hydrogen thinking levels low / medium / high /
 # xhigh (doc: /docs/thinking table; default high; `minimal` 400s, live).
+#
+# 2027-01-02 census: gemini-helium added. gemini-4-neon and gemini-4-carbon have no
+# free tier (429, quota limit 0 on this key) — still not shipped. `xhigh` is sent
+# since Halo 2.5.9; older runtimes drop it and run at the default (high), so the
+# halo-hub copy offers no xhigh and defaults to high.
 #
 # Not shipped: gemini-3.1-pro-preview — this key is free-tier and every call
 # 429s with quota limit 0, so the tool round-trip couldn't be probed. Aliases
@@ -80,6 +85,36 @@ models:
           - { value: high, label: High }
           - { value: xhigh, label: XHigh }
 
+  # Official docs (/docs/models/gemini-helium, alias gemini-4-helium): 1,048,576
+  # context, max output 65,536, thinking minimal … xhigh, default high. Live probe
+  # 2027-01-02: minimal / low / medium / high 200, red PNG → "Red"; xhigh, tool call
+  # and cache hits are doc-only (the free-tier quota ran out first). Implicit
+  # caching only.
+  - id: gemini-helium
+    displayName: Gemini 4 Helium
+    maxOutputTokens: 65536
+    contextWindow: 272000
+    maxContextWindow: 1048576
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 5m
+        ttlPresets:
+          - { value: 5m, label: 5min }
+      thinking:
+        # Always on server-side; the doc's default level is high.
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: minimal, label: Minimal }
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+
   # Tool round-trip OK (signature replayed → 200; without it → 400).
   # reasoning_effort low / medium / high 200, minimal 400.
   - id: gemini-3.8-flash
@@ -89,10 +124,8 @@ models:
     maxContextWindow: 1048576
     compressAt: 0.9
     capabilities:
-      # Not probed on this id — its free-tier quota (20 requests/day) ran out
-      # first. The same image_url path read a 64×64 blue PNG on
-      # 3.5-flash-lite, 3.6-flash and gemini-flash-latest; flip after a probe.
-      image: false
+      # Live probe 2027-01-02: red / blue 512px PNGs and a table read correctly.
+      image: true
       video: false
       audio: false
       # promptCaching: not declared — caching wasn't probed on this id.

@@ -44,10 +44,10 @@ export interface GeminiAgentConfig {
   thinking?: { enabled: boolean; effort?: string }
 }
 
-/** thinking_level values the API accepts (xhigh / max 400). Which of them a
- *  model takes is per model (minimal 400s on 3.8-flash) — the registry's
- *  presets carry that; anything else is dropped so the model default applies. */
-const LEVELS = new Set(['minimal', 'low', 'medium', 'high'])
+/** thinking_level values the API accepts (max 400s). Which of them a model
+ *  takes is per model (minimal 400s on 3.8-flash) — the registry's presets
+ *  carry that; anything else is dropped so the model default applies. */
+const LEVELS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh'])
 
 /** Google's documented stand-in for a signature Halo no longer holds. */
 const PLACEHOLDER_SIGNATURE = 'skip_thought_signature_validator'
@@ -101,7 +101,9 @@ export class GeminiAgent extends AgentLoop {
     // Off = the model's default level with no summaries (Gemini 3 always thinks).
     const effort = this.config.thinking?.effort
     if (this.config.thinking?.enabled && effort !== 'disabled') {
-      body.extra_body = { google: { thinking_config: { ...(effort && LEVELS.has(effort) ? { thinking_level: effort } : {}), include_thoughts: true } } }
+      // xhigh came with Gemini 4 (live on hydrogen 2027-01-02); 3.x 400s on it.
+      const known = effort && LEVELS.has(effort) && !(effort === 'xhigh' && this.config.modelId.startsWith('gemini-3'))
+      body.extra_body = { google: { thinking_config: { ...(known ? { thinking_level: effort } : {}), include_thoughts: true } } }
     }
 
     const split = new ThoughtSplitter()

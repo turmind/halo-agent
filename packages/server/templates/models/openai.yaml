@@ -1,6 +1,6 @@
 id: openai
 runtime: openai-chat
-revision: 2026101005
+revision: 2027010201
 displayName: OpenAI (Generic)
 displayName_zh: OpenAI（通用）
 description: Generic OpenAI-compatible chat completions. Use for native OpenAI or any third-party OpenAI-compatible gateway. Capabilities are exposed openly — the user is expected to know what their endpoint supports.
@@ -125,11 +125,12 @@ models:
           - { value: high, label: High }
           - { value: xhigh, label: XHigh }
 
+  # --- deprecated: retires 2027-01-14 (https://developers.openai.com/api/docs/deprecations) — remove after cutoff ---
   # Legacy placeholder (pre-1.6.1): the default model before the Bedrock Mantle
   # entries above, kept so agents created on it still resolve their caps and
   # context. Official API only.
   - id: gpt-4o
-    displayName: GPT-4o (placeholder)
+    displayName: GPT-4o (deprecated 2027-01-14)
     endpoints:
       - https://api.openai.com/v1
     maxOutputTokens: 16384

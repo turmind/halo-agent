@@ -19,8 +19,9 @@
  * .cached_tokens` (and a duplicated `usage.cache_read_tokens` for
  * convenience).
  *
- * No image/vision support — image_url blocks are accepted by the
- * gateway but the model says "I don't see an image".
+ * Vision is per model (hy4 / hy4-flash read images, hy3 doesn't): images go
+ * out as image_url parts, and models registered image:false never get any —
+ * session-manager swaps user images for a notice and view_image isn't offered.
  *
  * Verified end-to-end on 2026-05-26:
  *   - reasoning_effort low/medium/high all honored, reasoning_tokens
@@ -59,8 +60,7 @@ export class HunyuanAgent extends AgentLoop {
     const url = this.config.endpoint.replace(/\/+$/, '') + '/chat/completions'
     const startTime = Date.now()
 
-    // No vision (see header): user turns are text-only, tool-result images are not forwarded.
-    const messages = toChatMessages(this.config.systemPrompt, this.messages, 'drop')
+    const messages = toChatMessages(this.config.systemPrompt, this.messages, 'if-image')
     const tools = toChatTools(this.config.tools)
 
     const body: Record<string, unknown> = {

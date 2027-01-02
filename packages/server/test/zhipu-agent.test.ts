@@ -5,7 +5,7 @@ import { sseResponse } from './helpers/sse-response.js'
 
 /**
  * Pins the Zhipu wire quirks found by live probes: only `max_tokens` caps
- * output, glm-5.3* must never get `thinking:disabled` or an effort outside
+ * output, glm-5.3* / glm-5.4 must never get `thinking:disabled` or an effort outside
  * low/high/max, and `prompt_tokens` already includes the cached share.
  */
 
@@ -36,10 +36,12 @@ describe('ZhipuAgent request body', () => {
     ['thinking off', undefined, undefined],
     ['unsupported effort', { enabled: true, effort: 'medium' }, undefined],
     ['supported effort', { enabled: true, effort: 'low' }, 'low'],
-  ])('glm-5.3 always sends enabled thinking (%s)', async (_label, thinking, effort) => {
-    const { body } = await call({ modelId: 'glm-5.3-flash', thinking })
-    expect(body.thinking).toEqual({ type: 'enabled', clear_thinking: false })
-    expect(body.reasoning_effort).toBe(effort)
+  ])('glm-5.3 / glm-5.4 always send enabled thinking (%s)', async (_label, thinking, effort) => {
+    for (const modelId of ['glm-5.3-flash', 'glm-5.4']) {
+      const { body } = await call({ modelId, thinking })
+      expect(body.thinking, modelId).toEqual({ type: 'enabled', clear_thinking: false })
+      expect(body.reasoning_effort, modelId).toBe(effort)
+    }
   })
 
   it('glm-5.2 switches thinking off when disabled', async () => {

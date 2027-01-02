@@ -143,9 +143,9 @@ describe('per-model context (config.resolveEffectiveContext)', () => {
 
   it('bundled doc-sourced params: Hunyuan max output, Qwen 3.8 adaptive thinking', () => {
     config.invalidateModelsRegistry()
-    // TokenHub model list (cloud.tencent.com/document/product/1823/130051): Hy3 128k, Hy4 preview 64k.
+    // TokenHub model list (cloud.tencent.com/document/product/1823/130051): Hy3 128k, Hy4 64k.
     expect(config.resolveMaxOutputTokens('hy3')).toBe(131072)
-    expect(config.resolveMaxOutputTokens('hy4-preview')).toBe(65536)
+    expect(config.resolveMaxOutputTokens('hy4')).toBe(65536)
     expect(config.resolveMaxOutputTokens('hy3-preview')).toBe(16384)
     expect(config.resolveThinkingMode('qwen3.8-max')).toBe('adaptive')
     expect(config.resolveThinkingMode('qwen3.8-flash')).toBe('adaptive')

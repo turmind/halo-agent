@@ -88,9 +88,9 @@ describe('GeminiAgent tool calls', () => {
 })
 
 describe('GeminiAgent request body', () => {
-  async function body(thinking: GeminiAgentConfig['thinking']) {
+  async function body(thinking: GeminiAgentConfig['thinking'], modelId = base.modelId) {
     const bodies = stubReplies([{ choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] }])
-    const agent = new GeminiAgent({ ...base, thinking })
+    const agent = new GeminiAgent({ ...base, modelId, thinking })
     agent.messages = [{ role: 'user', content: 'hi' }]
     await (agent as unknown as Callable).callModel(undefined)
     return bodies[0]
@@ -106,9 +106,14 @@ describe('GeminiAgent request body', () => {
     ['off', undefined, undefined],
     ['legacy disabled', { enabled: true, effort: 'disabled' }, undefined],
     ['level', { enabled: true, effort: 'low' }, { google: { thinking_config: { thinking_level: 'low', include_thoughts: true } } }],
-    ['unknown level dropped', { enabled: true, effort: 'xhigh' }, { google: { thinking_config: { include_thoughts: true } } }],
+    ['unknown level dropped', { enabled: true, effort: 'max' }, { google: { thinking_config: { include_thoughts: true } } }],
+    ['xhigh dropped on 3.x', { enabled: true, effort: 'xhigh' }, { google: { thinking_config: { include_thoughts: true } } }],
   ])('thinking %s', async (_label, thinking, extra) => {
     expect((await body(thinking)).extra_body).toEqual(extra)
+  })
+
+  it('sends xhigh on Gemini 4', async () => {
+    expect((await body({ enabled: true, effort: 'xhigh' }, 'gemini-4-hydrogen')).extra_body).toEqual({ google: { thinking_config: { thinking_level: 'xhigh', include_thoughts: true } } })
   })
 })
 

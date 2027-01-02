@@ -1,6 +1,6 @@
 id: aws-bedrock-openai
 runtime: bedrock-mantle
-revision: 2026122201
+revision: 2027010201
 displayName: AWS Bedrock OpenAI-compatible (GPT-6.3 / 6.2 / 6.1 / 6 / 5.6 · Grok 4.7 / 4.6 · Kimi K3.1 / K3 · GLM 5.3)
 displayName_zh: AWS Bedrock OpenAI 兼容接口（GPT-6.3 / 6.2 / 6.1 / 6 / 5.6 · Grok 4.7 / 4.6 · Kimi K3.1 / K3 · GLM 5.3）
 description: Frontier models on Amazon Bedrock via the bedrock-runtime endpoint's OpenAI Responses API (/openai/v1) — OpenAI GPT-6.3 Astra, GPT-6.2 (Sol / Astra), GPT-6.1 (Sol / Terra), GPT-6 (Astra / Sol / Luna) and GPT-5.6 (Sol / Terra / Luna), xAI Grok 4.7 / 4.6, Moonshot Kimi K3.1 / K3, Z.AI GLM 5.3. Cross-Region inference profiles (global.*) only — every region serves every model, no region split. No server-side web_search (that is Mantle-only).
@@ -539,6 +539,45 @@ models:
           - { value: medium, label: Medium }
           - { value: high, label: High }
           - { value: xhigh, label: XHigh }
+      verbosity:
+        default: medium
+        presets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+
+  # Kimi K3.2 Flash (Bedrock card launch 2026-12-30, 1M context, global profile).
+  # Live-probed 2027-01-02 in ap-southeast-1 via /openai/v1 Responses, SigV4:
+  # reasoning.effort low / medium / high / xhigh / max 200 (no `none`),
+  # text.verbosity low / medium / high, red / blue 512px PNG, function_call and
+  # implicit cache (turn 2: 6105 of 6112) all OK. max_output_tokens 131073 / 262144
+  # aren't rejected, so 131072 is Moonshot's official default, not endpoint-proven.
+  # The four presets above answer 429 on this account (applied quota 0, as for
+  # K3.1 below). Global CRIS $0.36 / $1.44 per 1M (cache read $0.0072, write $0.54).
+  - id: global.moonshotai.kimi-k3.2-flash
+    displayName: Kimi K3.2 Flash
+    maxOutputTokens: 131072
+    contextWindow: 272000
+    maxContextWindow: 1000000
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 5m
+        ttlPresets:
+          - { value: 5m, label: 5min }
+      thinking:
+        mode: adaptive
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
       verbosity:
         default: medium
         presets:

@@ -1,10 +1,10 @@
 id: kimi
 runtime: kimi
-revision: 2026102701
+revision: 2027010202
 displayName: Kimi (Moonshot AI)
 displayName_zh: Kimi（月之暗面）
-description: Kimi K3.1 Pro / K3 / K2.7 Code / K2.6 via OpenAI-compatible chat completions API
-description_zh: Kimi K3.1 Pro / K3 / K2.7 Code / K2.6，通过 OpenAI 兼容的 chat completions API 调用
+description: Kimi K3.1 Pro / K3.2 Flash / K3 via OpenAI-compatible chat completions API
+description_zh: Kimi K3.1 Pro / K3.2 Flash / K3，通过 OpenAI 兼容的 chat completions API 调用
 defaultEndpoint: https://api.moonshot.cn/v1
 
 secrets:
@@ -15,15 +15,14 @@ secrets:
     secret: true
 
 # Capability notes (per-model specifics live on each entry):
-#   - Caching is automatic on both models; cached_tokens shows up reliably
-#     from turn 2 once the prompt is long enough (~2K+).
-#   - Thinking control is TWO separate mechanisms depending on generation:
-#     K3 uses the top-level `reasoning_effort` field (enum currently only
-#     "max" per the official OpenAPI schema); K2.x uses the
-#     `thinking:{type:'enabled'|'disabled'}` toggle and has NO
-#     reasoning_effort field at all (OpenAPI marks it unsupported for
-#     k2.6). An earlier comment here claiming K2.6 accepts
-#     reasoning_effort { minimal, low, medium, high } was wrong.
+#   - Caching is automatic; cached_tokens shows up reliably from turn 2 once the
+#     prompt is long enough (~2K+).
+#   - Thinking is graded by the top-level `reasoning_effort` field and can't be
+#     switched off. kimi-agent sends the picked level since Halo 2.5.9; older
+#     versions always send "max", so the halo-hub copy offers only `max`.
+# 2027-01-02 census: kimi-k2.7-code / -highspeed / kimi-k2.6 are listed as offline
+# (platform.kimi.com/docs/models, full shutdown end of 2026-12; live: 404) and
+# were removed.
 models:
   # Kimi K3.1 Pro (platform.kimi.com/docs/models + docs/guide/kimi-k3-1-pro-quickstart:
   # 1M context, top-level reasoning_effort low / high / max, default max,
@@ -63,6 +62,36 @@ models:
           - { value: high, label: High }
           - { value: max, label: Max }
 
+  # Kimi K3.2 Flash (platform.kimi.com K3.2 Flash quickstart: 1M context,
+  # reasoning_effort low / medium / high / xhigh / max, default max,
+  # max_completion_tokens default 131072). Live probe 2027-01-02: the five levels
+  # 200; 4 solid colours and 2 text PNGs read correctly; tool call OK; automatic
+  # cache hit on turn 2.
+  - id: kimi-k3.2-flash
+    displayName: Kimi K3.2 Flash
+    maxOutputTokens: 131072
+    contextWindow: 272000
+    maxContextWindow: 1048576
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 5m
+        ttlPresets:
+          - { value: 5m, label: 5min }
+      thinking:
+        # Always on server-side.
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
+
   - id: kimi-k3
     displayName: Kimi K3
     # Official default output cap; the model can go up to 1M but we don't max out.
@@ -79,99 +108,17 @@ models:
       video: false
       audio: false
       promptCaching:
-        # Automatic caching, hint-only (prompt_cache_key) — same as K2.6.
+        # Automatic caching, hint-only (prompt_cache_key).
         default: 5m
         ttlPresets:
           - { value: 5m, label: 5min }
       thinking:
-        # K3 thinking is ALWAYS ON server-side — there is no off switch.
-        # The only knob is the top-level `reasoning_effort` field, whose
-        # enum currently contains just "max" (confirmed in the official
-        # OpenAPI schema). Do NOT send the K2.x `thinking` parameter to K3.
+        # Always on server-side. low / high / max per the reasoning-effort guide,
+        # default max (all 200 live 2027-01-02). Do NOT send the K2.x `thinking`
+        # parameter to K3.
         defaultEnabled: true
         default: max
         effortPresets:
+          - { value: low, label: Low }
+          - { value: high, label: High }
           - { value: max, label: Max }
-
-  - id: kimi-k2.7-code
-    displayName: Kimi K2.7 Code
-    # Official quickstart: 256K context, max_tokens default 32768.
-    maxOutputTokens: 32768
-    contextWindow: 262144
-    maxContextWindow: 262144
-    compressAt: 0.9
-    capabilities:
-      # Live probe 2026-10-10: named a red 64×64 PNG correctly (base64 data URL).
-      # Video input exists upstream but Halo has no video path (see K3).
-      image: true
-      video: false
-      audio: false
-      promptCaching:
-        # Automatic (prompt_cache_key hint) — probe: turn 2 cached 5376/5622.
-        default: 5m
-        ttlPresets:
-          - { value: 5m, label: 5min }
-      thinking:
-        # Thinking is MANDATORY: thinking:{type:'disabled'} → 400 "only
-        # type=enabled is allowed for this model". kimi-agent's K2.x branch only
-        # sends `disabled` for effort 'disabled', so toggling Off in the form
-        # just omits the field and the model still thinks.
-        defaultEnabled: true
-        default: medium
-        effortPresets:
-          - { value: medium, label: On }
-
-  - id: kimi-k2.7-code-highspeed
-    displayName: Kimi K2.7 Code (highspeed)
-    # Same model as kimi-k2.7-code at ~5-6x output speed (official quickstart:
-    # "与 Kimi K2.7 Code 是同一个模型", 256K context, no non-thinking mode;
-    # capacity "偶有波动"). /v1/models: context_length 262144, image in.
-    maxOutputTokens: 32768
-    contextWindow: 262144
-    maxContextWindow: 262144
-    compressAt: 0.9
-    capabilities:
-      # Live probe 2026-10-10: red 64×64 PNG → "Red"; tool call → tool_calls;
-      # max_tokens 32768 OK. Video: no Halo path (see K3).
-      image: true
-      video: false
-      audio: false
-      promptCaching:
-        # Automatic (prompt_cache_key hint) — probe: turn 2 cached 7016/7016.
-        default: 5m
-        ttlPresets:
-          - { value: 5m, label: 5min }
-      thinking:
-        # MANDATORY, as on kimi-k2.7-code: thinking:{type:'disabled'} → 400
-        # "only type=enabled is allowed for this model".
-        defaultEnabled: true
-        default: medium
-        effortPresets:
-          - { value: medium, label: On }
-
-  - id: kimi-k2.6
-    displayName: Kimi K2.6
-    maxOutputTokens: 32768
-    contextWindow: 262144
-    maxContextWindow: 262144
-    compressAt: 0.9
-    capabilities:
-      # Verified 2026-05-27 via live probes: kimi-k2.6 returns "prepare
-      # image failed" on image_url blocks despite past docs claiming
-      # vision — keep image:false.
-      image: false
-      video: false
-      audio: false
-      promptCaching:
-        default: 5m
-        ttlPresets:
-          - { value: 5m, label: 5min }
-      thinking:
-        # K2.6 has NO reasoning_effort field — its only reasoning control is
-        # the top-level `thinking:{type:'enabled'|'disabled'}` on/off toggle.
-        # The effort label below is Halo-side only (doubao precedent):
-        # kimi-agent just maps enabled → omit / disabled → thinking:disabled.
-        defaultEnabled: true
-        default: medium
-        effortPresets:
-          - { value: medium, label: On }

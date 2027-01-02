@@ -6,9 +6,9 @@
  * Supports: tool calling, vision on the multimodal ids (image_url, base64 data
  * URLs), thinking (reasoning_content). Caching is automatic.
  *
- * Wire quirks verified by live probes (2026-09-28):
+ * Wire quirks verified by live probes (2026-09-28; glm-5.4 2027-01-02):
  *   - `max_completion_tokens` is silently ignored — only `max_tokens` caps output.
- *   - glm-5.3* thinks unconditionally: `thinking:{type:'disabled'}` and any
+ *   - glm-5.3* / glm-5.4 think unconditionally: `thinking:{type:'disabled'}` and any
  *     effort outside { low, high, max } are rejected with 400.
  *   - Other ids (glm-5.2, ...) honour `thinking:{type:'disabled'}`.
  *   - `clear_thinking:false` keeps prior reasoning in context (the doc's
@@ -34,7 +34,7 @@ export interface ZhipuAgentConfig {
   thinking?: { enabled: boolean; effort?: string }
 }
 
-/** Efforts every probed GLM id accepts (glm-5.3* allows only these; glm-5.2
+/** Efforts every probed GLM id accepts (glm-5.3* / 5.4 allow only these; glm-5.2
  *  also takes none/minimal but still thinks). Anything else — e.g. the
  *  builder's `medium` fallback — is dropped so the server default applies. */
 const EFFORTS = new Set(['low', 'high', 'max'])
@@ -65,7 +65,7 @@ export class ZhipuAgent extends AgentLoop {
     }
 
     const effort = this.config.thinking?.effort
-    if (this.config.modelId.startsWith('glm-5.3')) {
+    if (/^glm-5\.[34]/.test(this.config.modelId)) {
       // Always-on thinking: never send `disabled`, only a whitelisted effort.
       body.thinking = { type: 'enabled', clear_thinking: false }
       if (effort && EFFORTS.has(effort)) body.reasoning_effort = effort

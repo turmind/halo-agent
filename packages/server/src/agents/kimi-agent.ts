@@ -7,11 +7,12 @@
  * (reasoning_content). Caching is automatic (no explicit parameter needed).
  *
  * Thinking control is TWO separate mechanisms depending on model generation:
- *   - K3: top-level `reasoning_effort` field (enum currently only "max");
- *     thinking is always on server-side, no off switch. Never send the K2.x
- *     `thinking` parameter to K3.
- *   - K2.x: top-level `thinking:{type:'enabled'|'disabled'}` toggle; has no
- *     reasoning_effort field at all.
+ *   - K3 family: top-level `reasoning_effort` field (levels per model, see
+ *     `k3Efforts`); thinking is always on server-side, no off switch. Never
+ *     send the K2.x `thinking` parameter to K3.
+ *   - K2.x (retired 2026-12 on the official API): top-level
+ *     `thinking:{type:'enabled'|'disabled'}` toggle; has no reasoning_effort
+ *     field at all.
  */
 import { resolveMaxOutputTokens } from '../config.js'
 import { AgentLoop } from './agent-loop.js'
@@ -26,12 +27,17 @@ export interface KimiAgentConfig {
   systemPrompt: string
   tools: ToolDef[]
   maxTokens?: number
-  /** Thinking/reasoning. K3: enabled → reasoning_effort:'max' (effort clamped; no off switch).
+  /** Thinking/reasoning. K3 family: enabled → reasoning_effort:<effort> (no off switch).
    *  K2.x: defaults to enabled; pass { enabled: true, effort: 'disabled' } to explicitly turn off. */
   thinking?: { enabled: boolean; effort?: string }
   /** Optional cache key hint to improve Kimi's automatic context caching hit rate. */
   cacheKey?: string
 }
+
+/** Documented `reasoning_effort` levels. K3 / K3.1 Pro answer 200 to any value
+ *  (live probe 2027-01-02), so an undocumented one — e.g. the builder's `medium`
+ *  fallback — is dropped and the server default (max) applies. */
+const k3Efforts = (modelId: string) => modelId.startsWith('kimi-k3.2') ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'high', 'max']
 
 export class KimiAgent extends AgentLoop {
   private readonly config: KimiAgentConfig
@@ -61,12 +67,12 @@ export class KimiAgent extends AgentLoop {
 
     if (this.config.modelId.startsWith('kimi-k3')) {
       // K3: never send `thinking:{type:...}` (official docs: don't use the
-      // K2.x thinking parameter on K3). The only knob is reasoning_effort,
-      // whose enum currently contains just "max" — clamp whatever effort the
-      // config carries. When thinking isn't enabled we send neither field;
-      // the server still thinks (there is no off switch).
-      if (this.config.thinking?.enabled) {
-        body.reasoning_effort = 'max'
+      // K2.x thinking parameter on K3). The only knob is reasoning_effort.
+      // When thinking isn't enabled we send neither field; the server still
+      // thinks (there is no off switch).
+      const effort = this.config.thinking?.effort
+      if (this.config.thinking?.enabled && effort && k3Efforts(this.config.modelId).includes(effort)) {
+        body.reasoning_effort = effort
       }
     } else {
       // K2.x: thinking enables by default. Disable only when explicitly set to 'disabled'.

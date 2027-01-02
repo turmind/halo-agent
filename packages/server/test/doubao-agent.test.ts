@@ -59,10 +59,30 @@ describe('DoubaoAgent images', () => {
     ] })
   })
 
-  it('registry: only Seed 2.1 Pro is vision-capable', () => {
-    expect(config.modelSupportsImage('doubao-seed-2-1-pro-260628')).toBe(true)
-    for (const id of ['doubao-seed-2-0-lite-260428', 'doubao-seed-2-0-mini-260428', 'doubao-seed-2-0-pro-260215', 'doubao-seed-2-0-code-preview-260215']) {
-      expect(config.modelSupportsImage(id), id).toBe(false)
+  it('registry: Seed 2.2 / 2.1 / 2.0 are vision-capable', () => {
+    for (const id of ['doubao-seed-2-2-turbo-261215', 'doubao-seed-2-1-pro-260628', 'doubao-seed-2-0-lite-260428', 'doubao-seed-2-0-mini-260428', 'doubao-seed-2-0-pro-260215']) {
+      expect(config.modelSupportsImage(id), id).toBe(true)
     }
+  })
+})
+
+describe('DoubaoAgent reasoning_effort', () => {
+  async function body(modelId: string, thinking: DoubaoAgentConfig['thinking']) {
+    let sent: Record<string, unknown> = {}
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
+      sent = JSON.parse(init.body) as Record<string, unknown>
+      return sseResponse([{ choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] }])
+    }))
+    const agent = new DoubaoAgent({ modelId, endpoint: 'https://example.test/v3', apiKey: 'k', systemPrompt: 'sys', tools: [], maxTokens: 1000, thinking })
+    agent.messages = [{ role: 'user', content: 'hi' }]
+    await (agent as unknown as { callModel(s: AbortSignal | undefined): Promise<unknown> }).callModel(undefined)
+    return sent
+  }
+
+  it('is sent on Seed 2.2 only, and never with thinking off', async () => {
+    expect(await body('doubao-seed-2-2-turbo-261215', { enabled: true, effort: 'low' })).toMatchObject({ thinking: { type: 'enabled' }, reasoning_effort: 'low' })
+    expect(await body('doubao-seed-2-2-turbo-261215', { enabled: false, effort: 'low' })).not.toHaveProperty('reasoning_effort')
+    // 2.1 / 2.0 agents store the On/Off label `medium`; sending it would lower 2.1 from its default high.
+    expect(await body('doubao-seed-2-1-pro-260915', { enabled: true, effort: 'medium' })).not.toHaveProperty('reasoning_effort')
   })
 })

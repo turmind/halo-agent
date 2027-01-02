@@ -1,6 +1,6 @@
 id: anthropic
 runtime: anthropic-messages
-revision: 2026101005
+revision: 2027010201
 displayName: Anthropic (Generic)
 displayName_zh: Anthropic（通用）
 description: Generic Anthropic Messages API. Use for api.anthropic.com or any Anthropic-compatible third-party gateway.
@@ -23,10 +23,12 @@ secrets:
 # type the model id that endpoint serves. Custom model ids (anything not
 # listed under `models:`) are treated as fully-permissive in the admin form —
 # image/video/audio toggles, caching TTL, thinking effort/budget all editable.
-# The models census skips this provider; new Claude models are tracked through
-# the aws-bedrock-* providers.
+# The daily models census skips this provider; new Claude models are tracked through
+# the aws-bedrock-* providers. The api.anthropic.com entries below were added on
+# 2027-01-02 from the official docs only (platform.claude.com/docs/en/about-claude/
+# models/overview, /pricing, /build-with-claude/effort) — no valid key to probe with.
 #
-# The listed models (bar the legacy placeholder at the end) are callable out of
+# The `anthropic.*` models are callable out of
 # the box with a Bedrock API key — the default endpoint is Mantle us-east-1: Amazon
 # Bedrock's bedrock-mantle endpoint serves the Anthropic Messages API at
 # https://bedrock-mantle.<region>.api.aws/anthropic/v1/messages (x-api-key +
@@ -114,6 +116,124 @@ models:
         mode: manual
         defaultEnabled: false
         defaultBudgetTokens: 4000
+
+  # Doc-only (see the header): 1M context, 128K output, adaptive thinking that
+  # can't be switched off, effort low … max (API default medium), 1h cache TTL.
+  - id: claude-opus-5-6
+    displayName: Claude Opus 5.6
+    endpoints:
+      - https://api.anthropic.com
+    maxOutputTokens: 128000
+    contextWindow: 272000
+    maxContextWindow: 1000000
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 1h
+        ttlPresets:
+          - { value: 5m, label: 5min }
+          - { value: 1h, label: 1hour }
+      thinking:
+        mode: adaptive
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
+
+  # Doc-only, same shape as Opus 5.6 (API default effort medium).
+  - id: claude-sonnet-5-6
+    displayName: Claude Sonnet 5.6
+    endpoints:
+      - https://api.anthropic.com
+    maxOutputTokens: 128000
+    contextWindow: 272000
+    maxContextWindow: 1000000
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 1h
+        ttlPresets:
+          - { value: 5m, label: 5min }
+          - { value: 1h, label: 1hour }
+      thinking:
+        mode: adaptive
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
+
+  # Doc-only, same shape as Opus 5.6 (API default effort high).
+  - id: claude-fable-5-2
+    displayName: Claude Fable 5.2
+    endpoints:
+      - https://api.anthropic.com
+    maxOutputTokens: 128000
+    contextWindow: 272000
+    maxContextWindow: 1000000
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 1h
+        ttlPresets:
+          - { value: 5m, label: 5min }
+          - { value: 1h, label: 1hour }
+      thinking:
+        mode: adaptive
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
+
+  # Doc-only. Prompts over 100K tokens cost 5x, hence the 100K contextWindow (as in
+  # aws-bedrock-claude-invoke).
+  - id: claude-haiku-5-5
+    displayName: Claude Haiku 5.5
+    endpoints:
+      - https://api.anthropic.com
+    maxOutputTokens: 128000
+    contextWindow: 100000
+    maxContextWindow: 1000000
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 1h
+        ttlPresets:
+          - { value: 5m, label: 5min }
+          - { value: 1h, label: 1hour }
+      thinking:
+        mode: adaptive
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
 
   # Legacy placeholder (pre-1.6.1): the default model before the Bedrock Mantle
   # entries above, kept so agents created on it still resolve their caps and

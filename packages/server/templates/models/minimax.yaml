@@ -1,10 +1,10 @@
 id: minimax
 runtime: minimax
-revision: 2026101901
+revision: 2027010202
 displayName: MiniMax
 displayName_zh: MiniMax
-description: MiniMax M3.1 / M3 / M2.7 family via the Anthropic-compatible Messages API
-description_zh: MiniMax M3.1 / M3 / M2.7 系列，通过 Anthropic 兼容的 Messages API 调用
+description: MiniMax M4 / M3.1 / M3 family via the Anthropic-compatible Messages API
+description_zh: MiniMax M4 / M3.1 / M3 系列，通过 Anthropic 兼容的 Messages API 调用
 defaultEndpoint: https://api.minimaxi.com/anthropic
 defaultModelId: MiniMax-M3.1-Flash
 
@@ -15,29 +15,44 @@ secrets:
     default: <<MINIMAX_API_KEY>>
     secret: true
 
-# Capability notes for MiniMax M2.7 family — verified against
-# platform.minimaxi.com/docs/api-reference/text-anthropic-api on 2026-05-26
-# plus live probes against MiniMax-M2.7:
-#   - image / video / audio: documented as not supported (M2.x; M3 differs —
-#     see its entry)
-#   - thinking: forced on — `thinking:{type:'disabled'}` and omitting the
-#     field both still produce thinking blocks; only budget_tokens influences
-#     output. So we don't expose an off toggle.
-#   - cache_control: both M2.7 models support caching. Doc says TTL is 5min,
-#     refreshing automatically on each hit. cache_control:{type:'ephemeral'}
-#     is the only shape — no longer-TTL knob exposed by MiniMax.
-#       - MiniMax-M2.7-highspeed: turn 1 reports cache_creation_input_tokens=N,
-#         turn 2 reports cache_read_input_tokens=N. Standard Anthropic shape.
-#       - MiniMax-M2.7: turn 1 reports cache_creation=0 (write happens
-#         implicitly without surfacing the count); turn 2 still reports
-#         cache_read_input_tokens=N. Read badge will appear after the first
-#         repeat, but the "write" badge never shows on M2.7 — quirk of
-#         MiniMax's reporting, not a Halo bug. Verified 2026-05-26.
-#     Cache is per-model (no cross-model sharing observed).
-#   - effort presets: pure Halo-side abstraction. `low` (1024 budget) was
-#     observed to truncate the run with stop=max_tokens before any thinking
-#     completes — leaving it out of the preset list. medium/high are safe.
+# 2027-01-02 census: MiniMax-M2.7 / -highspeed went offline on 2026-11-18
+# (platform.minimaxi.com/docs/faq/models.md; live: 404 "no longer available") and
+# were removed. MiniMax-M4-Highspeed (pay-as-you-go accounts only) answers
+# "unknown model" on our key — add after a probe by someone with access.
+#
+# Effort: minimax-agent sends output_config.effort for low … max since Halo
+# 2.5.9; the `adaptive` label sends no effort (server default, max). The halo-hub
+# copy offers only `adaptive` on M4 / M3.1-Flash, because older runtimes never
+# send the level.
 models:
+  # MiniMax-M4 (platform.minimaxi.com/docs/guides/models-intro +
+  # /api-reference/text-anthropic-api: 1M context, default output 128K, effort low …
+  # max, default max). Live probe 2027-01-02 on /anthropic: the five levels 200,
+  # none / adaptive / bogus 400; thinking:{type:'disabled'} 400, omitted = on;
+  # max_tokens 262144 OK, 262145 → 400 — kept at 131072 like M3.1; images and
+  # text-in-image read correctly; tool_use OK. Caching is passive, no TTL knob —
+  # no promptCaching key, as for M3.
+  - id: MiniMax-M4
+    displayName: MiniMax M4
+    maxOutputTokens: 131072
+    contextWindow: 272000
+    maxContextWindow: 1000000
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      thinking:
+        mode: adaptive
+        defaultEnabled: true
+        default: xhigh
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
+
   # MiniMax-M3.1-Flash (listed 2026-09-16, platform.minimaxi.com/docs/guides/models-intro
   # + /api-reference/text-anthropic-api): 1,000,000 context, native multimodal.
   # Live probe 2026-10-19 on /anthropic: plain, effort low / medium / high /
@@ -46,10 +61,7 @@ models:
   # 400 ("requires adaptive thinking") — thinking can't be switched off, and
   # omitting it leaves it on, so Halo's "off" (field omitted) is safe. Red PNG
   # → "Red"; tool_use OK; max_tokens 524288 OK, 524289 → 400, so the hard cap
-  # is 524288 — kept at 131072 like M3. Halo's minimax-agent only sends
-  # thinking:{type:'adaptive'} (no output_config.effort), so the API default
-  # (max) applies; the doc's effort levels aren't exposed until the runtime
-  # sends them. Caching is passive: cache_read_input_tokens rose on turn 2
+  # is 524288 — kept at 131072 like M3. Caching is passive: cache_read_input_tokens rose on turn 2
   # with or without cache_control, cache_creation stayed 0 and `ttl:'1h'`
   # made no difference — no promptCaching key, as for M3.
   - id: MiniMax-M3.1-Flash
@@ -65,9 +77,13 @@ models:
       thinking:
         mode: adaptive
         defaultEnabled: true
-        default: adaptive
+        default: xhigh
         effortPresets:
-          - { value: adaptive, label: Adaptive }
+          - { value: low, label: Low }
+          - { value: medium, label: Medium }
+          - { value: high, label: High }
+          - { value: xhigh, label: XHigh }
+          - { value: max, label: Max }
 
   - id: MiniMax-M3
     displayName: MiniMax M3
@@ -93,59 +109,9 @@ models:
       thinking:
         # M3 thinking is off by default; enabling sends
         # thinking:{type:'adaptive'} — no low/medium/high grading and no
-        # budget_tokens. This is the opposite of M2.x's manual+budget scheme.
+        # budget_tokens (the effort doc lists M4 / M3.1-Flash only).
         mode: adaptive
         defaultEnabled: true
         default: adaptive
         effortPresets:
           - { value: adaptive, label: Adaptive }
-
-  - id: MiniMax-M2.7
-    displayName: MiniMax M2.7
-    maxOutputTokens: 16384
-    contextWindow: 204800
-    maxContextWindow: 204800
-    compressAt: 0.9
-    capabilities:
-      image: false
-      video: false
-      audio: false
-      promptCaching:
-        default: 5m
-        ttlPresets:
-          - { value: 5m, label: 5min }
-      thinking:
-        # MiniMax thinking is always-on — there's no off switch. We still
-        # surface a Thinking control because budget_tokens shapes output
-        # length / latency. `effortPresets` are pure Halo-side labels;
-        # minimax-agent.ts maps them via effortToBudget() before sending.
-        mode: manual
-        defaultEnabled: true
-        default: high
-        defaultBudgetTokens: 8192
-        effortPresets:
-          - { value: medium, label: Medium }
-          - { value: high, label: High }
-
-  - id: MiniMax-M2.7-highspeed
-    displayName: MiniMax M2.7 Highspeed
-    maxOutputTokens: 16384
-    contextWindow: 204800
-    maxContextWindow: 204800
-    compressAt: 0.9
-    capabilities:
-      image: false
-      video: false
-      audio: false
-      promptCaching:
-        default: 5m
-        ttlPresets:
-          - { value: 5m, label: 5min }
-      thinking:
-        mode: manual
-        defaultEnabled: true
-        default: high
-        defaultBudgetTokens: 8192
-        effortPresets:
-          - { value: medium, label: Medium }
-          - { value: high, label: High }

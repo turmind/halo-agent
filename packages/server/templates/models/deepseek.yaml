@@ -1,6 +1,6 @@
 id: deepseek
 runtime: deepseek
-revision: 2026101101
+revision: 2027010201
 displayName: DeepSeek
 displayName_zh: DeepSeek
 description: DeepSeek V4 via OpenAI-compatible chat completions API

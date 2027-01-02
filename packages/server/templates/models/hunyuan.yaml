@@ -1,6 +1,6 @@
 id: hunyuan
 runtime: hunyuan
-revision: 2026111801
+revision: 2027010202
 displayName: Hunyuan (Tencent)
 displayName_zh: 混元（腾讯）
 description: Tencent Hunyuan Hy4 / Hy4 Flash / Hy3 on TokenHub — agent-oriented MoE with no_think / think_low / think_high modes
@@ -27,8 +27,8 @@ secrets:
 #       think_high  → reasoning_effort: 'high'
 #     hunyuan-agent.ts maps thinking.enabled=false → 'none',
 #     thinking.enabled=true + effort=low|medium|high → reasoning_effort.
-#   - Image input: gateway accepts image_url blocks but model says "I don't
-#     see an image" — image:false.
+#   - Image input: Hy3 accepts image_url blocks but says "I don't see an
+#     image" — image:false. hy4 / hy4-flash: see the 2027-01-02 census.
 # 2026-10-10 census (TokenHub `GET /v1/models` + live probes):
 #   - Lineup: Hy4 preview (2026-08-28, 770B/49B MoE, 1M context — official
 #     release https://www.tencent.com/tencent-releases-and-open-sources-tencent-hy4-preview/,
@@ -72,30 +72,16 @@ secrets:
 # turn 2 cached_tokens 4864; max_tokens 65537 accepted (proves nothing, 64k is
 # the doc figure). The same model list now marks hy4-preview "2026-12-07下线"
 # → tagged deprecated below.
+# 2027-01-02 census: hy4-preview went offline on 2026-12-07 (same list; live: 402
+# "taken offline"), removed. The list now calls hy4-flash "Hy4.1 flash". Image:
+# hunyuan-agent dropped every image before Halo 2.5.9, whatever this file said; it
+# sends them now. With real-size images (512px colours, table, shapes, error
+# screenshot) hy4 and hy4-flash got 5 of 5, so both are image:true here (hy4 only
+# fails on tiny 64×64 solids). The halo-hub copy keeps both image:false for older
+# runtimes.
 models:
   - id: hy4
     displayName: Hunyuan Hy4
-    maxOutputTokens: 65536
-    contextWindow: 272000
-    maxContextWindow: 1048576
-    compressAt: 0.9
-    capabilities:
-      image: false
-      video: false
-      audio: false
-      promptCaching:
-        default: 5m
-        ttlPresets:
-          - { value: 5m, label: 5min }
-      thinking:
-        defaultEnabled: true
-        default: high
-        effortPresets:
-          - { value: low, label: Low }
-          - { value: high, label: High }
-
-  - id: hy4-flash
-    displayName: Hunyuan Hy4 Flash
     maxOutputTokens: 65536
     contextWindow: 272000
     maxContextWindow: 1048576
@@ -115,6 +101,29 @@ models:
           - { value: low, label: Low }
           - { value: high, label: High }
 
+  - id: hy4-flash
+    displayName: Hunyuan Hy4.1 Flash
+    maxOutputTokens: 65536
+    contextWindow: 272000
+    maxContextWindow: 1048576
+    compressAt: 0.9
+    capabilities:
+      image: true
+      video: false
+      audio: false
+      promptCaching:
+        default: 5m
+        ttlPresets:
+          - { value: 5m, label: 5min }
+      thinking:
+        defaultEnabled: true
+        default: high
+        effortPresets:
+          - { value: low, label: Low }
+          - { value: high, label: High }
+
+  # /v1/models reports it `discontinued` (2027-01-02) but it still answers; no
+  # shutdown date published.
   - id: hy3
     displayName: Hunyuan Hy3
     maxOutputTokens: 131072
@@ -149,28 +158,6 @@ models:
     maxOutputTokens: 16384
     contextWindow: 262144
     maxContextWindow: 262144
-    compressAt: 0.9
-    capabilities:
-      image: false
-      video: false
-      audio: false
-      promptCaching:
-        default: 5m
-        ttlPresets:
-          - { value: 5m, label: 5min }
-      thinking:
-        defaultEnabled: true
-        default: high
-        effortPresets:
-          - { value: low, label: Low }
-          - { value: high, label: High }
-
-  # --- deprecated: retires 2026-12-07 (https://cloud.tencent.com/document/product/1823/130051) — remove after cutoff ---
-  - id: hy4-preview
-    displayName: Hunyuan Hy4 Preview (deprecated 2026-12-07)
-    maxOutputTokens: 65536
-    contextWindow: 272000
-    maxContextWindow: 1048576
     compressAt: 0.9
     capabilities:
       image: false
